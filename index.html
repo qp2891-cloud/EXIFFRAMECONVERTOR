@@ -4359,11 +4359,19 @@ function defaults(id){
 }
 const frameDefaults=()=>({id:'classic',styles:{classic:defaults('classic')},logo:true,...Object.fromEntries(keys.map(k=>[k,true])),credit:'',factorOn:false,factor:1.5,dateFmt:'Y.M.D  h:i:s'});
 const markDefaults=()=>({on:false,kind:'text',text:'© {ARTIST}',face:'sans',weight:600,opacity:80,color:'#ffffff',pos:8,scale:3.6,inset:4,shadow:true,angle:0,tile:false,x:50,y:50});
-const cropDefaults=()=>({rot:0,aspect:'free',x:50,y:50,zoom:100});
+const cropDefaults=()=>({rot:0,aspect:'free',x:50,y:50,zoom:100,cw:100,ch:100});
 const gridDefaults=()=>({rows:2,cols:2,ratio:'4:5',width:2400,gap:24,pad:48,edges:false,pt:48,pl:48,pr:48,pb:48,bg:'#ffffff',fit:'cover',round:0,frameOn:false,tpl:'grid',cells:null,borderW:0,borderColor:'#111111',editMode:'photo'});
 function crop(p){
- const r=p.crop,rot=r.rot,ow=rot%180?p.h:p.w,oh=rot%180?p.w:p.h,ar=ratio(r.aspect)||ow/oh;
- const w=Math.max(1,Math.round(Math.min(ow,oh*ar)*100/r.zoom)),h=Math.max(1,Math.round(Math.min(oh,ow/ar)*100/r.zoom));
+ const r=p.crop,rot=r.rot,ow=rot%180?p.h:p.w,oh=rot%180?p.w:p.h;
+ let w,h;
+ if(r.aspect==='custom'){
+  w=Math.max(1,Math.round(ow*clamp(r.cw??100,10,100)/100));
+  h=Math.max(1,Math.round(oh*clamp(r.ch??100,10,100)/100));
+ }else{
+  const ar=ratio(r.aspect)||ow/oh;
+  w=Math.max(1,Math.round(Math.min(ow,oh*ar)*100/r.zoom));
+  h=Math.max(1,Math.round(Math.min(oh,ow/ar)*100/r.zoom));
+ }
  return {w,h,sx:(ow-w)*r.x/100,sy:(oh-h)*r.y/100,ow,oh,rot}
 }
 function shape(p,f,id=f.id){
@@ -4382,7 +4390,7 @@ function source(g,img,p,c,x,y,w,h,r=0){
  g.save();path(g,x,y,w,h,r);g.clip();g.translate(x,y);g.scale(w/c.w,h/c.h);
  g.translate(c.ow/2-c.sx,c.oh/2-c.sy);if(c.rot)g.rotate(c.rot*Math.PI/180);
  g.drawImage(srcImg,-p.w/2,-p.h/2,p.w,p.h);
- if((showMaskOverlay||adjDrawMode||(adjShowOverlay&&p?.adjMasks?.length&&S.tab==='grade'))&&p===photo()){drawMaskEditorOverlay(g,p)}
+ if((showMaskOverlay||adjDrawMode||cropDrawMode||(adjShowOverlay&&p?.adjMasks?.length&&S.tab==='grade'))&&p===photo()){drawMaskEditorOverlay(g,p)}
  g.restore()
 }
 function values(p,f,idx){
@@ -4734,7 +4742,7 @@ const hasGradeLayerVals=(obj,keys=GRADE_LAYER_KEYS)=>!!obj&&keys.some(k=>(obj[k]
 const gradeLayerObj=(scope)=>{if(scope==='fg')return ensureGradeLayers().fg;if(scope==='bg')return ensureGradeLayers().bg;return S.g};
 const gradeDefaults=()=>({gradeScope:'all',...emptyGradeLayer(),layers:{fg:emptyGradeLayer(),bg:emptyGradeLayer()},lutPreset:'none',lutAmt:85,stripGps:true,stripCamera:false,stripDate:false,stripExposure:false,stripArtist:false,stripAllExif:false,maskMode:'mosaic',maskShape:'rect',maskStrength:14,maskSticker:'😊'});
 const S={photos:[],i:0,co:false,tab:'frame',f:frameDefaults(),w:markDefaults(),c:gridDefaults(),g:gradeDefaults(),lut:null,o:{format:'webp',quality:92,resize:'natural',size:2048,pattern:'{FILE}_frame',up:false,...read('efp3out',{}),exif:'none'},logo:null,logoName:''};
-let comparePos=.5,maskDrawMode=false,redEyePickMode=false,adjDrawMode=null,adjSelIdx=-1,adjDrag=null,adjShowOverlay=true,_adjIdSeq=1,maskDrag=null,maskSelIdx=-1,maskEditAct=null,showMaskOverlay=false,compareDrag=false;
+let comparePos=.5,compareHold=false,cropDrawMode=false,cropDrag=null,maskDrawMode=false,redEyePickMode=false,adjDrawMode=null,adjSelIdx=-1,adjDrag=null,adjShowOverlay=true,_adjIdSeq=1,maskDrag=null,maskSelIdx=-1,maskEditAct=null,showMaskOverlay=false,compareDrag=false;
 const photo=()=>S.photos[S.i],style=()=>S.f.styles[S.f.id],slots=()=>(S.c.tpl&&S.c.tpl!=='grid'&&Array.isArray(S.c.cells)&&S.c.cells.length)?S.c.cells.length:S.c.rows*S.c.cols,pages=()=>Math.max(1,Math.ceil(S.photos.length/slots())),page=()=>S.co?Math.floor(S.i/slots()):S.i;
 const back=[],forward=[],cache=new Map(),fetching=new Set();
 let sequence=0,lastKey='',lastWhen=0,zoom=1,dx=0,dy=0,compare=false,drag,fitWidth=0,queued=0,refresh=true,toastTimer,dialog='',busy=false,cancelled=false,cb,donorMode='gear',lastText='',estToken=0,demo;
@@ -4771,7 +4779,7 @@ function undo(redo=false){
  b.push(snapshot());const {matchState,...state}=a.pop();Object.assign(S,state);Object.assign(CM,matchState);gradeCache.clear();lastKey='';resetView();sync();say(redo?'다시 실행했습니다.':'이전 상태로 되돌렸습니다.',1300)
 }
 function resetEditTools(){
- cancelPick();redEyePickMode=false;maskDrawMode=false;adjDrawMode=null;adjDrag=null;maskSelIdx=-1;maskDrag=maskEditAct=null;compareDrag=false;drag=null
+ cancelPick();redEyePickMode=false;maskDrawMode=false;adjDrawMode=null;adjDrag=null;cropDrawMode=false;cropDrag=null;maskSelIdx=-1;maskDrag=maskEditAct=null;compareDrag=false;drag=null
 }
 function resetView(){zoom=1;dx=dy=0;compare=false;resetEditTools()}
 const kind=p=>!p?'':p.sample&&!p.changed?'sample':!has(p.m)?'missing':p.changed?'manual':gear.every(k=>p.m[k])?'auto':'partial';
@@ -4929,14 +4937,29 @@ function paintNow(){
   });
   markGrid(g,baseL,page());
   drawCollageEditorOverlay(g,baseL,S.c);
+ }else if(compareHold){
+  const prevG=S.g,prevLut=S.lut,prevMasks=p.masks,prevAdj=p.adjMasks,prevSeg=p.segMask,prevRe=p.redEyes;
+  S.g=gradeDefaults();S.lut=null;p.masks=[];p.adjMasks=[];p.segMask=null;p.redEyes=null;
+  try{render(out,p,img,S.f,S.w,S.logo,S.i,w)}finally{S.g=prevG;S.lut=prevLut;p.masks=prevMasks;p.adjMasks=prevAdj;p.segMask=prevSeg;p.redEyes=prevRe}
+  const ctx=out.getContext('2d'),ow=out.width;
+  ctx.save();ctx.setTransform(1,0,0,1,0,0);
+  const fs=Math.max(13,Math.round(ow*0.015)),padX=Math.round(fs*0.75),padY=Math.round(fs*0.42);
+  ctx.font='700 '+fs+'px Pretendard,sans-serif';
+  const lbl='원본 (Space 떼면 보정본)';
+  const tw=ctx.measureText(lbl).width;
+  const bx=Math.round(fs*0.9),by=Math.round(fs*0.9),bw=Math.round(tw+padX*2),bh=Math.round(fs+padY*2);
+  ctx.fillStyle='rgba(15,18,24,0.78)';
+  ctx.beginPath();if(ctx.roundRect)ctx.roundRect(bx,by,bw,bh,Math.round(bh/2));else ctx.rect(bx,by,bw,bh);ctx.fill();
+  ctx.fillStyle='#ffffff';ctx.textBaseline='middle';ctx.fillText(lbl,bx+padX,by+bh/2+0.5);
+  ctx.restore();
  }else if(compare){
   render(out,p,img,S.f,S.w,S.logo,S.i,w);
   const ow=out.width,oh=out.height;
   const splitX=Math.round(ow*comparePos);
   const og=cv(ow,oh);
-  const prevG=S.g,prevLut=S.lut,prevMasks=p.masks,prevSeg=p.segMask,prevRe=p.redEyes;
-  S.g=gradeDefaults();S.lut=null;p.masks=[];p.segMask=null;p.redEyes=null;
-  try{render(og,p,img,S.f,S.w,S.logo,S.i,ow)}finally{S.g=prevG;S.lut=prevLut;p.masks=prevMasks;p.segMask=prevSeg;p.redEyes=prevRe}
+  const prevG=S.g,prevLut=S.lut,prevMasks=p.masks,prevAdj=p.adjMasks,prevSeg=p.segMask,prevRe=p.redEyes;
+  S.g=gradeDefaults();S.lut=null;p.masks=[];p.adjMasks=[];p.segMask=null;p.redEyes=null;
+  try{render(og,p,img,S.f,S.w,S.logo,S.i,ow)}finally{S.g=prevG;S.lut=prevLut;p.masks=prevMasks;p.adjMasks=prevAdj;p.segMask=prevSeg;p.redEyes=prevRe}
   const ctx=out.getContext('2d');
   ctx.setTransform(1,0,0,1,0,0);
   ctx.save();ctx.beginPath();ctx.rect(0,0,splitX,oh);ctx.clip();ctx.drawImage(og,0,0,ow,oh);ctx.restore();
@@ -4953,7 +4976,7 @@ function paintNow(){
   if(ow-splitX>90)drawPill('보정',true);
   ctx.restore();
  }else{showMaskOverlay=!S.co&&!compare&&maskDrawMode&&S.tab==='grade';try{render(out,p,img,S.f,S.w,S.logo,S.i,w)}finally{showMaskOverlay=false}}
- $('preview').classList.toggle('mask-drawing',!S.co&&!compare&&(maskDrawMode||redEyePickMode||!!adjDrawMode)&&S.tab==='grade');
+ $('preview').classList.toggle('mask-drawing',!S.co&&!compare&&(((maskDrawMode||redEyePickMode||!!adjDrawMode)&&S.tab==='grade')||(cropDrawMode&&S.tab==='crop')));
  $('preview').classList.toggle('compare-drag',!S.co&&compare);
  out.dataset.width=W;$('dimensions').textContent=(compare?'분할 비교  ':'')+W+' × '+H+' px';fit()
  }catch(e){out.width=out.height=1;$('dimensions').textContent=e.message}
@@ -5076,9 +5099,15 @@ function inspectMeta(){
 }
 function cropPanel(){
  const r=photo()?.crop;if(!r)return block(btn('add','사진 추가','Plus'));
+ if(r.cw==null)r.cw=100;if(r.ch==null)r.ch=100;
+ const isCustom=r.aspect==='custom';
  return block(title('사진 회전',btn('resetCrop','원본 비율','RotateCcw','plain'))+cols(btn('rotate','왼쪽 90°','RotateCcw','btn',-90),btn('rotate','오른쪽 90°','RotateCw','btn',90)))+
- block(title('크롭 비율')+div('tags',['free',...ratios].map(v=>btn('ratio',v==='free'?'원본':v,'','tag '+(r.aspect===v?'active':''),v)).join(''))+
- range('r.zoom','사진 확대',100,400)+range('r.x','가로 위치',0,100)+range('r.y','세로 위치',0,100)+hint('사진 안에서 드래그해 구도를 바꿀 수 있습니다. 비율과 확대는 사진마다 따로 적용됩니다.')+
+ block(title('크롭 비율')+div('tags',['free','custom',...ratios].map(v=>btn('ratio',v==='free'?'원본':v==='custom'?'자유':v,'','tag '+(r.aspect===v?'active':''),v)).join(''))+
+ (isCustom
+  ?(btn('cropDragToggle',cropDrawMode?'자유 크롭 드래그 중 (Esc 종료)':'사진 위 드래그로 자유 크롭','Crop',cropDrawMode?'btn primary':'btn')+
+    range('r.cw','가로 폭',10,100)+range('r.ch','세로 높이',10,100))
+  :range('r.zoom','사진 확대',100,400))+
+ range('r.x','가로 위치',0,100)+range('r.y','세로 위치',0,100)+hint(isCustom?'가로 폭·세로 높이를 따로 조절하거나, <b>드래그로 자유 크롭</b>을 눌러 원하는 영역을 직접 그리세요.':'사진 안에서 드래그해 구도를 바꿀 수 있습니다. 비율과 확대는 사진마다 따로 적용됩니다.')+
  btn('aiSmartCrop','얼굴 기준 스마트 크롭 (실험적인 기능)','WandSparkles','btn')+
  cols(btn('center','위치 중앙'),btn('allRatio','전체에 비율 적용')))+block(title('35mm 환산 설정')+check('f.focal35','35mm 환산 화각 표시')+factor()+hint('크롭 팩터는 촬영 정보에만 적용됩니다.'))
 }
@@ -5483,8 +5512,8 @@ async function action(k,v,el=null){
  case 'aiAutoWb':await runAiFaceAutoWb();break;
  case 'quickRun':await runQuickClick();break;
  case 'quickNrRun':await runQuickNr();break;
- case 'gradeNrAuto':{const p=photo();if(!p){say('먼저 보정할 사진을 불러와 주세요.');break}const img=previewFor(p,true);if(!img){say('사진을 불러오는 중입니다. 잠시 후 다시 눌러주세요.');break}checkpoint();const rec=estimatePhotoNoise(img,p);const sc=S.g.gradeScope||'all';const tgt=gradeLayerObj(sc);tgt.nrCol=rec.nrCol;tgt.nrLum=rec.nrLum;tgt.sharp=rec.sharp;gradeCache.clear();panelUI();paint(true);say((sc==='fg'?'인물만':sc==='bg'?'배경만':'전체')+' · '+rec.label+' 감지 → 색노이즈 '+rec.nrCol+' / 휘도 '+rec.nrLum+' / 선명도 +'+rec.sharp+' 추천 적용!',3200);break}
- case 'quickNrClear':{checkpoint();QKNR.applied=false;QKNR.rec=null;QKNR.strength=100;S.g.nrCol=0;S.g.nrLum=0;S.g.sharp=0;gradeCache.clear();panelUI();paint(true);say('딸깍 노이즈 최소화를 해제했습니다.');break}
+ case 'gradeNrAuto':{const p=photo();if(!p){say('먼저 보정할 사진을 불러와 주세요.');break}const img=previewFor(p,true);if(!img){say('사진을 불러오는 중입니다. 잠시 후 다시 눌러주세요.');break}checkpoint();const sc=S.g.gradeScope||'all';const rec=estimatePhotoNoise(img,p);if(sc==='all'){const hasSeg=await ensureSegForNr(p,img);S.g.nrAiProtect=hasSeg;S.g.nrCol=rec.nrCol;S.g.nrLum=rec.nrLum;S.g.sharp=rec.sharp;QKNR.applied=true;QKNR.adaptive=hasSeg;QKNR.strength=100;QKNR.rec=rec;QKNR.label=rec.label;QKNR.iso=rec.iso;gradeCache.clear();panelUI();paint(true);say(rec.label+' 감지'+(hasSeg?' (AI 인물 보호 ON)':'')+' → 색노이즈 '+rec.nrCol+' / 휘도 '+rec.nrLum+' / 선명도 +'+rec.sharp+' 적용!',3400);break}const tgt=gradeLayerObj(sc);const k=sc==='bg'?1.2:0.55;tgt.nrCol=clamp(Math.round(rec.nrCol*k),10,92);tgt.nrLum=clamp(Math.round(rec.nrLum*k),6,85);tgt.sharp=sc==='fg'?rec.sharp:0;gradeCache.clear();panelUI();paint(true);say((sc==='fg'?'인물만':'배경만')+' · '+rec.label+' 감지 → 색노이즈 '+tgt.nrCol+' / 휘도 '+tgt.nrLum+' 추천 적용!',3200);break}
+ case 'quickNrClear':{checkpoint();QKNR.applied=false;QKNR.adaptive=false;QKNR.rec=null;QKNR.strength=100;const layers=ensureGradeLayers();S.g.nrAiProtect=false;for(const l of [S.g,layers.fg,layers.bg]){l.nrCol=0;l.nrLum=0;l.sharp=0}gradeCache.clear();panelUI();paint(true);say('딸깍 노이즈 최소화를 해제했습니다.');break}
  case 'gHistToggle':{gHistMode=gHistMode==='rgb'?'luma':'rgb';drawGradeHist();break}
  case 'quickClear':{checkpoint();if(QK.baseG)Object.assign(S.g,QK.baseG);QK.applied=false;QK.strength=100;QK.baseG=QK.wbG=null;clearColorMatch();gradeCache.clear();panelUI();paint(true);say('딸깍 보정을 해제했습니다.');break}
  case 'aiAutoMaskFaces':await runAiAutoMaskFaces();break;
@@ -5506,7 +5535,7 @@ async function action(k,v,el=null){
  case 'irisNudge':{const p=photo(),t=irisTargets(p);if(p&&t.length){checkpoint('irisNudge'+p.id+'_'+t.join(','));const step=0.05;for(const i of t){const s=p.redEyes[i];if(!s)continue;if(v==='l')s.dx=clamp((s.dx??0)-step,-.35,.35);else if(v==='r')s.dx=clamp((s.dx??0)+step,-.35,.35);else if(v==='u')s.dy=clamp((s.dy??0)-step,-.35,.35);else if(v==='d')s.dy=clamp((s.dy??0)+step,-.35,.35);else if(v==='reset'){delete s.amt;delete s.glint;delete s.scale;delete s.dx;delete s.dy;delete s.clStyle;delete s.clAmt;delete s.clSize;delete s.clAng;delete s.clWarm}}p.redEyeId=++_redEyeSeq;gradeCache.clear();panelUI();drawIrisSamples();paint(true)}break}
  case 'aiRedEyeUndo':{const p=photo();if(p?.redEyes?.length){const next=p.redEyes.slice(0,-1);irisSelSet.delete(next.length);setRedSpots(p,next)}break}
  case 'gradeReset':{checkpoint();const sc=S.g.gradeScope||'all';const tgt=gradeLayerObj(sc);Object.assign(tgt,emptyGradeLayer());if(sc==='all'){S.lut=null;CM.active=false}gradeCache.clear();panelUI();paint(true);say((sc==='fg'?'인물만':sc==='bg'?'배경만':'전체')+' 레이어 보정을 초기화했습니다.');break}
- case 'detailReset':{checkpoint();const sc=S.g.gradeScope||'all';const tgt=gradeLayerObj(sc);Object.assign(tgt,{clarity:0,sharp:0,nrLum:0,nrCol:0,vig:0});gradeCache.clear();panelUI();paint(true);say((sc==='fg'?'인물만':sc==='bg'?'배경만':'전체')+' 디테일·노이즈·비네팅을 초기화했습니다.');break}
+ case 'detailReset':{checkpoint();const sc=S.g.gradeScope||'all';const tgt=gradeLayerObj(sc);Object.assign(tgt,{clarity:0,sharp:0,nrLum:0,nrCol:0,vig:0});if(sc==='all'){S.g.nrAiProtect=false;QKNR.applied=false}gradeCache.clear();panelUI();paint(true);say((sc==='fg'?'인물만':sc==='bg'?'배경만':'전체')+' 디테일·노이즈·비네팅을 초기화했습니다.');break}
  case 'gradeScope':{const p=photo();S.g.gradeScope=v;gradeCache.clear();panelUI();paint(true);if(v!=='all'&&p&&!p.segMask)say('인물·배경 자동 분리를 눌러 마스크를 먼저 만들어 주세요.',2800);break}
  case 'aiSegBokehScope':{const p=photo();if(p){const prev=p.bokehAmt;if(p.bokehAmt==null)p.bokehAmt=0;await runAiSegBokeh();if(prev==null){p.bokehAmt=0;gradeCache.clear();panelUI();paint(true)}}break}
  case 'adjModeRadial':{adjDrawMode=adjDrawMode==='radial'?null:'radial';if(adjDrawMode){redEyePickMode=false;maskDrawMode=false;cancelPick();compare=false;fileUI();say('보정할 영역을 타원으로 드래그하세요. Esc로 종료합니다.',2800)}panelUI();paint();break}
@@ -5597,9 +5626,10 @@ function option(k,v){
  case 'edge':if(!t.edges){t.pl=t.pr=t.pt=t.pad;t.pb=S.f.id==='border'?t.pad:0}t.edges=!t.edges;break;
  case 'coEdge':if(!c.edges)c.pl=c.pr=c.pt=c.pb=c.pad;c.edges=!c.edges;break;
  case 'rotate':p.crop.rot=(p.crop.rot+Number(v)+360)%360;resetView();break;
- case 'ratio':p.crop.aspect=v;resetView();break;
- case 'resetCrop':if(p)p.crop=cropDefaults();resetView();break;
- case 'allRatio':S.photos.forEach(q=>q.crop.aspect=p.crop.aspect);say('전체 사진에 같은 비율을 적용했습니다.');break;
+ case 'ratio':p.crop.aspect=v;if(v==='custom'){if(p.crop.cw==null)p.crop.cw=100;if(p.crop.ch==null)p.crop.ch=100}else cropDrawMode=false;resetView();break;
+ case 'cropDragToggle':{cropDrawMode=!cropDrawMode;if(cropDrawMode){if(p){p.crop.aspect='custom';p.crop.cw=100;p.crop.ch=100;p.crop.x=50;p.crop.y=50}redEyePickMode=false;maskDrawMode=false;adjDrawMode=false;compare=false;fileUI();say('사진 위를 드래그해 원하는 자유 비율 영역을 선택하세요. Esc로 취소합니다.',2800)}panelUI();paint();break}
+ case 'resetCrop':if(p)p.crop=cropDefaults();cropDrawMode=false;cropDrag=null;resetView();break;
+ case 'allRatio':S.photos.forEach(q=>{q.crop.aspect=p.crop.aspect;if(p.crop.aspect==='custom'){q.crop.cw=p.crop.cw??100;q.crop.ch=p.crop.ch??100}});say('전체 사진에 같은 비율을 적용했습니다.');break;
  case 'center':p.crop.x=p.crop.y=50;break;
  case 'markKind':S.w.kind=v;S.w.on=true;break;
  case 'pos':S.w.pos=+v;S.w.on=true;break;
@@ -5754,13 +5784,13 @@ document.addEventListener('keydown',e=>{
  if(e.ctrlKey||e.metaKey){
   if(['z','o','s','y'].includes(key)){e.preventDefault();if(key==='z'||key==='y')undo(e.shiftKey||key==='y');else action(key==='o'?'add':'export')}return
  }
- if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();if(!e.repeat&&!compare&&!S.co){held=true;action('compare')}return}
- if(key==='escape'){if(compare){action('compare');return}if(redEyePickMode&&S.tab==='grade'){action('aiRedEyePick');return}if(maskDrawMode&&S.tab==='grade'){action('maskToggle');return}if(adjDrawMode&&S.tab==='grade'){adjDrawMode=null;adjDrag=null;panelUI();paint();return}if(document.body.classList.contains('full'))action('expand');else if(compare)action('compare');else setZoom(1);return}
+ if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();if(!e.repeat&&!S.co){held=true;compareHold=true;paint()}return}
+ if(key==='escape'){if(compare){action('compare');return}if(redEyePickMode&&S.tab==='grade'){action('aiRedEyePick');return}if(maskDrawMode&&S.tab==='grade'){action('maskToggle');return}if(adjDrawMode&&S.tab==='grade'){adjDrawMode=null;adjDrag=null;panelUI();paint();return}if(cropDrawMode&&S.tab==='crop'){cropDrawMode=false;cropDrag=null;panelUI();paint();return}if(document.body.classList.contains('full'))action('expand');else if(compare)action('compare');else setZoom(1);return}
  if(key==='delete'){removeAt(S.i);return}
  const cmd=({arrowleft:'prev',arrowright:'next',f:'expand','?':'help','+':'in','=':'in','-':'out','0':'fit'})[key];
  if(cmd){e.preventDefault();action(cmd)}
 });
-function release(){if(held&&compare)action('compare');held=false}
+function release(){if(held){held=false;compareHold=false;paint()}}
 window.addEventListener('keyup',e=>{if(e.code==='Space')release()});window.addEventListener('blur',release);
 $('stage').addEventListener('wheel',e=>{
  if(!photo()||e.ctrlKey)return;
@@ -5801,7 +5831,7 @@ function hitCollageCell(l,x,y){
  return -1;
 }
 preview.addEventListener('pointerdown',e=>{
- if(!photo()||busy||e.button!==0||(!S.co&&(compare||S.tab==='grade'&&(redEyePickMode||maskDrawMode||!!adjDrawMode))))return;
+ if(!photo()||busy||e.button!==0||(!S.co&&(compare||S.tab==='grade'&&(redEyePickMode||maskDrawMode||!!adjDrawMode)||(S.tab==='crop'&&cropDrawMode))))return;
  const rect=preview.getBoundingClientRect();
  const coEditActive=S.co&&(S.c.editMode==='cut'||S.c.editMode==='shape'||S.c.editMode==='merge');
  if(zoom>1&&!coEditActive)drag={type:'pan',x:dx,y:dy};
@@ -10870,13 +10900,13 @@ async function runQuickClick(){
   CM.autoWbAfter=prevAutoWb;
  }
 }
-const QKNR={applied:false,strength:100,rec:null,label:'',iso:0};
+const QKNR={applied:false,adaptive:false,strength:100,rec:null,label:'',iso:0};
 function estimatePhotoNoise(img,p){
  const iw=img.naturalWidth||img.width,ih=img.naturalHeight||img.height;
- const sc=Math.min(1,560/Math.max(iw,ih));
- const w=Math.max(32,Math.round(iw*sc)),h=Math.max(32,Math.round(ih*sc));
+ const w=Math.min(iw,680),h=Math.min(ih,680);
+ const sx=Math.max(0,Math.floor((iw-w)*0.5)),sy=Math.max(0,Math.floor((ih-h)*0.4));
  const c=cv(w,h),g=c.getContext('2d',{willReadFrequently:true});
- g.drawImage(img,0,0,w,h);
+ g.drawImage(img,sx,sy,w,h,0,0,w,h);
  const d=g.getImageData(0,0,w,h).data;
  c.width=c.height=1;
  const n=w*h;
@@ -10887,14 +10917,13 @@ function estimatePhotoNoise(img,p){
   Cb[i]=-.1687*r-.3313*gr+.5*b;
   Cr[i]=.5*r-.4187*gr-.0813*b;
  }
- // Immerkaer 3x3 noise kernel on flat regions (skip strong edges so fine detail isn't counted as noise)
  const lumAbs=[],chrAbs=[];
  for(let y=2;y<h-2;y+=2){
   const row=y*w;
   for(let x=2;x<w-2;x+=2){
    const i=row+x;
    const gx=Math.abs(Y[i+1]-Y[i-1]),gy=Math.abs(Y[i+w]-Y[i-w]);
-   if(gx+gy>28)continue;
+   if(gx+gy>34)continue;
    const lap=Math.abs(Y[i-w-1]-2*Y[i-w]+Y[i-w+1]-2*Y[i-1]+4*Y[i]-2*Y[i+1]+Y[i+w-1]-2*Y[i+w]+Y[i+w+1]);
    lumAbs.push(lap);
    const dcb=Math.abs(Cb[i]-0.25*(Cb[i-1]+Cb[i+1]+Cb[i-w]+Cb[i+w]));
@@ -10902,17 +10931,16 @@ function estimatePhotoNoise(img,p){
    chrAbs.push(dcb+dcr);
   }
  }
- const median=(arr)=>{if(!arr.length)return 0;arr.sort((a,b)=>a-b);return arr[arr.length>>1]};
- // Convert MAD to standard-deviation-like scale
- const sigL=median(lumAbs)/4.78;
- const sigC=median(chrAbs)*1.48;
+ const pctVal=(arr,q)=>{if(!arr.length)return 0;arr.sort((a,b)=>a-b);return arr[Math.min(arr.length-1,Math.floor(arr.length*q))]};
+ const sigL=pctVal(lumAbs,0.62)/4.2;
+ const sigC=pctVal(chrAbs,0.68)*1.55;
  const iso=Math.max(0,num(p?.m?.iso)||0);
- const isoBoost=iso>=6400?18:iso>=3200?12:iso>=1600?7:iso>=800?3:0;
- const nrCol=clamp(Math.round(sigC*11.5+isoBoost*1.1),12,86);
- const nrLum=clamp(Math.round(sigL*6.8+isoBoost*0.85),8,68);
- const sharp=clamp(Math.round(nrLum*0.36),4,26);
+ const isoBoost=iso>=6400?24:iso>=3200?18:iso>=1600?12:iso>=800?6:0;
+ const nrCol=clamp(Math.round(sigC*14+isoBoost*1.2),24,90);
+ const nrLum=clamp(Math.round(sigL*11+isoBoost*1.1),20,82);
+ const sharp=clamp(Math.round(nrLum*0.32),6,28);
  const score=nrCol*0.45+nrLum*0.55;
- const label=score>=52?'심한 고감도 노이즈':score>=36?'고감도 노이즈':score>=22?'보통 수준 노이즈':'가벼운 노이즈';
+ const label=score>=62?'심한 고감도 노이즈':score>=44?'고감도 노이즈':score>=28?'보통 수준 노이즈':'가벼운 노이즈';
  return {nrCol,nrLum,sharp,label,iso};
 }
 function applyQuickNrStrength(pct){
@@ -10924,18 +10952,34 @@ function applyQuickNrStrength(pct){
  S.g.sharp=Math.round(QKNR.rec.sharp*k);
  paint(!_fastDrag);
 }
+async function ensureSegForNr(p,img){
+ if(p.segMask?.canvas)return true;
+ try{
+  task(true);progress('AI 인물·배경 분리 중 (디테일 보호용)…',0.45);await tick();
+  const alphaCv=await computePersonAlphaCanvas(img);
+  p.segMask={id:++_segIdSeq,canvas:alphaCv};
+  if(p.bokehAmt==null)p.bokehAmt=0;
+  return true;
+ }catch{
+  return false;
+ }finally{
+  task(false);
+ }
+}
 async function runQuickNr(){
  const p=photo();
  if(!p){say('먼저 보정할 사진을 불러와 주세요.');return}
  const img=previewFor(p,true);
  if(!img){say('사진을 불러오는 중입니다. 잠시 후 다시 눌러주세요.');return}
  checkpoint();
+ const hasSeg=await ensureSegForNr(p,img);
  const rec=estimatePhotoNoise(img,p);
- QKNR.applied=true;QKNR.strength=100;QKNR.rec=rec;QKNR.label=rec.label;QKNR.iso=rec.iso;
+ QKNR.applied=true;QKNR.adaptive=hasSeg;QKNR.strength=100;QKNR.rec=rec;QKNR.label=rec.label;QKNR.iso=rec.iso;
  S.g.gradeScope='all';
+ S.g.nrAiProtect=hasSeg;
  S.g.nrCol=rec.nrCol;S.g.nrLum=rec.nrLum;S.g.sharp=rec.sharp;
  gradeCache.clear();panelUI();paint(true);
- say(rec.label+' 감지 · 색노이즈 '+rec.nrCol+' / 휘도 '+rec.nrLum+' / 선명도 +'+rec.sharp+' 자동 적용!',3000);
+ say(rec.label+' 감지'+(hasSeg?' (AI 인물 보호 ON)':'')+' · 색노이즈 '+rec.nrCol+' / 휘도 '+rec.nrLum+' / 선명도 +'+rec.sharp+' 적용!',3400);
 }
 function quickPanel(){
  const pct=QK.strength,nrPct=QKNR.strength;
@@ -10955,7 +10999,7 @@ function quickPanel(){
   btn('quickNrRun',QKNR.applied?'노이즈 다시 분석':'노이즈 자동 분석 · 최소화','Sparkles',QKNR.applied?'btn':'btn primary')+
   (QKNR.applied&&QKNR.rec
    ?('<div class="field" style="margin-top:8px"><div class="row"><span>노이즈 제거 농도</span><b id="quickNrAmtVal">'+nrPct+'%</b></div><input type="range" id="quickNrAmtIn" min="0" max="100" step="1" value="'+nrPct+'" style="--fill:'+nrPct+'%"></div>'+
-     hint('<b>'+QKNR.label+'</b>'+(QKNR.iso?' (ISO '+QKNR.iso+')':'')+' · 색노이즈 '+Math.round(QKNR.rec.nrCol*nrPct/100)+' · 휘도 '+Math.round(QKNR.rec.nrLum*nrPct/100)+' · 선명도 보정 +'+Math.round(QKNR.rec.sharp*nrPct/100)+'<br><small>※ 딥러닝 AI 디노이즈(AINR)와는 다른 경계 보존 필터 추천 방식입니다.</small>'))
+     hint('<b>'+QKNR.label+'</b>'+(QKNR.iso?' (ISO '+QKNR.iso+')':'')+(S.g.nrAiProtect?' · <b>AI 인물 보호 ON</b>':'')+'<br>색노이즈 <b>'+(S.g.nrCol||0)+'</b> · 휘도 <b>'+(S.g.nrLum||0)+'</b> · 선명도 <b>+'+(S.g.sharp||0)+'</b> (보정 탭 슬라이더와 연동)<br><small>※ 딥러닝 AI 디노이즈(AINR)와는 다른 AI 영역 분리 + 경계 보존 필터 방식입니다.</small>'))
    :hint('사진의 암부 색노이즈·입자 거칠기·EXIF ISO를 분석해 적정 필터값을 자동 추천합니다.<br>※ 딥러닝 기반 AI 디노이즈(AINR)와는 다른 <b>통계 분석 + 경계 보존 필터</b> 방식입니다.'))
  );
 }
@@ -11065,7 +11109,7 @@ block(title('색감 보정',btn('gradeReset','초기화','RotateCcw','plain'))+
   range('g.tint','틴트 (녹색↔자홍)',-100,100,1,'')+
   range('g.vib','생동감',-100,100,1,'')+
   range('g.sat','채도',-100,100,1,'')+
-  hint('상단의 원본 비교 버튼(Space)을 누른 뒤 화면의 분할선을 좌우로 드래그해 전후를 비교할 수 있어요.'))+
+  hint('<b>Space</b>를 누르고 있으면 전체 원본↔보정본으로 즉시 전환되고, 상단 <b>원본 비교</b>를 클릭하면 좌우 분할 슬라이드로 비교할 수 있어요.'))+
  block(title('디테일 · 노이즈 · 비네팅',btn('detailReset','초기화','RotateCcw','plain'))+
   btn('gradeNrAuto','노이즈 자동 분석 · 추천값 적용','Sparkles','btn')+
   range('g.nrCol','색노이즈 제거',0,100,1,'')+
@@ -11148,27 +11192,37 @@ function sampleCubeLut(lut,r,g,b){
  return _lutOut;
 }
 
-function applyDetailDenoise(ctx,iw,ih,g){
+function applyDetailDenoise(ctx,iw,ih,g,segCanvas=null,aiProtect=false){
  const nrCol=(g.nrCol||0)/100,nrLum=(g.nrLum||0)/100,sharp=(g.sharp||0)/100,clarity=(g.clarity||0)/100,vig=(g.vig||0)/100;
  if(nrCol>0||nrLum>0||sharp>0||clarity!==0){
   const srcId=ctx.getImageData(0,0,iw,ih),sd=srcId.data;
   const n=iw*ih;
-  // 1. Chroma (Color) Noise Reduction via fast downscaled YCbCr blur
+  // Optional AI person alpha map (0=background, 1=subject) for detail protection
+  let fgAlpha=null;
+  if(aiProtect&&segCanvas&&(nrLum>0||nrCol>0)){
+   const mc=cv(iw,ih),mg=mc.getContext('2d',{willReadFrequently:true});
+   mg.drawImage(segCanvas,0,0,iw,ih);
+   const md=mg.getImageData(0,0,iw,ih).data;
+   fgAlpha=new Float32Array(n);
+   for(let i=0;i<n;i++)fgAlpha[i]=md[i*4+3]/255;
+   mc.width=mc.height=1;
+  }
+  // 1. Chroma (Color) Noise Reduction via multi-radius YCbCr smoothing
   if(nrCol>0){
-   const scale=Math.max(2,Math.round(2+nrCol*3));
+   const scale=Math.max(3,Math.round(3+nrCol*6));
    const bw=Math.max(2,Math.round(iw/scale)),bh=Math.max(2,Math.round(ih/scale));
    const tmp=cv(bw,bh),tg=tmp.getContext('2d');
    tg.drawImage(ctx.canvas,0,0,bw,bh);
    const up=cv(iw,ih),ug=up.getContext('2d');
    ug.imageSmoothingEnabled=true;ug.drawImage(tmp,0,0,iw,ih);
    const bd=ug.getImageData(0,0,iw,ih).data;
-   const mix=nrCol*0.88;
-   for(let i=0;i<sd.length;i+=4){
+   const mix=nrCol*0.96;
+   for(let i=0,pI=0;i<sd.length;i+=4,pI++){
     const y0=.299*sd[i]+.587*sd[i+1]+.114*sd[i+2];
     const y1=.299*bd[i]+.587*bd[i+1]+.114*bd[i+2];
-    // Preserve sharp luminance edges slightly while fully smoothing flat chroma noise
     const dy=Math.abs(y0-y1);
-    const w=mix*(dy<38?1:Math.max(0.28,1-(dy-38)/90));
+    const prot=fgAlpha?(1-fgAlpha[pI]*0.25):1;
+    const w=Math.min(1,mix*prot*(dy<42?1:Math.max(0.32,1-(dy-42)/95)));
     const cb0=-.1687*sd[i]-.3313*sd[i+1]+.5*sd[i+2],cr0=.5*sd[i]-.4187*sd[i+1]-.0813*sd[i+2];
     const cb1=-.1687*bd[i]-.3313*bd[i+1]+.5*bd[i+2],cr1=.5*bd[i]-.4187*bd[i+1]-.0813*bd[i+2];
     const cb=cb0+(cb1-cb0)*w,cr=cr0+(cr1-cr0)*w;
@@ -11178,32 +11232,40 @@ function applyDetailDenoise(ctx,iw,ih,g){
    }
    tmp.width=tmp.height=1;up.width=up.height=1;
   }
-  // 2. Luminance Noise Reduction (fast precomputed-LUT edge-preserving 3x3 filter)
+  // 2. Luminance Noise Reduction (multi-scale 2-pass edge-preserving bilateral filter)
   if(nrLum>0){
-   const orig=new Uint8ClampedArray(sd);
    const lumArr=new Float32Array(n);
-   for(let i=0,z=0;i<n;i++,z+=4)lumArr[i]=.299*orig[z]+.587*orig[z+1]+.114*orig[z+2];
-   const sigma=12+nrLum*34,invS2=1/(2*sigma*sigma),amt=nrLum*0.85;
-   const expLUT=new Float32Array(256);
-   for(let d=0;d<256;d++)expLUT[d]=Math.exp(-(d*d)*invS2);
-   const o0=-iw-1,o1=-iw,o2=-iw+1,o3=-1,o4=1,o5=iw-1,o6=iw,o7=iw+1;
-   for(let y=1;y<ih-1;y++){
-    const row=y*iw;
-    for(let x=1;x<iw-1;x++){
-     const pIdx=row+x,y0=lumArr[pIdx];
-     let sum=y0,wSum=1,yk,w;
-     yk=lumArr[pIdx+o0];w=expLUT[Math.abs(yk-y0)|0];sum+=yk*w;wSum+=w;
-     yk=lumArr[pIdx+o1];w=expLUT[Math.abs(yk-y0)|0];sum+=yk*w;wSum+=w;
-     yk=lumArr[pIdx+o2];w=expLUT[Math.abs(yk-y0)|0];sum+=yk*w;wSum+=w;
-     yk=lumArr[pIdx+o3];w=expLUT[Math.abs(yk-y0)|0];sum+=yk*w;wSum+=w;
-     yk=lumArr[pIdx+o4];w=expLUT[Math.abs(yk-y0)|0];sum+=yk*w;wSum+=w;
-     yk=lumArr[pIdx+o5];w=expLUT[Math.abs(yk-y0)|0];sum+=yk*w;wSum+=w;
-     yk=lumArr[pIdx+o6];w=expLUT[Math.abs(yk-y0)|0];sum+=yk*w;wSum+=w;
-     yk=lumArr[pIdx+o7];w=expLUT[Math.abs(yk-y0)|0];sum+=yk*w;wSum+=w;
-     const delta=(sum/wSum-y0)*amt,z=pIdx*4;
-     let v=orig[z]+delta;sd[z]=v<0?0:v>255?255:v|0;
-     v=orig[z+1]+delta;sd[z+1]=v<0?0:v>255?255:v|0;
-     v=orig[z+2]+delta;sd[z+2]=v<0?0:v>255?255:v|0;
+   const passes=nrLum>0.22?[1,2]:[1];
+   for(let passIdx=0;passIdx<passes.length;passIdx++){
+    const st=passes[passIdx];
+    const orig=new Uint8ClampedArray(sd);
+    for(let i=0,z=0;i<n;i++,z+=4)lumArr[i]=.299*orig[z]+.587*orig[z+1]+.114*orig[z+2];
+    const sigma=(passIdx===0?16:22)+nrLum*(passIdx===0?42:52);
+    const invS2=1/(2*sigma*sigma);
+    const baseAmt=nrLum*(passIdx===0?0.92:0.78);
+    const expLUT=new Float32Array(256);
+    for(let d=0;d<256;d++)expLUT[d]=Math.exp(-(d*d)*invS2);
+    const o0=-st*iw-st,o1=-st*iw,o2=-st*iw+st,o3=-st,o4=st,o5=st*iw-st,o6=st*iw,o7=st*iw+st;
+    for(let y=st;y<ih-st;y++){
+     const row=y*iw;
+     for(let x=st;x<iw-st;x++){
+      const pIdx=row+x,y0=lumArr[pIdx];
+      let sum=y0,wSum=1,yk,w;
+      yk=lumArr[pIdx+o0];w=expLUT[Math.abs(yk-y0)|0];sum+=yk*w;wSum+=w;
+      yk=lumArr[pIdx+o1];w=expLUT[Math.abs(yk-y0)|0];sum+=yk*w;wSum+=w;
+      yk=lumArr[pIdx+o2];w=expLUT[Math.abs(yk-y0)|0];sum+=yk*w;wSum+=w;
+      yk=lumArr[pIdx+o3];w=expLUT[Math.abs(yk-y0)|0];sum+=yk*w;wSum+=w;
+      yk=lumArr[pIdx+o4];w=expLUT[Math.abs(yk-y0)|0];sum+=yk*w;wSum+=w;
+      yk=lumArr[pIdx+o5];w=expLUT[Math.abs(yk-y0)|0];sum+=yk*w;wSum+=w;
+      yk=lumArr[pIdx+o6];w=expLUT[Math.abs(yk-y0)|0];sum+=yk*w;wSum+=w;
+      yk=lumArr[pIdx+o7];w=expLUT[Math.abs(yk-y0)|0];sum+=yk*w;wSum+=w;
+      const prot=fgAlpha?(1.22-fgAlpha[pIdx]*0.74):1;
+      const amt=Math.min(1,baseAmt*prot);
+      const delta=(sum/wSum-y0)*amt,z=pIdx*4;
+      let v=orig[z]+delta;sd[z]=v<0?0:v>255?255:v|0;
+      v=orig[z+1]+delta;sd[z+1]=v<0?0:v>255?255:v|0;
+      v=orig[z+2]+delta;sd[z+2]=v<0?0:v>255?255:v|0;
+     }
     }
    }
   }
@@ -11405,7 +11467,7 @@ function getGradedImage(img,p){
  const layerVals=l=>GRADE_LAYER_KEYS.map(k=>l[k]||0).join(',');
  const eyeKey=hasRedEye?((p.redEyeId||1)+':'+(p.redEyeAmt??100)+':'+(p.irisLight??20)+':'+(p.clStyle??'natural')+','+(p.clAmt??0)+','+(p.clSize??100)+','+(p.clAng??315)+','+(p.clWarm??5)+':'+p.redEyes.map(s=>(s.off?0:1)+','+(s.amt??'')+','+(s.glint??'')+','+(s.scale??1)+','+(s.dx??0)+','+(s.dy??0)+','+(s.clStyle??'')+','+(s.clAmt??'')+','+(s.clSize??'')+','+(s.clAng??'')+','+(s.clWarm??'')).join('|')):'';
  const adjKey=adjMasks.length?JSON.stringify(adjMasks.map(m=>[m.id,m.type,m.inv,m.feather,m.brushSize,m.cx,m.cy,m.rx,m.ry,m.pts?.length||0,m.exp,m.con,m.high,m.shad,m.sat,m.temp,m.sharp])):'';
- const key=(p?.id||0)+':'+iw+'x'+ih+':'+layerVals(g)+':'+(hasFg?layerVals(fgLayer):'')+':'+(hasBg?layerVals(bgLayer):'')+':'+[g.lutPreset,g.lutAmt,S.lut?.name||''].join(',')+':'+((hasBokeh||hasFg||hasBg)&&p?.segMask?(p.segMask.id+':'+(p.bokehAmt??45)):'')+':'+eyeKey+':'+adjKey+':'+JSON.stringify(masks);
+ const key=(p?.id||0)+':'+iw+'x'+ih+':'+layerVals(g)+':'+(hasFg?layerVals(fgLayer):'')+':'+(hasBg?layerVals(bgLayer):'')+':'+[g.lutPreset,g.lutAmt,S.lut?.name||''].join(',')+':'+(g.nrAiProtect?1:0)+':'+((hasBokeh||hasFg||hasBg||g.nrAiProtect)&&p?.segMask?(p.segMask.id+':'+(p.bokehAmt??45)):'')+':'+eyeKey+':'+adjKey+':'+JSON.stringify(masks);
  const hit=gradeCache.get(key);
  if(hit)return hit;
  const c=cv(iw,ih),ctx=c.getContext('2d',{willReadFrequently:true});
@@ -11446,7 +11508,7 @@ function getGradedImage(img,p){
   applyTonePassToCtx(ctx,iw,ih,g,S.lut,g.lutPreset,g.lutAmt/100);
  }
  if(hasDetail){
-  applyDetailDenoise(ctx,iw,ih,g);
+  applyDetailDenoise(ctx,iw,ih,g,p?.segMask?.canvas||null,!!g.nrAiProtect);
  }
  if(hasFg){
   applyMaskedGradeLayer(ctx,iw,ih,fgLayer,p.segMask.canvas,false);
@@ -13584,6 +13646,16 @@ function drawMaskEditorOverlay(g,p){
   }
   g.restore();
  }
+ if(cropDrag){
+  const x0=Math.min(cropDrag.sx,cropDrag.ex),y0=Math.min(cropDrag.sy,cropDrag.ey);
+  const w0=Math.abs(cropDrag.ex-cropDrag.sx),h0=Math.abs(cropDrag.ey-cropDrag.sy);
+  g.save();
+  g.fillStyle='rgba(0,0,0,0.45)';
+  g.beginPath();g.rect(ox,oy,p.w,p.h);g.rect(ox+x0*p.w,oy+y0*p.h,w0*p.w,h0*p.h);g.fill('evenodd');
+  g.strokeStyle='#4da3ff';g.lineWidth=lw*1.4;g.setLineDash([lw*4,lw*2]);
+  g.strokeRect(ox+x0*p.w,oy+y0*p.h,w0*p.w,h0*p.h);
+  g.restore();
+ }
  if(maskDrag){
   g.strokeStyle='#ff713c';g.lineWidth=lw*1.2;g.setLineDash([lw*3,lw*2]);
   if(maskDrag.shape==='free'&&maskDrag.pts.length>1){
@@ -13643,6 +13715,11 @@ prevEl.addEventListener('pointerdown',e=>{
  if(redEyePickMode&&S.tab==='grade'){
   beginPick(e,previewToNorm(e));e.stopPropagation();return;
  }
+ if(cropDrawMode&&S.tab==='crop'){
+  const p=photo(),{nx,ny,inside}=previewToNorm(e);if(!inside||!p)return;
+  cropDrag={sx:nx,sy:ny,ex:nx,ey:ny};
+  prevEl.setPointerCapture(e.pointerId);e.stopPropagation();paint();return;
+ }
  if(adjDrawMode&&S.tab==='grade'){
   const p=photo(),{nx,ny,inside}=previewToNorm(e);if(!inside||!p)return;
   if(adjDrawMode==='brush'){
@@ -13689,6 +13766,11 @@ prevEl.addEventListener('pointermove',e=>{
  if(compareDrag){
   comparePos=clamp((e.clientX-rect.left)/Math.max(1,rect.width),0.02,0.98);paint();return;
  }
+ if(cropDrag&&photo()){
+  const {nx,ny}=previewToNorm(e);
+  cropDrag.ex=clamp(nx,0,1);cropDrag.ey=clamp(ny,0,1);
+  paint();return;
+ }
  if(adjDrag&&photo()){
   const {nx,ny}=previewToNorm(e);
   if(adjDrag.type==='brush'){
@@ -13732,6 +13814,25 @@ prevEl.addEventListener('pointermove',e=>{
 });
 function finishPrevDrag(){
  if(compareDrag){compareDrag=false;return}
+ if(cropDrag&&photo()){
+  const d=cropDrag;cropDrag=null;cropDrawMode=false;const p=photo();
+  const x0=Math.min(d.sx,d.ex),y0=Math.min(d.sy,d.ey);
+  const w0=Math.abs(d.ex-d.sx),h0=Math.abs(d.ey-d.sy);
+  if(w0>0.04&&h0>0.04){
+   checkpoint();
+   const rot=p.crop.rot||0;
+   let rx0=x0,ry0=y0,rx1=x0+w0,ry1=y0+h0;
+   if(rot===90){[rx0,ry0,rx1,ry1]=[1-ry1,rx0,1-ry0,rx1]}
+   else if(rot===180){[rx0,ry0,rx1,ry1]=[1-rx1,1-ry1,1-rx0,1-ry0]}
+   else if(rot===270){[rx0,ry0,rx1,ry1]=[ry0,1-rx1,ry1,1-rx0]}
+   const cw=clamp(Math.round((rx1-rx0)*100),10,100),ch=clamp(Math.round((ry1-ry0)*100),10,100);
+   const cxPct=cw>=100?50:clamp(Math.round((rx0/(1-cw/100))*100),0,100);
+   const cyPct=ch>=100?50:clamp(Math.round((ry0/(1-ch/100))*100),0,100);
+   p.crop.aspect='custom';p.crop.cw=cw;p.crop.ch=ch;p.crop.x=cxPct;p.crop.y=cyPct;
+   resetView();panelUI();paint(true);say('자유 비율 크롭('+cw+'% × '+ch+'%)을 적용했어요!',2400);
+  }else{panelUI();paint()}
+  return;
+ }
  if(adjDrag&&photo()){
   const d=adjDrag;adjDrag=null;const p=photo();p.adjMasks=p.adjMasks||[];
   if(d.type==='radial'){
