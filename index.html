@@ -4890,7 +4890,7 @@ function fit(){
  $('zoomcaption').textContent=Math.round(100*w/(+out.dataset.width||out.width))+'%'
 }
 function setZoom(z){zoom=clamp(z,.32,8);if(Math.abs(zoom-1)<.03)zoom=1;if(zoom<=1)dx=dy=0;fit()}
-function paint(minis=false){refresh||=minis;if(!queued)queued=requestAnimationFrame(()=>{queued=0;paintNow();drawGradeHist();if(refresh)paintMinis();refresh=false})}
+function paint(minis=false){refresh||=minis;if(!queued)queued=requestAnimationFrame(()=>{queued=0;paintNow();scheduleGradeHist();if(refresh&&!_fastDrag)paintMinis();refresh=false})}
 function startGrid(out,l,w,h){
  const g=prepare(out,w,h);g.scale(w/l.width,h/l.height);g.fillStyle=S.c.bg;g.fillRect(0,0,l.width,l.height);return g
 }
@@ -5019,7 +5019,9 @@ function templateUI(id,t){
 function edgeButton(t,key){return btn(key,t.edges?'공통 여백':'개별 조절',t.edges?'Link2':'Link2Off','plain')}
 function framePanel(){
  const t=style(),id=S.f.id,list=ids.slice(0,6),text=!!themes[id][3];if(!list.includes(id))list[5]=id;
- let s=block(title('프레임 스타일',btn('gallery','전체 보기 (20)','LayoutGrid','plain'))+cards(list));
+ const fOn=S.co?!!S.c.frameOn:(id!=='none');
+ const fToggle='<label class="check" style="margin:2px 0 8px"><span>프레임 적용</span><input type="checkbox" id="frameOnToggle"'+(fOn?' checked':'')+'></label>';
+ let s=block(title('프레임 스타일',btn('gallery','전체 보기 (20)','LayoutGrid','plain'))+fToggle+cards(list));
  if(id==='none'||id==='cine')return s+block(hint(id==='none'?'테두리와 촬영 문구 없이 저장합니다. 크롭과 워터마크는 그대로 적용됩니다.':'사진 위아래에 영화 화면처럼 여백을 추가합니다.')+(id==='cine'?palette('t.bg'):''));
  if(t.lines.length)s+=details('template','문구 · 템플릿',templateUI(id,t),id.startsWith('custom')||['poster','tip'].includes(id));
  s+=block(title('프레임 색상',btn('dark',dark(t.bg)?'라이트':'다크',dark(t.bg)?'Sun':'Moon','plain'))+palette('t.bg')+(id==='blur'?range('t.blur','흐림 강도',1,100):''));
@@ -5541,7 +5543,7 @@ async function action(k,v,el=null){
  case 'tab':if(v!==S.tab)resetEditTools();S.tab=v;panelUI(true);break;
  case 'close':dismiss();break;
  case 'gallery':show('gallery','프레임 스타일  ·  20',cards(ids,true));paintMinis();break;
- case 'style':if(S.co&&!S.c.frameOn){S.c.frameOn=true}if(S.f.id!==v){checkpoint();S.f.id=v;S.f.styles[v]??=defaults(v)}if(dialog==='gallery')dismiss();compare=false;fileUI();panelUI(true);paint(true);break;
+ case 'style':if(S.co&&!S.c.frameOn){S.c.frameOn=true}if(v!=='none')S.f.lastId=v;if(S.f.id!==v){checkpoint();S.f.id=v;S.f.styles[v]??=defaults(v)}if(dialog==='gallery')dismiss();compare=false;fileUI();panelUI(true);paint(true);break;
  case 'reset':
   if(S.tab==='crop'||S.tab==='meta'){await action(S.tab==='crop'?'resetCrop':'restore');break}
   checkpoint();
@@ -10837,7 +10839,7 @@ function applyQuickStrength(pct){
     S.g[key]=Math.round(b+(w-b)*k);
    }
   }
-  gradeCache.clear();paint(true);
+  paint(!_fastDrag);
  }
 }
 async function runQuickClick(){
@@ -10879,7 +10881,31 @@ function quickPanel(){
    :hint('레퍼런스 사진을 올린 뒤 버튼 한 번이면 <b>컬러 매칭</b>과 <b>얼굴 기준 자동 WB·피부톤 보정</b>이 순서대로 자동 실행됩니다.'))
  );
 }
-let gHistMode='rgb';
+let gHistMode='rgb',_fastDrag=false,_histTimer=0;
+const _dragProxyMap=new WeakMap();
+function getDragProxy(img){
+ const iw=img.width||img.naturalWidth,ih=img.height||img.naturalHeight;
+ if(Math.max(iw,ih)<=920)return img;
+ let p=_dragProxyMap.get(img);
+ if(p)return p;
+ const sc=920/Math.max(iw,ih);
+ const pw=Math.max(1,Math.round(iw*sc)),ph=Math.max(1,Math.round(ih*sc));
+ p=cv(pw,ph);p.getContext('2d').drawImage(img,0,0,pw,ph);
+ _dragProxyMap.set(img,p);
+ return p;
+}
+function scheduleGradeHist(){
+ if(S.co||(!S.quickMode&&S.tab!=='grade'))return;
+ if(!_fastDrag){clearTimeout(_histTimer);_histTimer=0;drawGradeHist();return}
+ if(_histTimer)return;
+ _histTimer=setTimeout(()=>{_histTimer=0;drawGradeHist()},120);
+}
+document.addEventListener('pointerdown',e=>{
+ if(e.target?.tagName==='INPUT'&&e.target.type==='range'&&e.target.closest?.('#panel')){_fastDrag=true}
+},true);
+const _endFastDrag=()=>{if(_fastDrag){_fastDrag=false;clearTimeout(_histTimer);_histTimer=0;paint(true)}};
+window.addEventListener('pointerup',_endFastDrag,true);
+window.addEventListener('pointercancel',_endFastDrag,true);
 function gradeHistBox(){
  return block(title('히스토그램 (HIST)','<button type="button" class="plain" data-act="gHistToggle" id="gHistModeBtn">'+(gHistMode==='luma'?'LUMA':'RGB')+'</button>')+
   '<div class="gHistBox"><canvas id="gHistCanvas" width="256" height="84"></canvas><div class="gHistMeta" id="gHistMeta"><span>암부 0.0%</span><span>명부 0.0%</span></div></div>');
@@ -11022,24 +11048,25 @@ function parseCubeLut(text,name){
  return {name,size,min,max,data:new Float32Array(vals.slice(0,size*size*size*3))};
 }
 
+const _lutOut=new Float32Array(3);
 function sampleCubeLut(lut,r,g,b){
- const N=lut.size,d=lut.data,maxI=N-1;
- const nr=clamp((r-lut.min[0])/Math.max(1e-5,lut.max[0]-lut.min[0]),0,1)*maxI;
- const ng=clamp((g-lut.min[1])/Math.max(1e-5,lut.max[1]-lut.min[1]),0,1)*maxI;
- const nb=clamp((b-lut.min[2])/Math.max(1e-5,lut.max[2]-lut.min[2]),0,1)*maxI;
- const r0=Math.floor(nr),g0=Math.floor(ng),b0=Math.floor(nb);
- const r1=Math.min(maxI,r0+1),g1=Math.min(maxI,g0+1),b1=Math.min(maxI,b0+1);
- const fr=nr-r0,fg=ng-g0,fb=nb-b0;
- const idx=(ri,gi,bi)=>((bi*N+gi)*N+ri)*3;
- const c000=idx(r0,g0,b0),c100=idx(r1,g0,b0),c010=idx(r0,g1,b0),c110=idx(r1,g1,b0);
- const c001=idx(r0,g0,b1),c101=idx(r1,g0,b1),c011=idx(r0,g1,b1),c111=idx(r1,g1,b1);
- const out=[0,0,0];
+ const N=lut.size,d=lut.data,maxI=N-1,N3=N*3,NN3=N*N*3;
+ const m0=lut.min[0],m1=lut.min[1],m2=lut.min[2];
+ let nr=(r-m0)/(lut.max[0]-m0||1e-5);nr=nr<0?0:nr>1?maxI:nr*maxI;
+ let ng=(g-m1)/(lut.max[1]-m1||1e-5);ng=ng<0?0:ng>1?maxI:ng*maxI;
+ let nb=(b-m2)/(lut.max[2]-m2||1e-5);nb=nb<0?0:nb>1?maxI:nb*maxI;
+ const r0=nr|0,g0=ng|0,b0=nb|0;
+ const r1=r0<maxI?r0+1:maxI,g1=g0<maxI?g0+1:maxI,b1=b0<maxI?b0+1:maxI;
+ const fr=nr-r0,fg=ng-g0,fb=nb-b0,ofr=1-fr,ofg=1-fg,ofb=1-fb;
+ const b0o=b0*NN3,b1o=b1*NN3,g0o=g0*N3,g1o=g1*N3,r0o=r0*3,r1o=r1*3;
+ const c000=b0o+g0o+r0o,c100=b0o+g0o+r1o,c010=b0o+g1o+r0o,c110=b0o+g1o+r1o;
+ const c001=b1o+g0o+r0o,c101=b1o+g0o+r1o,c011=b1o+g1o+r0o,c111=b1o+g1o+r1o;
  for(let k=0;k<3;k++){
-  const c00=d[c000+k]*(1-fr)+d[c100+k]*fr,c10=d[c010+k]*(1-fr)+d[c110+k]*fr;
-  const c01=d[c001+k]*(1-fr)+d[c101+k]*fr,c11=d[c011+k]*(1-fr)+d[c111+k]*fr;
-  out[k]=(c00*(1-fg)+c10*fg)*(1-fb)+(c01*(1-fg)+c11*fg)*fb;
+  const c00=d[c000+k]*ofr+d[c100+k]*fr,c10=d[c010+k]*ofr+d[c110+k]*fr;
+  const c01=d[c001+k]*ofr+d[c101+k]*fr,c11=d[c011+k]*ofr+d[c111+k]*fr;
+  _lutOut[k]=(c00*ofg+c10*fg)*ofb+(c01*ofg+c11*fg)*fb;
  }
- return out;
+ return _lutOut;
 }
 
 function applyDetailDenoise(ctx,iw,ih,g){
@@ -11072,31 +11099,32 @@ function applyDetailDenoise(ctx,iw,ih,g){
    }
    tmp.width=tmp.height=1;up.width=up.height=1;
   }
-  // 2. Luminance Noise Reduction (edge-preserving 3x3 weighted filter)
+  // 2. Luminance Noise Reduction (fast precomputed-LUT edge-preserving 3x3 filter)
   if(nrLum>0){
    const orig=new Uint8ClampedArray(sd);
-   const sigma=12+nrLum*34;
-   const invS2=1/(2*sigma*sigma);
-   const amt=nrLum*0.85;
+   const lumArr=new Float32Array(n);
+   for(let i=0,z=0;i<n;i++,z+=4)lumArr[i]=.299*orig[z]+.587*orig[z+1]+.114*orig[z+2];
+   const sigma=12+nrLum*34,invS2=1/(2*sigma*sigma),amt=nrLum*0.85;
+   const expLUT=new Float32Array(256);
+   for(let d=0;d<256;d++)expLUT[d]=Math.exp(-(d*d)*invS2);
+   const o0=-iw-1,o1=-iw,o2=-iw+1,o3=-1,o4=1,o5=iw-1,o6=iw,o7=iw+1;
    for(let y=1;y<ih-1;y++){
     const row=y*iw;
     for(let x=1;x<iw-1;x++){
-     const z=(row+x)*4;
-     const y0=.299*orig[z]+.587*orig[z+1]+.114*orig[z+2];
-     let sum=y0,wSum=1;
-     const offs=[-iw-1,-iw,-iw+1,-1,1,iw-1,iw,iw+1];
-     for(let k=0;k<8;k++){
-      const zz=(row+x+offs[k])*4;
-      const yk=.299*orig[zz]+.587*orig[zz+1]+.114*orig[zz+2];
-      const diff=yk-y0;
-      const w=Math.exp(-(diff*diff)*invS2);
-      sum+=yk*w;wSum+=w;
-     }
-     const yNew=y0+(sum/wSum-y0)*amt;
-     const delta=yNew-y0;
-     sd[z]=clamp(Math.round(orig[z]+delta),0,255);
-     sd[z+1]=clamp(Math.round(orig[z+1]+delta),0,255);
-     sd[z+2]=clamp(Math.round(orig[z+2]+delta),0,255);
+     const pIdx=row+x,y0=lumArr[pIdx];
+     let sum=y0,wSum=1,yk,w;
+     yk=lumArr[pIdx+o0];w=expLUT[Math.abs(yk-y0)|0];sum+=yk*w;wSum+=w;
+     yk=lumArr[pIdx+o1];w=expLUT[Math.abs(yk-y0)|0];sum+=yk*w;wSum+=w;
+     yk=lumArr[pIdx+o2];w=expLUT[Math.abs(yk-y0)|0];sum+=yk*w;wSum+=w;
+     yk=lumArr[pIdx+o3];w=expLUT[Math.abs(yk-y0)|0];sum+=yk*w;wSum+=w;
+     yk=lumArr[pIdx+o4];w=expLUT[Math.abs(yk-y0)|0];sum+=yk*w;wSum+=w;
+     yk=lumArr[pIdx+o5];w=expLUT[Math.abs(yk-y0)|0];sum+=yk*w;wSum+=w;
+     yk=lumArr[pIdx+o6];w=expLUT[Math.abs(yk-y0)|0];sum+=yk*w;wSum+=w;
+     yk=lumArr[pIdx+o7];w=expLUT[Math.abs(yk-y0)|0];sum+=yk*w;wSum+=w;
+     const delta=(sum/wSum-y0)*amt,z=pIdx*4;
+     let v=orig[z]+delta;sd[z]=v<0?0:v>255?255:v|0;
+     v=orig[z+1]+delta;sd[z+1]=v<0?0:v>255?255:v|0;
+     v=orig[z+2]+delta;sd[z+2]=v<0?0:v>255?255:v|0;
     }
    }
   }
@@ -11228,14 +11256,16 @@ function applyTonePassToCtx(ctx,iw,ih,layer,lut=null,preset='none',lutAmt=0){
  const satMul=1+(layer.sat||0)/100,vib=(layer.vib||0)/100;
  const tmp=(layer.temp||0)/100,tnt=(layer.tint||0)/100;
  const wPt=1-wh*0.18,bPt=-bl*0.14,wbSpan=Math.max(0.25,wPt-bPt);
+ const _toneDL=(hi!==0||sh!==0)?Float32Array.from({length:256},(_,i)=>{const u=i/255;return sh*Math.pow(1-u,1.75)*0.36+hi*Math.pow(u,1.75)*0.36}):null;
  for(let i=0;i<d.length;i+=4){
   let r=d[i]/255,gr=d[i+1]/255,b=d[i+2]/255;
   if(hasTone){
    r*=expMul;gr*=expMul;b*=expMul;
    if(wh!==0||bl!==0){r=(r-bPt)/wbSpan;gr=(gr-bPt)/wbSpan;b=(b-bPt)/wbSpan}
    if(hi!==0||sh!==0){
-    const lum=clamp(r*.299+gr*.587+b*.114,0,1);
-    const dL=sh*Math.pow(1-lum,1.75)*0.36+hi*Math.pow(lum,1.75)*0.36;
+    const lum=r*.299+gr*.587+b*.114;
+    const li=lum<=0?0:lum>=1?255:(lum*255)|0;
+    const dL=_toneDL[li];
     r+=dL;gr+=dL;b+=dL;
    }
    r=(r-.5)*conMul+.5;gr=(gr-.5)*conMul+.5;b=(b-.5)*conMul+.5;
@@ -11251,8 +11281,8 @@ function applyTonePassToCtx(ctx,iw,ih,layer,lut=null,preset='none',lutAmt=0){
   }
   r=r<0?0:r>1?1:r;gr=gr<0?0:gr>1?1:gr;b=b<0?0:b>1?1:b;
   if(lut&&lutAmt>0){
-   const [lr,lg,lb]=sampleCubeLut(lut,r,gr,b);
-   r=r+(lr-r)*lutAmt;gr=gr+(lg-gr)*lutAmt;b=b+(lb-b)*lutAmt;
+   const lo=sampleCubeLut(lut,r,gr,b);
+   r=r+(lo[0]-r)*lutAmt;gr=gr+(lo[1]-gr)*lutAmt;b=b+(lo[2]-b)*lutAmt;
   }else if(preset!=='none'&&lutAmt>0){
    let pr=r,pg=gr,pb=b;
    if(preset==='teal'){pr=Math.min(1,r*1.08+.02);pg=gr*1.01;pb=b*.92+.06*(1-r)}
@@ -11291,6 +11321,7 @@ function getGradedImage(img,p){
  const hasBokeh=!!(p?.segMask&&(p.bokehAmt??45)>0);
  const hasRedEye=!!(p?.redEyes?.some(s=>!s.off&&(((s.amt??p.redEyeAmt??100)>0)||((s.clAmt??p.clAmt??0)>0))));
  if(!hasColor&&!hasLut&&!masks.length&&!adjMasks.length&&!hasBokeh&&!hasRedEye)return img;
+ if(_fastDrag&&img)img=getDragProxy(img);
  const iw=img.width||img.naturalWidth,ih=img.height||img.naturalHeight;
  const layerVals=l=>GRADE_LAYER_KEYS.map(k=>l[k]||0).join(',');
  const eyeKey=hasRedEye?((p.redEyeId||1)+':'+(p.redEyeAmt??100)+':'+(p.irisLight??20)+':'+(p.clStyle??'natural')+','+(p.clAmt??0)+','+(p.clSize??100)+','+(p.clAng??315)+','+(p.clWarm??5)+':'+p.redEyes.map(s=>(s.off?0:1)+','+(s.amt??'')+','+(s.glint??'')+','+(s.scale??1)+','+(s.dx??0)+','+(s.dy??0)+','+(s.clStyle??'')+','+(s.clAmt??'')+','+(s.clSize??'')+','+(s.clAng??'')+','+(s.clWarm??'')).join('|')):'';
@@ -11811,6 +11842,18 @@ document.addEventListener('input',e=>{
 });
 
 document.addEventListener('change',async e=>{
+ if(e.target?.id==='frameOnToggle'){
+  checkpoint();
+  const on=!!e.target.checked;
+  if(S.co){S.c.frameOn=on}
+  else{
+   if(on){const nextId=(S.f.lastId&&S.f.lastId!=='none')?S.f.lastId:'classic';S.f.id=nextId;S.f.styles[nextId]??=defaults(nextId)}
+   else{if(S.f.id!=='none')S.f.lastId=S.f.id;S.f.id='none';S.f.styles.none??=defaults('none')}
+  }
+  compare=false;fileUI();panelUI();paint(true);
+  say(on?'프레임을 켰습니다.':'프레임을 껐습니다. (원본 비율 그대로 저장)',2000);
+  return;
+ }
  if(e.target?.id==='adjOverlayChk'){adjShowOverlay=!!e.target.checked;paint();return}
  if(e.target?.id==='adjInvChk'){const p=photo(),m=p?.adjMasks?.[adjSelIdx];if(m){checkpoint();m.inv=!!e.target.checked;gradeCache.clear();panelUI();paint(true)}return}
  if(e.target?.id==='cmAutoWbIn'){
