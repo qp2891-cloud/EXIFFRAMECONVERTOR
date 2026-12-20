@@ -5482,6 +5482,9 @@ async function action(k,v,el=null){
  case 'cmExportCube':exportColorMatchCube();break;
  case 'aiAutoWb':await runAiFaceAutoWb();break;
  case 'quickRun':await runQuickClick();break;
+ case 'quickNrRun':await runQuickNr();break;
+ case 'gradeNrAuto':{const p=photo();if(!p){say('먼저 보정할 사진을 불러와 주세요.');break}const img=previewFor(p,true);if(!img){say('사진을 불러오는 중입니다. 잠시 후 다시 눌러주세요.');break}checkpoint();const rec=estimatePhotoNoise(img,p);const sc=S.g.gradeScope||'all';const tgt=gradeLayerObj(sc);tgt.nrCol=rec.nrCol;tgt.nrLum=rec.nrLum;tgt.sharp=rec.sharp;gradeCache.clear();panelUI();paint(true);say((sc==='fg'?'인물만':sc==='bg'?'배경만':'전체')+' · '+rec.label+' 감지 → 색노이즈 '+rec.nrCol+' / 휘도 '+rec.nrLum+' / 선명도 +'+rec.sharp+' 추천 적용!',3200);break}
+ case 'quickNrClear':{checkpoint();QKNR.applied=false;QKNR.rec=null;QKNR.strength=100;S.g.nrCol=0;S.g.nrLum=0;S.g.sharp=0;gradeCache.clear();panelUI();paint(true);say('딸깍 노이즈 최소화를 해제했습니다.');break}
  case 'gHistToggle':{gHistMode=gHistMode==='rgb'?'luma':'rgb';drawGradeHist();break}
  case 'quickClear':{checkpoint();if(QK.baseG)Object.assign(S.g,QK.baseG);QK.applied=false;QK.strength=100;QK.baseG=QK.wbG=null;clearColorMatch();gradeCache.clear();panelUI();paint(true);say('딸깍 보정을 해제했습니다.');break}
  case 'aiAutoMaskFaces':await runAiAutoMaskFaces();break;
@@ -10867,9 +10870,77 @@ async function runQuickClick(){
   CM.autoWbAfter=prevAutoWb;
  }
 }
+const QKNR={applied:false,strength:100,rec:null,label:'',iso:0};
+function estimatePhotoNoise(img,p){
+ const iw=img.naturalWidth||img.width,ih=img.naturalHeight||img.height;
+ const sc=Math.min(1,560/Math.max(iw,ih));
+ const w=Math.max(32,Math.round(iw*sc)),h=Math.max(32,Math.round(ih*sc));
+ const c=cv(w,h),g=c.getContext('2d',{willReadFrequently:true});
+ g.drawImage(img,0,0,w,h);
+ const d=g.getImageData(0,0,w,h).data;
+ c.width=c.height=1;
+ const n=w*h;
+ const Y=new Float32Array(n),Cb=new Float32Array(n),Cr=new Float32Array(n);
+ for(let i=0,z=0;i<n;i++,z+=4){
+  const r=d[z],gr=d[z+1],b=d[z+2];
+  Y[i]=.299*r+.587*gr+.114*b;
+  Cb[i]=-.1687*r-.3313*gr+.5*b;
+  Cr[i]=.5*r-.4187*gr-.0813*b;
+ }
+ // Immerkaer 3x3 noise kernel on flat regions (skip strong edges so fine detail isn't counted as noise)
+ const lumAbs=[],chrAbs=[];
+ for(let y=2;y<h-2;y+=2){
+  const row=y*w;
+  for(let x=2;x<w-2;x+=2){
+   const i=row+x;
+   const gx=Math.abs(Y[i+1]-Y[i-1]),gy=Math.abs(Y[i+w]-Y[i-w]);
+   if(gx+gy>28)continue;
+   const lap=Math.abs(Y[i-w-1]-2*Y[i-w]+Y[i-w+1]-2*Y[i-1]+4*Y[i]-2*Y[i+1]+Y[i+w-1]-2*Y[i+w]+Y[i+w+1]);
+   lumAbs.push(lap);
+   const dcb=Math.abs(Cb[i]-0.25*(Cb[i-1]+Cb[i+1]+Cb[i-w]+Cb[i+w]));
+   const dcr=Math.abs(Cr[i]-0.25*(Cr[i-1]+Cr[i+1]+Cr[i-w]+Cr[i+w]));
+   chrAbs.push(dcb+dcr);
+  }
+ }
+ const median=(arr)=>{if(!arr.length)return 0;arr.sort((a,b)=>a-b);return arr[arr.length>>1]};
+ // Convert MAD to standard-deviation-like scale
+ const sigL=median(lumAbs)/4.78;
+ const sigC=median(chrAbs)*1.48;
+ const iso=Math.max(0,num(p?.m?.iso)||0);
+ const isoBoost=iso>=6400?18:iso>=3200?12:iso>=1600?7:iso>=800?3:0;
+ const nrCol=clamp(Math.round(sigC*11.5+isoBoost*1.1),12,86);
+ const nrLum=clamp(Math.round(sigL*6.8+isoBoost*0.85),8,68);
+ const sharp=clamp(Math.round(nrLum*0.36),4,26);
+ const score=nrCol*0.45+nrLum*0.55;
+ const label=score>=52?'심한 고감도 노이즈':score>=36?'고감도 노이즈':score>=22?'보통 수준 노이즈':'가벼운 노이즈';
+ return {nrCol,nrLum,sharp,label,iso};
+}
+function applyQuickNrStrength(pct){
+ QKNR.strength=clamp(Math.round(pct),0,100);
+ if(!QKNR.applied||!QKNR.rec)return;
+ const k=QKNR.strength/100;
+ S.g.nrCol=Math.round(QKNR.rec.nrCol*k);
+ S.g.nrLum=Math.round(QKNR.rec.nrLum*k);
+ S.g.sharp=Math.round(QKNR.rec.sharp*k);
+ paint(!_fastDrag);
+}
+async function runQuickNr(){
+ const p=photo();
+ if(!p){say('먼저 보정할 사진을 불러와 주세요.');return}
+ const img=previewFor(p,true);
+ if(!img){say('사진을 불러오는 중입니다. 잠시 후 다시 눌러주세요.');return}
+ checkpoint();
+ const rec=estimatePhotoNoise(img,p);
+ QKNR.applied=true;QKNR.strength=100;QKNR.rec=rec;QKNR.label=rec.label;QKNR.iso=rec.iso;
+ S.g.gradeScope='all';
+ S.g.nrCol=rec.nrCol;S.g.nrLum=rec.nrLum;S.g.sharp=rec.sharp;
+ gradeCache.clear();panelUI();paint(true);
+ say(rec.label+' 감지 · 색노이즈 '+rec.nrCol+' / 휘도 '+rec.nrLum+' / 선명도 +'+rec.sharp+' 자동 적용!',3000);
+}
 function quickPanel(){
- const pct=QK.strength;
- return gradeHistBox()+block(title('딸깍 보정',QK.applied?btn('quickClear','초기화','RotateCcw','plain'):'')+
+ const pct=QK.strength,nrPct=QKNR.strength;
+ return gradeHistBox()+
+ block(title('딸깍 보정',QK.applied?btn('quickClear','초기화','RotateCcw','plain'):'')+
   (CM.ref
    ?('<div class="cmCard"><img class="cmThumb" src="'+CM.ref.thumb+'" alt=""><div class="cmInfo"><span class="cmName" title="'+esc(CM.ref.name)+'">'+esc(CM.ref.name)+'</span><div class="cmSwatches">'+CM.ref.swatches.map(c=>'<i style="background:'+c+'"></i>').join('')+'</div></div></div>'+
      cols(btn('cmOpen','다른 레퍼런스','Image','btn'),btn('quickRun',QK.applied?'다시 딸깍!':'딸깍 보정 실행','WandSparkles','btn primary')))
@@ -10879,6 +10950,13 @@ function quickPanel(){
    ?('<div class="field" style="margin-top:8px"><div class="row"><span>보정 농도</span><b id="quickAmtVal">'+pct+'%</b></div><input type="range" id="quickAmtIn" min="0" max="100" step="1" value="'+pct+'" style="--fill:'+pct+'%"></div>'+
      hint('<b>레퍼런스 컬러 매칭 + 얼굴 기준 자동 WB·피부톤</b>이 한 번에 적용됐어요. Space로 전/후를 비교해 보세요.'))
    :hint('레퍼런스 사진을 올린 뒤 버튼 한 번이면 <b>컬러 매칭</b>과 <b>얼굴 기준 자동 WB·피부톤 보정</b>이 순서대로 자동 실행됩니다.'))
+ )+
+ block(title('딸깍 노이즈 최소화',QKNR.applied?btn('quickNrClear','해제','X','plain'):'')+
+  btn('quickNrRun',QKNR.applied?'노이즈 다시 분석':'노이즈 자동 분석 · 최소화','Sparkles',QKNR.applied?'btn':'btn primary')+
+  (QKNR.applied&&QKNR.rec
+   ?('<div class="field" style="margin-top:8px"><div class="row"><span>노이즈 제거 농도</span><b id="quickNrAmtVal">'+nrPct+'%</b></div><input type="range" id="quickNrAmtIn" min="0" max="100" step="1" value="'+nrPct+'" style="--fill:'+nrPct+'%"></div>'+
+     hint('<b>'+QKNR.label+'</b>'+(QKNR.iso?' (ISO '+QKNR.iso+')':'')+' · 색노이즈 '+Math.round(QKNR.rec.nrCol*nrPct/100)+' · 휘도 '+Math.round(QKNR.rec.nrLum*nrPct/100)+' · 선명도 보정 +'+Math.round(QKNR.rec.sharp*nrPct/100)+'<br><small>※ 딥러닝 AI 디노이즈(AINR)와는 다른 경계 보존 필터 추천 방식입니다.</small>'))
+   :hint('사진의 암부 색노이즈·입자 거칠기·EXIF ISO를 분석해 적정 필터값을 자동 추천합니다.<br>※ 딥러닝 기반 AI 디노이즈(AINR)와는 다른 <b>통계 분석 + 경계 보존 필터</b> 방식입니다.'))
  );
 }
 let gHistMode='rgb',_fastDrag=false,_histTimer=0;
@@ -10989,12 +11067,13 @@ block(title('색감 보정',btn('gradeReset','초기화','RotateCcw','plain'))+
   range('g.sat','채도',-100,100,1,'')+
   hint('상단의 원본 비교 버튼(Space)을 누른 뒤 화면의 분할선을 좌우로 드래그해 전후를 비교할 수 있어요.'))+
  block(title('디테일 · 노이즈 · 비네팅',btn('detailReset','초기화','RotateCcw','plain'))+
+  btn('gradeNrAuto','노이즈 자동 분석 · 추천값 적용','Sparkles','btn')+
   range('g.nrCol','색노이즈 제거',0,100,1,'')+
   range('g.nrLum','휘도 노이즈 완화',0,100,1,'')+
   range('g.sharp','선명도 (샤프니스)',0,100,1,'')+
   range('g.clarity','명료도',-100,100,1,'')+
   range('g.vig','비네팅',-100,100,1,'')+
-  hint('색노이즈 제거는 어두운 곳의 울긋불긋한 점만 가볍게 정리하고, 휘도 노이즈 완화는 경계를 살려 입자를 부드럽게 눌러줍니다.'))+
+  hint('※ <b>안내:</b> 라이트룸·DxO 같은 딥러닝 AI 디노이즈(AINR)와는 다른 개념으로, 사진의 노이즈·ISO를 분석해 경계 보존 필터와 색노이즈·선명도 추천값을 자동 설정해 주는 경량 보정 기능입니다.'))+
  adjMaskPanel(p)+
  irisPanel(p)+
  block(title('3D LUT (.cube)',S.lut?btn('lutClear','해제','X','plain'):'')+
@@ -11810,6 +11889,10 @@ document.addEventListener('input',e=>{
   e.target.style.setProperty('--fill',((val-min)/(max-min)*100)+'%');
   const p=photo(),m=p?.adjMasks?.[adjSelIdx];
   if(m){checkpoint('adj_'+p.id+'_'+adjSelIdx+'_'+prop);m[prop]=val;const lbl=$('adj_'+prop+'Val');if(lbl)lbl.textContent=(val>0&&min<0?'+':'')+val+(prop==='feather'?'%':'');gradeCache.clear();paint(true)}
+ }else if(e.target?.id==='quickNrAmtIn'){
+  const val=+e.target.value;e.target.style.setProperty('--fill',val+'%');
+  const lbl=$('quickNrAmtVal');if(lbl)lbl.textContent=val+'%';
+  checkpoint('quickNrAmt');applyQuickNrStrength(val);
  }else if(e.target?.id==='quickAmtIn'){
   const val=+e.target.value;e.target.style.setProperty('--fill',val+'%');
   const lbl=$('quickAmtVal');if(lbl)lbl.textContent=val+'%';
@@ -12550,16 +12633,16 @@ function irisPanel(p){
  const spots=p?.redEyes||[],total=spots.length,on=spots.filter(s=>!s.off).length;
  const selIdxs=irisTargets(p),selCnt=selIdxs.length,allSel=total>0&&selCnt===total;
  const sel=selCnt?spots[selIdxs[0]]:null;
- const amtVal=sel?(sel.amt??p.redEyeAmt??100):(p.redEyeAmt??100);
- const glintVal=sel?(sel.glint??p.irisLight??20):(p.irisLight??20);
+ const amtVal=sel?(sel.amt??p?.redEyeAmt??100):(p?.redEyeAmt??100);
+ const glintVal=sel?(sel.glint??p?.irisLight??20):(p?.irisLight??20);
  const scaleVal=sel?Math.round((sel.scale??1)*100):(total?Math.round((spots[0].scale??1)*100):100);
  const dxVal=sel?Math.round((sel.dx??0)*100):0;
  const dyVal=sel?Math.round((sel.dy??0)*100):0;
- const clStyleVal=sel?(sel.clStyle??p.clStyle??'natural'):(p.clStyle??'natural');
- const clAmtVal=sel?(sel.clAmt??p.clAmt??0):(p.clAmt??0);
- const clSizeVal=sel?(sel.clSize??p.clSize??100):(p.clSize??100);
- const clAngVal=sel?(sel.clAng??p.clAng??315):(p.clAng??315);
- const clWarmVal=sel?(sel.clWarm??p.clWarm??5):(p.clWarm??5);
+ const clStyleVal=sel?(sel.clStyle??p?.clStyle??'natural'):(p?.clStyle??'natural');
+ const clAmtVal=sel?(sel.clAmt??p?.clAmt??0):(p?.clAmt??0);
+ const clSizeVal=sel?(sel.clSize??p?.clSize??100):(p?.clSize??100);
+ const clAngVal=sel?(sel.clAng??p?.clAng??315):(p?.clAng??315);
+ const clWarmVal=sel?(sel.clWarm??p?.clWarm??5):(p?.clWarm??5);
  const showFlash=selCnt?selIdxs.some(i=>!!spots[i]?.delta):spots.some(s=>s.delta);
  const rangeEl=(id,label,val,min,max,step=1,signed=false,unit='%')=>{
   const pct=clamp((val-min)/(max-min)*100,0,100);
