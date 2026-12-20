@@ -195,7 +195,10 @@ body.culling .tools .add,body.culling .tools [data-act="export"]{display:none}
 #cullMain{display:none;height:calc(100% - var(--head));grid-template-columns:minmax(0,1fr) var(--side)}
 #cullWorkspace,#cullViewer,#cullSide,#cullPanel,#cullStage{min-width:0;min-height:0}
 #cullWorkspace{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) var(--strip)}
-#cullViewer{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:54px minmax(0,1fr) 68px;background-color:var(--base);background-image:radial-gradient(circle,var(--grid) .8px,transparent 1px);background-size:20px 20px;position:relative}
+#cullViewer{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;background-color:var(--base);background-image:radial-gradient(circle,var(--grid) .8px,transparent 1px);background-size:20px 20px;position:relative}
+#cullBar{height:54px;flex:0 0 54px}
+.cullBottom{height:68px;flex:0 0 68px}
+#cullStage{flex:1 1 0;min-height:0;width:100%}
 #cullBar,.cullBottom{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 22px;font-size:.89rem;z-index:2}
 #cullBar{background:linear-gradient(to bottom,var(--base) 65%,transparent)}
 .cullFile{display:flex;align-items:center;gap:8px;min-width:0;color:var(--muted)}
@@ -738,8 +741,59 @@ body.pdfmode .tools .add,body.pdfmode .tools [data-act="export"]{display:none}
 #cullGuideOverlay.thirds::after{background:linear-gradient(to bottom,transparent 33.2%,rgba(255,255,255,.45) 33.3%,rgba(255,255,255,.45) 33.4%,transparent 33.5%,transparent 66.5%,rgba(255,255,255,.45) 66.6%,rgba(255,255,255,.45) 66.7%,transparent 66.8%)}
 #cullGuideOverlay.square{display:flex;align-items:center;justify-content:center}
 #cullGuideOverlay.square::before{content:'';height:100%;aspect-ratio:1/1;max-width:100%;border-left:1.5px solid rgba(255,255,255,.72);border-right:1.5px solid rgba(255,255,255,.72);box-shadow:inset 0 0 0 1px rgba(0,0,0,.22)}
-#cullGridWrap{position:absolute;inset:0;overflow:auto;padding:16px;background:var(--bg);z-index:4}
-#cullGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:10px}
+body.culling.cull-grid #cullFilmstrip{display:none}
+body.culling.cull-grid #cullWorkspace{grid-template-rows:minmax(0,1fr)}
+#cullAttrBar{flex:0 0 auto;display:flex;align-items:center;gap:6px;padding:7px 14px;border-bottom:1px solid var(--hair);background:var(--panel);flex-wrap:wrap;position:relative;z-index:8}
+#cullAttrBar[hidden]{display:none}
+.cullAttrBtn{height:28px;padding:0 10px;border-radius:7px;border:1px solid var(--hair);background:var(--ctrl);color:var(--text);font-size:.77rem;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:5px;transition:border-color .12s,background .12s}
+.cullAttrBtn:hover{border-color:color-mix(in srgb,var(--accent) 55%,var(--hair))}
+.cullAttrBtn.active{background:color-mix(in srgb,var(--accent) 18%,var(--ctrl));border-color:var(--accent);color:var(--accent)}
+.cullAttrBtn .acnt{padding:0 5px;border-radius:99px;background:var(--accent);color:#fff;font-size:.68rem;line-height:1.45}
+.cullAttrSearch{height:28px;padding:0 9px;border-radius:7px;border:1px solid var(--hair);background:var(--bg);color:var(--text);font-size:.77rem;width:150px;min-width:110px}
+.cullAttrSearch:focus{outline:none;border-color:var(--accent)}
+.cullAttrSpacer{flex:1;min-width:8px}
+#cullAttrPop{position:fixed;z-index:60;min-width:230px;max-width:340px;max-height:320px;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--hair);border-radius:10px;box-shadow:0 14px 36px rgba(0,0,0,.45);overflow:hidden}
+#cullAttrPop[hidden]{display:none}
+.cullAttrPopHead{display:flex;align-items:center;justify-content:space-between;padding:8px 11px;border-bottom:1px solid var(--hair);font-size:.78rem;font-weight:700}
+.cullAttrPopList{overflow:auto;padding:5px;display:flex;flex-direction:column;gap:2px}
+.cullAttrOpt{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:7px;cursor:pointer;font-size:.79rem;color:var(--text)}
+.cullAttrOpt:hover{background:var(--ctrl)}
+.cullAttrOpt input{accent-color:var(--accent);width:14px;height:14px;margin:0;cursor:pointer}
+.cullAttrOpt .optLbl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cullAttrOpt .optNum{color:var(--muted);font-size:.73rem;font-variant-numeric:tabular-nums}
+.cullAttrScanHint{padding:7px 10px;border-top:1px solid var(--hair);background:color-mix(in srgb,var(--accent) 10%,var(--bg));display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.73rem;color:var(--muted)}
+#cullGridWrap{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--bg);z-index:4;overflow:hidden}
+#cullGridWrap[hidden]{display:none}
+#cullGridBar{display:flex;align-items:center;gap:10px;padding:8px 16px;border-bottom:1px solid var(--hair);background:var(--panel);flex-wrap:wrap;font-size:.8rem}
+#cullGridBar .gbCount{font-weight:700;font-variant-numeric:tabular-nums}
+#cullGridBar select{height:28px;padding:0 8px;border-radius:7px;border:1px solid var(--hair);background:var(--ctrl);color:var(--text);font-size:.78rem}
+#cullGridBar .gbSize{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:.76rem}
+#cullGridBar input[type=range]{width:92px;accent-color:var(--accent)}
+#cullGridScroll{flex:1;overflow:auto;padding:14px 16px 26px}
+#cullGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--grid-min,185px),1fr));gap:10px}
+.cgridCard{position:relative;display:flex;flex-direction:column;background:var(--panel);border:2px solid var(--hair);border-radius:10px;overflow:hidden;cursor:pointer;text-align:left;padding:0;color:var(--text);transition:border-color .12s,transform .12s}
+.cgridCard .cgridQuick{position:absolute;top:6px;right:6px;display:flex;gap:3px;opacity:0;transition:opacity .12s;z-index:3}
+.cgridCard:hover .cgridQuick,.cgridCard.sel .cgridQuick{opacity:1}
+.cgridQBtn{width:22px;height:22px;border-radius:6px;border:1px solid rgba(255,255,255,.22);background:rgba(12,14,19,.82);color:#fff;font-size:.66rem;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0}
+.cgridQBtn.q-pass:hover,.cgridCard.r-pass .cgridQBtn.q-pass{background:#16a34a;border-color:#22c55e}
+.cgridQBtn.q-hold:hover,.cgridCard.r-hold .cgridQBtn.q-hold{background:#d97706;border-color:#f59e0b}
+.cgridQBtn.q-reject:hover,.cgridCard.r-reject .cgridQBtn.q-reject{background:#dc2626;border-color:#ef4444}
+.cgridFmt{position:absolute;bottom:42px;right:6px;padding:1px 5px;border-radius:4px;background:rgba(0,0,0,.72);color:#cbd5e1;font-size:.64rem;font-weight:700}
+.cgridMeta{font-size:.68rem;color:var(--muted);padding:0 8px 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.asortSec{display:flex;flex-direction:column;gap:7px}
+.asortLbl{font-size:.78rem;color:var(--muted);font-weight:600}
+.asortChips{display:flex;flex-wrap:wrap;gap:6px}
+.asortChip{display:inline-flex;align-items:center;gap:6px;padding:7px 11px;border-radius:9px;border:1px solid var(--hair);background:var(--ctrl);color:var(--text);font-size:.82rem;font-weight:600;cursor:pointer;user-select:none}
+.asortChip input{accent-color:var(--accent);width:15px;height:15px;margin:0;cursor:pointer}
+.asortChip.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 18%,var(--ctrl))}
+.asortSeg{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px}
+.asortSegBtn{padding:9px 10px;border-radius:9px;border:1px solid var(--hair);background:var(--ctrl);color:var(--text);text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:2px}
+.asortSegBtn b{font-size:.84rem}
+.asortSegBtn small{font-size:.72rem;color:var(--muted)}
+.asortSegBtn.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 16%,var(--ctrl))}
+.asortDirRow{display:flex;align-items:center;gap:8px}
+.asortDirPath{flex:1;min-width:0;padding:8px 11px;border-radius:8px;border:1px solid var(--hair);background:var(--bg);font-size:.82rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.asortPreview{padding:8px 11px;border-radius:8px;background:var(--bg);border:1px dashed var(--hair);font-size:.76rem;color:var(--muted);font-family:ui-monospace,SFMono-Regular,Consolas,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cgridCard{position:relative;display:flex;flex-direction:column;background:var(--panel);border:2px solid var(--hair);border-radius:10px;overflow:hidden;cursor:pointer;text-align:left;padding:0;color:var(--text);transition:border-color .12s,transform .12s}
 .cgridCard:hover{border-color:color-mix(in srgb,var(--accent) 55%,var(--hair))}
 .cgridCard.sel{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 30%,transparent)}
@@ -891,7 +945,8 @@ body.convmode .tools .add,body.convmode .tools [data-act="export"]{display:none}
     </div>
     <span id="cullExifInline"></span>
     <div class="group actions">
-     <button class="cullToolBtn" id="cullViewBtn" data-act="cullToggleView" title="싱글 / 그리드 보기 전환 (T)">Grid (T)</button>
+     <button class="cullToolBtn" id="cullViewBtn" data-act="cullToggleView" title="싱글 / 격자 보기 전환 (T / G)">격자 보기 (T)</button>
+     <button class="cullToolBtn active" id="cullAttrToggleBtn" data-act="cullToggleAttrBar" title="속성 필터 바 켜기/끄기">속성 필터</button>
      <button class="cullToolBtn active" id="cullExifBtn" data-act="cullToggleExif" title="EXIF 오버레이 켜기/끄기 (I)">EXIF (I)</button>
      <button class="cullToolBtn" id="cullGridGuideBtn" data-act="cullCycleGuide" title="격자 가이드 전환 (J: 없음 → 3분할 → 정방형)">격자 (J)</button>
      <button class="btn" data-act="cullOpen" title="폴더 열기 (Ctrl+O)" style="height:32px;padding:0 11px;font-size:.83rem"><i data-ico="FolderOpen"></i>폴더 열기</button>
@@ -899,11 +954,42 @@ body.convmode .tools .add,body.convmode .tools [data-act="export"]{display:none}
      <button class="ib" data-act="expand" title="크게 보기 (F)"><i data-ico="Maximize"></i></button>
     </div>
    </div>
+   <div id="cullAttrBar" hidden>
+    <button class="cullAttrBtn" data-act="cullAttrMenu" data-v="date">촬영일 <span class="acnt" hidden></span></button>
+    <button class="cullAttrBtn" data-act="cullAttrMenu" data-v="camera">카메라 <span class="acnt" hidden></span></button>
+    <button class="cullAttrBtn" data-act="cullAttrMenu" data-v="lens">렌즈 <span class="acnt" hidden></span></button>
+    <button class="cullAttrBtn" data-act="cullAttrMenu" data-v="focal">초점거리 <span class="acnt" hidden></span></button>
+    <button class="cullAttrBtn" data-act="cullAttrMenu" data-v="fmt">형식 <span class="acnt" hidden></span></button>
+    <button class="cullAttrBtn" data-act="cullAttrMenu" data-v="orient">방향 <span class="acnt" hidden></span></button>
+    <input type="search" id="cullSearchIn" class="cullAttrSearch" placeholder="파일명 검색…" aria-label="파일명 검색">
+    <span class="cullAttrSpacer"></span>
+    <button class="cullAttrBtn" id="cullMetaScanBtn" data-act="cullScanMeta" title="폴더 내 전체 사진의 EXIF(촬영일·카메라·렌즈·초점거리)를 스캔합니다">EXIF 스캔</button>
+    <button class="plain accent" id="cullAttrResetBtn" data-act="cullAttrReset" style="font-size:.76rem" hidden>필터 초기화</button>
+   </div>
    <div id="cullStage">
     <div id="cullImgWrap" hidden><canvas id="cullCanvas" role="img" aria-label="선별 중인 사진"></canvas><div id="cullGuideOverlay"></div></div>
     <div id="cullBigCount" hidden></div>
     <div id="cullExifOverlay" hidden></div>
-    <div id="cullGridWrap" hidden><div id="cullGrid"></div></div>
+    <div id="cullGridWrap" hidden>
+     <div id="cullGridBar">
+      <span class="gbCount" id="cullGridCount">0장</span>
+      <label class="gbSize">정렬
+       <select id="cullSortSel" aria-label="사진 정렬">
+        <option value="name">파일명순</option>
+        <option value="date">촬영일순</option>
+        <option value="stars">별점 높은순</option>
+        <option value="sharp">선명도 높은순</option>
+       </select>
+      </label>
+      <label class="gbSize">크기
+       <input type="range" id="cullGridSize" min="115" max="300" step="5" value="185" aria-label="그리드 썸네일 크기">
+      </label>
+      <span class="cullAttrSpacer"></span>
+      <span style="font-size:.73rem;color:var(--muted)">클릭 선택 · 더블클릭/Enter 확대 · Q/W/E 판정</span>
+      <button class="cullToolBtn" data-act="cullToggleView" title="싱글 보기로 전환 (T)">싱글 보기 (T)</button>
+     </div>
+     <div id="cullGridScroll"><div id="cullGrid"></div></div>
+    </div>
     <div id="cullSpinner" hidden><span class="cullSpinDot"></span><span id="cullSpinText">간이 미리보기 생성 중…</span></div>
     <div id="cullFlash" aria-live="polite"></div>
     <div id="cullEmpty">
@@ -1041,9 +1127,11 @@ body.convmode .tools .add,body.convmode .tools [data-act="export"]{display:none}
   </div>
   <div id="cullActions">
    <button class="btn danger" id="cullDelBtn" data-act="cullDeleteModal" disabled><i data-ico="Trash2"></i>불합격 일괄 삭제 (0)</button>
+   <button class="btn" id="cullAutoSortBtn" data-act="cullAutoSortModal" disabled><i data-ico="FolderOpen"></i>폴더 자동 분류</button>
    <button class="btn primary" id="cullSendBtn" data-act="cullSendToConverter" disabled><i data-ico="Send"></i>합격 사진 프레임으로 보내기 (0)</button>
   </div>
  </aside>
+ <div id="cullAttrPop" hidden></div>
 </section>
 <input id="cullFolderInput" type="file" webkitdirectory directory multiple hidden>
 
@@ -5209,15 +5297,7 @@ async function action(k,v){
  case 'convSaveOne':convSaveOne(+v);break;
  case 'convRun':await convRunAll();break;
  case 'convSaveZip':await convSaveAll();break;
- case 'convPresetQ':$('convQuality').value=v;$('cullGrid').addEventListener('click',e=>{
- const card=e.target.closest('.cgridCard');if(!card)return;
- C.curId=card.dataset.cid;renderCullAll(false);
-});
-$('cullGrid').addEventListener('dblclick',e=>{
- const card=e.target.closest('.cgridCard');if(!card)return;
- C.curId=card.dataset.cid;C.viewMode='single';renderCullAll(false);
-});
-convSyncSettings();break;
+ case 'convPresetQ':$('convQuality').value=v;convSyncSettings();break;
  case 'gifOpen':$('gifFileInput').click();break;
  case 'gifLoadUrl':await loadGifFromUrl($(v==='empty'?'gifEmptyUrl':'gifSideUrl').value);break;
  case 'gifPlayToggle':if(G.dur){if(gifVid.paused){if(gifVid.currentTime>=G.end-0.05||gifVid.currentTime<G.start)gifVid.currentTime=G.start;gifVid.play().catch(()=>{})}else gifVid.pause()}break;
@@ -5254,7 +5334,13 @@ convSyncSettings();break;
  case 'cullStar':setCurrentCullStar(+v);break;
  case 'cullStarFilter':C.starFilter=+v;renderCullAll(true);break;
  case 'cullToggleExif':C.showExif=!C.showExif;put('efc_cull_exif',C.showExif);renderCullOverlays();break;
- case 'cullToggleView':C.viewMode=C.viewMode==='grid'?'single':'grid';renderCullAll(true);break;
+ case 'cullToggleView':setCullViewMode(C.viewMode==='grid'?'single':'grid');break;
+ case 'cullToggleAttrBar':C.attrBarOpen=!C.attrBarOpen;put('efc_cull_attrbar',C.attrBarOpen);closeCullAttrPop();renderCullAttrBar();break;
+ case 'cullAttrMenu':toggleCullAttrPop(v,el);break;
+ case 'cullAttrReset':resetCullAttrFilters();break;
+ case 'cullScanMeta':await scanAllCullMeta();break;
+ case 'cullAutoSortModal':openCullAutoSortModal();break;
+ case 'cullAutoSortRun':await runCullAutoSort();break;
  case 'cullCycleGuide':{const m=['none','thirds','square'];C.guideMode=m[(m.indexOf(C.guideMode)+1)%m.length];put('efc_cull_guide',C.guideMode);renderCullOverlays();break}
  case 'cullAnalyzeAll':await analyzeAllCullSharpness();break;
  case 'cullBestFilter':C.bestOnly=!C.bestOnly;renderCullAll(true);break;
@@ -5461,9 +5547,11 @@ document.addEventListener('keydown',e=>{
   if(code==='KeyR'||code==='KeyX'||code==='Backspace'){e.preventDefault();rateCurrentCull('none');return}
   if(code==='ArrowLeft'||code==='KeyA'){e.preventDefault();stepCull(-1);return}
   if(code==='ArrowRight'||code==='KeyD'){e.preventDefault();stepCull(1);return}
+  if(C.viewMode==='grid'&&(code==='ArrowUp'||code==='ArrowDown')){e.preventDefault();stepCull((code==='ArrowDown'?1:-1)*getCullGridCols());return}
+  if(C.viewMode==='grid'&&code==='Enter'&&getCurrentCullItem()){e.preventDefault();setCullViewMode('single');return}
   if(code==='Space'){e.preventDefault();if(C.viewMode==='single')setCullZoom(C.zoom>1?1:2);return}
   if(code==='KeyI'){e.preventDefault();action('cullToggleExif');return}
-  if(code==='KeyT'){e.preventDefault();action('cullToggleView');return}
+  if(code==='KeyT'||code==='KeyG'){e.preventDefault();action('cullToggleView');return}
   if(code==='KeyJ'){e.preventDefault();action('cullCycleGuide');return}
   if(code==='Digit0'||code==='Backquote'){e.preventDefault();setCurrentCullStar(0);return}
   if(code==='Digit1'){e.preventDefault();setCurrentCullStar(1);return}
@@ -5908,7 +5996,15 @@ const C={
  curDraw:null,          // {id, bmp, w, h, tier}
  zoom:1, dx:0, dy:0, drag:null,
  flashTimer:0, renderSeq:0, metaTimer:0, preloadTimer:0,
- stripSignature:''
+ stripSignature:'',
+ gridSignature:'',
+ gridSize:read('efc_cull_gridsize',185),
+ sortBy:'name',
+ attrBarOpen:read('efc_cull_attrbar',true),
+ attr:{date:new Set(),camera:new Set(),lens:new Set(),focal:new Set(),fmt:new Set(),orient:new Set(),query:''},
+ openAttrMenu:null,
+ gridObserver:null,
+ autoSort:{keys:['date'],scope:'all',op:'copy',conflict:'rename',targetHandle:null}
 };
 
 function getExt(name){const m=String(name||'').match(/\.([^.]+)$/);return m?m[1].toLowerCase():''}
@@ -6272,14 +6368,20 @@ function clearCullCaches(){
  C.thumbQueue=[];
  C.curDraw=null;
  C.stripSignature='';
+ C.gridSignature='';
 }
 
 function rebuildCullItems(preserveRatings=false){
- const prevRatings=new Map();
+ const prevState=new Map();
  if(preserveRatings){
   for(const it of C.items){
-   for(const f of it.files)prevRatings.set(f.relPath,it.rating);
+   const snap={rating:it.rating,stars:it.stars||0,meta:it.meta,metaLoaded:it.metaLoaded,analysis:it.analysis||null,best:!!it.best,w:it.w||0,h:it.h||0};
+   for(const f of it.files)prevState.set(f.relPath,snap);
   }
+ }else{
+  for(const k of ['date','camera','lens','focal','fmt','orient'])C.attr[k].clear();
+  C.attr.query='';
+  const si=$('cullSearchIn');if(si)si.value='';
  }
  clearCullCaches();
  const sorted=[...C.rawEntries].sort((a,b)=>a.relPath.localeCompare(b.relPath,'ko',{numeric:true}));
@@ -6296,7 +6398,8 @@ function rebuildCullItems(preserveRatings=false){
    const nonRaw=list.find(x=>!x.isRaw);
    const raw=list.find(x=>x.isRaw);
    const primary=nonRaw||raw||list[0];
-   const rating=preserveRatings?(prevRatings.get(primary.relPath)||'none'):'none';
+   const ps=preserveRatings?prevState.get(primary.relPath):null;
+   const rating=ps?ps.rating:'none';
    const totalSize=list.reduce((s,x)=>s+(x.size||0),0);
    const label=nonRaw&&raw?'RAW+JPG':raw?raw.ext.toUpperCase():primary.ext.toUpperCase();
    items.push({
@@ -6311,13 +6414,19 @@ function rebuildCullItems(preserveRatings=false){
     fmtLabel:label,
     size:totalSize,
     rating,
-    meta:primary.sampleMeta||null,
-    metaLoaded:!!primary.sampleMeta
+    stars:ps?ps.stars:0,
+    analysis:ps?ps.analysis:null,
+    best:ps?ps.best:false,
+    w:ps?ps.w:0,
+    h:ps?ps.h:0,
+    meta:ps?.meta||primary.sampleMeta||null,
+    metaLoaded:ps?ps.metaLoaded:!!primary.sampleMeta
    });
   }
  }else{
   sorted.forEach((e,idx)=>{
-   const rating=preserveRatings?(prevRatings.get(e.relPath)||'none'):'none';
+   const ps=preserveRatings?prevState.get(e.relPath):null;
+   const rating=ps?ps.rating:'none';
    items.push({
     id:'c_'+(idx+1)+'_'+e.relPath,
     name:e.name,
@@ -6330,8 +6439,13 @@ function rebuildCullItems(preserveRatings=false){
     fmtLabel:e.ext.toUpperCase(),
     size:e.size||0,
     rating,
-    meta:e.sampleMeta||null,
-    metaLoaded:!!e.sampleMeta
+    stars:ps?ps.stars:0,
+    analysis:ps?ps.analysis:null,
+    best:ps?ps.best:false,
+    w:ps?ps.w:0,
+    h:ps?ps.h:0,
+    meta:ps?.meta||e.sampleMeta||null,
+    metaLoaded:ps?ps.metaLoaded:!!e.sampleMeta
    });
   });
  }
@@ -6343,14 +6457,70 @@ function rebuildCullItems(preserveRatings=false){
  renderCullAll(true);
 }
 
+function cullItemDate(it){
+ const raw=String(it?.meta?.date||'').trim();
+ if(!raw)return '날짜 없음';
+ const m=raw.match(/(\d{4})[-:.\/](\d{1,2})[-:.\/](\d{1,2})/);
+ return m?(m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0')):raw.slice(0,10);
+}
+function cullItemCamera(it){
+ const m=it?.meta;if(!m)return '알 수 없는 카메라';
+ const s=[m.make,m.model].filter(Boolean).join(' ').trim();
+ return s||'알 수 없는 카메라';
+}
+function cullItemLens(it){
+ const s=String(it?.meta?.lens||'').trim();
+ return s||'알 수 없는 렌즈';
+}
+function cullItemFocal(it){
+ const s=String(it?.meta?.focalLength||'').trim();
+ return s||'초점거리 없음';
+}
+function cullItemFmt(it){
+ if(it.isPaired)return 'RAW+JPG';
+ if(it.isRawOnly)return 'RAW ('+it.fmtLabel+')';
+ return it.fmtLabel||'기타';
+}
+function cullItemOrient(it){
+ if(!it.w||!it.h)return '미확인';
+ if(Math.abs(it.w-it.h)<=Math.max(it.w,it.h)*0.04)return '정방형';
+ return it.w>it.h?'가로':'세로';
+}
+function cullItemAttrVal(it,key){
+ if(key==='date')return cullItemDate(it);
+ if(key==='camera')return cullItemCamera(it);
+ if(key==='lens')return cullItemLens(it);
+ if(key==='focal')return cullItemFocal(it);
+ if(key==='fmt')return cullItemFmt(it);
+ if(key==='orient')return cullItemOrient(it);
+ return '';
+}
+function hasActiveCullAttrFilters(){
+ if(C.attr.query.trim())return true;
+ for(const k of ['date','camera','lens','focal','fmt','orient'])if(C.attr[k].size>0)return true;
+ return false;
+}
 function getFilteredCullItems(){
- return C.items.filter(x=>{
+ const q=C.attr.query.trim().toLowerCase();
+ const list=C.items.filter(x=>{
   if(C.filter==='unrated'&&x.rating!=='none')return false;
   if(C.filter!=='all'&&C.filter!=='unrated'&&x.rating!==C.filter)return false;
   if(C.starFilter>0&&(x.stars||0)!==C.starFilter)return false;
   if(C.bestOnly&&!x.best)return false;
+  if(q&&!String(x.name||'').toLowerCase().includes(q)&&!String(x.meta?.lens||'').toLowerCase().includes(q)&&!String(x.meta?.model||'').toLowerCase().includes(q))return false;
+  for(const k of ['date','camera','lens','focal','fmt','orient']){
+   if(C.attr[k].size>0&&!C.attr[k].has(cullItemAttrVal(x,k)))return false;
+  }
   return true;
  });
+ if(C.sortBy==='date'){
+  list.sort((a,b)=>String(a.meta?.date||'9999').localeCompare(String(b.meta?.date||'9999')));
+ }else if(C.sortBy==='stars'){
+  list.sort((a,b)=>(b.stars||0)-(a.stars||0)||a.name.localeCompare(b.name,'ko',{numeric:true}));
+ }else if(C.sortBy==='sharp'){
+  list.sort((a,b)=>(b.analysis?.score??-1)-(a.analysis?.score??-1)||a.name.localeCompare(b.name,'ko',{numeric:true}));
+ }
+ return list;
 }
 
 function getCurrentCullItem(){
@@ -6433,9 +6603,12 @@ function storeCullBitmap(key,res){
 }
 
 function makeThumbFromBitmap(id,bmp){
- if(C.thumbCache.has(id)||!bmp)return;
+ if(!bmp)return;
+ const itRef=C.items.find(x=>x.id===id);
+ if(itRef&&!itRef.w&&bmp.width&&bmp.height){itRef.w=bmp.width;itRef.h=bmp.height}
+ if(C.thumbCache.has(id))return;
  try{
-  const tw=150,th=Math.max(1,Math.round(bmp.height*(tw/bmp.width)));
+  const tw=240,th=Math.max(1,Math.round(bmp.height*(tw/bmp.width)));
   const cv=document.createElement('canvas');cv.width=tw;cv.height=th;
   cv.getContext('2d').drawImage(bmp,0,0,tw,th);
   cv.toBlob(b=>{
@@ -6455,12 +6628,13 @@ function enqueueCullThumbs(items){
    C.thumbQueue.push(it);seen.add(it.id);
   }
  }
- if(C.thumbQueue.length>40)C.thumbQueue.length=40;
+ if(C.thumbQueue.length>240)C.thumbQueue.length=240;
  pumpThumbQueue();
 }
 
 function pumpThumbQueue(){
- if(C.viewerBusy||C.thumbRunning>=2||!C.thumbQueue.length)return;
+ const maxConc=C.viewMode==='grid'?3:2;
+ if((C.viewerBusy&&C.viewMode!=='grid')||C.thumbRunning>=maxConc||!C.thumbQueue.length)return;
  const item=C.thumbQueue.shift();
  if(!item||C.thumbCache.has(item.id)){pumpThumbQueue();return}
  C.thumbRunning++;
@@ -6514,15 +6688,27 @@ function scheduleCullPreload(){
 }
 
 function updateCullThumbImg(id,url){
- const tile=$('cullStrip')?.querySelector('.ctile[data-cid="'+CSS.escape(id)+'"]');
- if(!tile)return;
- let img=tile.querySelector('img');
- if(!img){
-  const ph=tile.querySelector('.cph');if(ph)ph.remove();
-  img=document.createElement('img');img.alt='';
-  tile.prepend(img);
+ const escId=CSS.escape(id);
+ const tile=$('cullStrip')?.querySelector('.ctile[data-cid="'+escId+'"]');
+ if(tile){
+  let img=tile.querySelector('img');
+  if(!img){
+   const ph=tile.querySelector('.cph');if(ph)ph.remove();
+   img=document.createElement('img');img.alt='';
+   tile.prepend(img);
+  }
+  if(img.src!==url)img.src=url;
  }
- if(img.src!==url)img.src=url;
+ const card=$('cullGrid')?.querySelector('.cgridCard[data-cid="'+escId+'"]');
+ if(card){
+  let gimg=card.querySelector('.cgridThumb');
+  if(!gimg){
+   const gph=card.querySelector('.cgridPh');if(gph)gph.remove();
+   gimg=document.createElement('img');gimg.className='cgridThumb';gimg.alt='';
+   card.prepend(gimg);
+  }
+  if(gimg.src!==url)gimg.src=url;
+ }
 }
 
 async function ensureCullMeta(item){
@@ -6596,17 +6782,25 @@ function updateCullStatsAndFilters(){
  const delBtn=$('cullDelBtn');
  delBtn.disabled=nRej===0;
  delBtn.innerHTML=ico('Trash2')+'불합격 일괄 삭제 ('+nRej+')';
+ const sortBtn=$('cullAutoSortBtn');
+ if(sortBtn)sortBtn.disabled=nAll===0;
  const sendBtn=$('cullSendBtn');
  sendBtn.disabled=nPass===0;
  sendBtn.innerHTML=ico('Send')+'합격 사진 프레임으로 보내기 ('+nPass+')';
+ const bestBtn=$('cullBestFilterBtn');
+ if(bestBtn){
+  bestBtn.textContent=C.bestOnly?'베스트만 보는 중 ✓':'베스트만 보기';
+  bestBtn.style.fontWeight=C.bestOnly?'800':'600';
+ }
  const undoBtn=document.querySelector('[data-act="cullUndo"]');
  if(undoBtn)undoBtn.disabled=C.history.length===0;
+ renderCullAttrBar();
 }
 
 function syncCullStrip(force=false){
  const el=$('cullStrip');
  const list=getFilteredCullItems();
- const sig=C.filter+':'+C.starFilter+':'+(C.bestOnly?1:0)+':'+list.length+':'+(list[0]?.id||'')+':'+(list[list.length-1]?.id||'');
+ const sig=C.filter+':'+C.starFilter+':'+(C.bestOnly?1:0)+':'+C.sortBy+':'+C.attr.query+':'+list.length+':'+(list[0]?.id||'')+':'+(list[list.length-1]?.id||'');
  if(force||sig!==C.stripSignature){
   C.stripSignature=sig;
   if(!list.length){
@@ -6677,7 +6871,10 @@ async function renderCullViewer(){
  sb.hidden=!hasItem||!(item?.stars);
  if(hasItem&&item.stars)sb.textContent='★'.repeat(item.stars);
  renderCullOverlays();
- if(hasItem&&C.viewMode==='grid')renderCullGrid(list);
+ if(C.viewMode==='grid'){
+  if(hasItem)renderCullGrid(list);
+  else{$('cullGrid').innerHTML='';$('cullGridCount').textContent='0장'}
+ }
  act('cullPrev').disabled=!hasItem||list.length<=1;
  act('cullNext').disabled=!hasItem||list.length<=1;
  if(!hasItem){
@@ -6700,6 +6897,15 @@ async function renderCullViewer(){
  rb.hidden=false;rb.textContent=rText[item.rating];
  rb.className='cullBadge'+(item.rating!=='none'?' '+item.rating:'');
  C.zoom=1;C.dx=0;C.dy=0;
+ if(C.viewMode==='grid'){
+  $('cullSpinner').hidden=true;
+  if(item.metaLoaded)renderCullMeta(item,item.meta);
+  else{
+   clearTimeout(C.metaTimer);
+   C.metaTimer=setTimeout(async()=>{if(C.renderSeq!==seq)return;const m=await ensureCullMeta(item);if(C.renderSeq===seq)renderCullMeta(item,m)},120);
+  }
+  return;
+ }
 
  const cached=getCachedBitmap(item,C.quality);
  const qb=$('cullQualBadge');
@@ -6795,7 +7001,7 @@ function renderCullOverlays(){
  const item=getCurrentCullItem();
  const hasItem=!!item&&C.viewMode==='single';
  const vb=$('cullViewBtn');
- if(vb){vb.textContent=C.viewMode==='grid'?'Single (T)':'Grid (T)';vb.classList.toggle('active',C.viewMode==='grid')}
+ if(vb){vb.textContent=C.viewMode==='grid'?'싱글 보기 (T)':'격자 보기 (T)';vb.classList.toggle('active',C.viewMode==='grid')}
  const eb=$('cullExifBtn');
  if(eb)eb.classList.toggle('active',C.showExif);
  const gb=$('cullGridGuideBtn');
@@ -6821,6 +7027,7 @@ function setCurrentCullStar(stars){
  if(!item)return;
  const next=(item.stars||0)===stars&&stars>0?0:stars;
  item.stars=next;
+ patchGridCard(item);
  const tile=$('cullStrip')?.querySelector('.ctile[data-cid="'+CSS.escape(item.id)+'"]');
  if(tile){
   let st=tile.querySelector('.cstar');
@@ -6835,24 +7042,422 @@ function setCurrentCullStar(stars){
  renderCullAll(C.starFilter>0);
 }
 
-function renderCullGrid(list){
+function setCullViewMode(mode){
+ C.viewMode=mode==='grid'?'grid':'single';
+ document.body.classList.toggle('cull-grid',C.viewMode==='grid');
+ C.gridSignature='';
+ renderCullAll(true);
+}
+
+function getCullGridCols(){
+ const grid=$('cullGrid');
+ if(!grid)return 4;
+ const cards=grid.querySelectorAll('.cgridCard');
+ if(cards.length<2)return 1;
+ const top0=cards[0].offsetTop;
+ let cols=1;
+ for(let i=1;i<cards.length;i++){if(cards[i].offsetTop===top0)cols++;else break}
+ return Math.max(1,cols);
+}
+
+function patchGridCard(item){
+ const card=$('cullGrid')?.querySelector('.cgridCard[data-cid="'+CSS.escape(item.id)+'"]');
+ if(!card)return;
+ card.classList.remove('r-pass','r-hold','r-reject');
+ if(item.rating!=='none')card.classList.add('r-'+item.rating);
+ let st=card.querySelector('.cgridStar');
+ if(!(item.stars||0)){st?.remove()}
+ else{
+  if(!st){st=document.createElement('span');st.className='cgridStar';card.append(st)}
+  st.textContent='★'+item.stars;
+ }
+}
+
+function renderCullGrid(list,force=false){
  const grid=$('cullGrid');
  if(!grid)return;
- const padLen=Math.max(3,String(list.length).length);
- grid.innerHTML=list.map((it,idx)=>{
-  const tUrl=C.thumbCache.get(it.id);
-  const sel=it.id===C.curId?' sel':'';
-  const rc=it.rating!=='none'?' r-'+it.rating:'';
-  const img=tUrl?'<img class="cgridThumb" src="'+tUrl+'" alt="">':'<div class="cgridPh">'+esc(it.fmtLabel)+'</div>';
-  const dot=it.rating!=='none'?'<span class="cgridDot '+it.rating+'"></span>':'';
-  const st=(it.stars||0)?'<span class="cgridStar">★'+it.stars+'</span>':'';
-  const bs=it.best?'<span class="cgridBest">BEST</span>':'';
-  return '<button class="cgridCard'+sel+rc+'" data-cid="'+esc(it.id)+'" title="'+esc(it.name)+'">'+
-   img+'<span class="cgridNum">'+String(idx+1).padStart(padLen,'0')+'</span>'+dot+st+bs+
-   '<div class="cgridFoot"><span class="cgridName">'+esc(it.shortName||it.name)+'</span></div></button>';
- }).join('');
+ grid.style.setProperty('--grid-min',C.gridSize+'px');
+ const cntEl=$('cullGridCount');
+ if(cntEl)cntEl.textContent='표시 '+list.length+' / 전체 '+C.items.length+'장';
+ const sig=C.filter+':'+C.starFilter+':'+(C.bestOnly?1:0)+':'+C.sortBy+':'+C.attr.query+':'+list.length+':'+(list[0]?.id||'')+':'+(list[list.length-1]?.id||'');
+ if(force||sig!==C.gridSignature){
+  C.gridSignature=sig;
+  if(C.gridObserver){C.gridObserver.disconnect();C.gridObserver=null}
+  const padLen=Math.max(3,String(list.length).length);
+  grid.innerHTML=list.map((it,idx)=>{
+   const tUrl=C.thumbCache.get(it.id);
+   const sel=it.id===C.curId?' sel':'';
+   const rc=it.rating!=='none'?' r-'+it.rating:'';
+   const img=tUrl?'<img class="cgridThumb" src="'+tUrl+'" alt="">':'<div class="cgridPh">'+esc(it.fmtLabel)+'</div>';
+   const st=(it.stars||0)?'<span class="cgridStar">★'+it.stars+'</span>':'';
+   const bs=it.best?'<span class="cgridBest">BEST</span>':'';
+   const m=it.meta;
+   const sub=m?[m.focalLength,m.fNumber,m.iso?('ISO '+m.iso):''].filter(Boolean).join(' · '):'';
+   return '<div class="cgridCard'+sel+rc+'" role="button" tabindex="0" data-cid="'+esc(it.id)+'" title="'+esc(it.name)+'">'+
+    img+'<span class="cgridNum">'+String(idx+1).padStart(padLen,'0')+'</span>'+
+    '<div class="cgridQuick">'+
+     '<button type="button" class="cgridQBtn q-pass" data-qrate="pass" title="합격 (Q)">Q</button>'+
+     '<button type="button" class="cgridQBtn q-hold" data-qrate="hold" title="보류 (W)">W</button>'+
+     '<button type="button" class="cgridQBtn q-reject" data-qrate="reject" title="불합격 (E)">E</button>'+
+    '</div>'+
+    '<span class="cgridFmt">'+esc(it.fmtLabel)+'</span>'+st+bs+
+    '<div class="cgridFoot"><span class="cgridName">'+esc(it.shortName||it.name)+'</span></div>'+
+    (sub?'<div class="cgridMeta">'+esc(sub)+'</div>':'')+
+    '</div>';
+  }).join('');
+  const byId=new Map(list.map(x=>[x.id,x]));
+  if(typeof IntersectionObserver==='function'){
+   C.gridObserver=new IntersectionObserver(entries=>{
+    const need=[];
+    for(const en of entries){
+     if(!en.isIntersecting)continue;
+     const cid=en.target.dataset.cid;
+     const it=byId.get(cid);
+     if(it&&!C.thumbCache.has(it.id))need.push(it);
+     C.gridObserver?.unobserve(en.target);
+    }
+    if(need.length)enqueueCullThumbs(need);
+   },{root:$('cullGridScroll'),rootMargin:'320px 0px'});
+   grid.querySelectorAll('.cgridCard').forEach(el=>C.gridObserver.observe(el));
+  }else{
+   enqueueCullThumbs(list.slice(0,60));
+  }
+ }else{
+  const prevSel=grid.querySelector('.cgridCard.sel');
+  if(prevSel&&prevSel.dataset.cid!==C.curId)prevSel.classList.remove('sel');
+  if(C.curId){
+   const nextSel=grid.querySelector('.cgridCard[data-cid="'+CSS.escape(C.curId)+'"]');
+   if(nextSel)nextSel.classList.add('sel');
+  }
+ }
  const activeCard=grid.querySelector('.cgridCard.sel');
  if(activeCard)activeCard.scrollIntoView({block:'nearest',inline:'nearest'});
+}
+
+// --- Attribute Metadata Filter Bar & Popover ---
+function renderCullAttrBar(){
+ const bar=$('cullAttrBar');
+ const tog=$('cullAttrToggleBtn');
+ if(tog)tog.classList.toggle('active',C.attrBarOpen);
+ if(!bar)return;
+ bar.hidden=!C.items.length||!C.attrBarOpen;
+ if(bar.hidden)return;
+ for(const k of ['date','camera','lens','focal','fmt','orient']){
+  const btn=bar.querySelector('[data-act="cullAttrMenu"][data-v="'+k+'"]');
+  if(!btn)continue;
+  const n=C.attr[k].size;
+  btn.classList.toggle('active',n>0||C.openAttrMenu===k);
+  const badge=btn.querySelector('.acnt');
+  if(badge){badge.hidden=n===0;badge.textContent=n}
+ }
+ const scanBtn=$('cullMetaScanBtn');
+ if(scanBtn){
+  const loaded=C.items.filter(x=>x.metaLoaded).length;
+  if(loaded>=C.items.length&&C.items.length>0){
+   scanBtn.textContent='EXIF 스캔 완료';
+   scanBtn.classList.add('active');
+  }else{
+   scanBtn.textContent='EXIF 스캔 ('+loaded+'/'+C.items.length+')';
+   scanBtn.classList.remove('active');
+  }
+ }
+ const rst=$('cullAttrResetBtn');
+ if(rst)rst.hidden=!hasActiveCullAttrFilters();
+}
+
+function closeCullAttrPop(){
+ C.openAttrMenu=null;
+ const pop=$('cullAttrPop');
+ if(pop)pop.hidden=true;
+ renderCullAttrBar();
+}
+
+function resetCullAttrFilters(){
+ for(const k of ['date','camera','lens','focal','fmt','orient'])C.attr[k].clear();
+ C.attr.query='';
+ const si=$('cullSearchIn');if(si)si.value='';
+ closeCullAttrPop();
+ renderCullAll(true);
+ say('속성 필터를 초기화했어요.',1600);
+}
+
+async function scanAllCullMeta(silent=false){
+ if(!C.items.length||busy)return;
+ const todo=C.items.filter(x=>!x.metaLoaded);
+ if(!todo.length){if(!silent)say('이미 모든 사진의 EXIF를 읽었습니다.',1800);return}
+ task(true);
+ try{
+  for(let i=0;i<todo.length;i++){
+   if(cancelled)break;
+   progress('EXIF 메타데이터 스캔 중  '+(i+1)+' / '+todo.length,i/todo.length);
+   await ensureCullMeta(todo[i]);
+   if(i%6===0)await tick();
+  }
+ }finally{task(false)}
+ renderCullAll(true);
+ if(C.openAttrMenu){
+  const anchor=$('cullAttrBar')?.querySelector('[data-act="cullAttrMenu"][data-v="'+C.openAttrMenu+'"]');
+  if(anchor)renderCullAttrPop(C.openAttrMenu,anchor);
+ }
+ if(!silent&&!cancelled)say('전체 '+C.items.length+'장 EXIF 스캔을 완료했어요.',2400);
+}
+
+function toggleCullAttrPop(key,anchor){
+ if(C.openAttrMenu===key){closeCullAttrPop();return}
+ C.openAttrMenu=key;
+ renderCullAttrBar();
+ renderCullAttrPop(key,anchor);
+}
+
+function renderCullAttrPop(key,anchor){
+ const pop=$('cullAttrPop');
+ if(!pop||!anchor)return;
+ const titles={date:'촬영 일자',camera:'카메라 바디',lens:'렌즈',focal:'초점거리',fmt:'파일 형식',orient:'이미지 방향'};
+ const counts=new Map();
+ for(const it of C.items){
+  const val=cullItemAttrVal(it,key);
+  counts.set(val,(counts.get(val)||0)+1);
+ }
+ const entries=[...counts.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'ko',{numeric:true}));
+ const selected=C.attr[key];
+ const unscanned=C.items.filter(x=>!x.metaLoaded).length;
+ const needsExif=['date','camera','lens','focal'].includes(key)&&unscanned>0;
+ pop.innerHTML=
+  '<div class="cullAttrPopHead"><span>'+titles[key]+' ('+entries.length+')</span>'+
+  (selected.size?'<button type="button" class="plain accent" data-attr-clear="'+key+'" style="font-size:.73rem">선택 해제</button>':'')+
+  '</div>'+
+  '<div class="cullAttrPopList">'+
+  entries.map(([val,cnt])=>'<label class="cullAttrOpt"><input type="checkbox" data-attr-key="'+key+'" value="'+esc(val)+'"'+(selected.has(val)?' checked':'')+'><span class="optLbl" title="'+esc(val)+'">'+esc(val)+'</span><span class="optNum">('+cnt+')</span></label>').join('')+
+  '</div>'+
+  (needsExif?'<div class="cullAttrScanHint"><span>미스캔 '+unscanned+'장</span><button type="button" class="btn" data-act="cullScanMeta" style="height:24px;padding:0 8px;font-size:.72rem">전체 EXIF 스캔</button></div>':'');
+ pop.hidden=false;
+ const r=anchor.getBoundingClientRect();
+ const left=clamp(r.left,8,Math.max(8,window.innerWidth-310));
+ const top=Math.min(r.bottom+6,window.innerHeight-330);
+ pop.style.left=left+'px';
+ pop.style.top=Math.max(8,top)+'px';
+}
+
+// --- Folder Auto-Sort Modal & Execution ---
+function sanitizeFolderSeg(s){
+ return String(s||'').replace(/[\\/:*?"<>|]/g,'_').replace(/\s+/g,' ').replace(/^[.\s]+|[.\s]+$/g,'').slice(0,80)||'기타';
+}
+
+function cullAutoSortItemFolder(it,keys){
+ const segs=[];
+ for(const k of keys){
+  if(k==='date')segs.push(sanitizeFolderSeg(cullItemDate(it)));
+  else if(k==='camera')segs.push(sanitizeFolderSeg(cullItemCamera(it)));
+  else if(k==='lens')segs.push(sanitizeFolderSeg(cullItemLens(it)));
+  else if(k==='focal')segs.push(sanitizeFolderSeg(cullItemFocal(it)));
+  else if(k==='ext')segs.push(sanitizeFolderSeg((it.isPaired?'RAW+JPG':it.fmtLabel).toUpperCase()));
+  else if(k==='rating'){
+   const map={pass:'합격',hold:'보류',reject:'불합격',none:'미분류'};
+   segs.push(map[it.rating]||'미분류');
+  }
+ }
+ return segs.length?segs:['정리됨'];
+}
+
+function getAutoSortTargetItems(){
+ return C.autoSort.scope==='filtered'?getFilteredCullItems():C.items;
+}
+
+function openCullAutoSortModal(){
+ if(!C.items.length){say('먼저 사진 폴더를 열어 주세요.');return}
+ const st=C.autoSort;
+ if(!st.targetHandle&&C.dirHandle)st.targetHandle=C.dirHandle;
+ if(!C.canDirectDelete&&st.op==='move')st.op='zip';
+ if(!C.canDirectDelete&&!st.targetHandle&&typeof window.showDirectoryPicker!=='function')st.op='zip';
+ const critDefs=[
+  ['date','촬영일'],['camera','카메라'],['lens','렌즈'],
+  ['focal','초점거리'],['ext','확장자'],['rating','선별 상태']
+ ];
+ const renderBody=()=>{
+  const items=getAutoSortTargetItems();
+  const fileCount=items.reduce((s,it)=>s+it.files.length,0);
+  const sampleIt=items[0]||C.items[0];
+  const sampleSegs=sampleIt?cullAutoSortItemFolder(sampleIt,st.keys):['2026-12-20'];
+  const baseName=st.op==='zip'?'ApertureWorld_정리.zip':(st.targetHandle?.name||C.folderName||'대상 폴더 선택 필요');
+  const previewPath=baseName+' / '+sampleSegs.join(' / ')+' / '+(sampleIt?.shortName||'IMG_0001.JPG');
+  const canFs=typeof window.showDirectoryPicker==='function'||!!st.targetHandle;
+  const html=
+   '<div class="stack" style="gap:14px">'+
+    '<small style="color:var(--muted);margin-top:-6px">폴더 안 사진을 기준별 하위폴더로 정리 · 셀렉 전송과 별개</small>'+
+    '<div class="asortSec"><span class="asortLbl">분류 기준 (복수 선택 시 순서대로 하위폴더 생성)</span>'+
+     '<div class="asortChips">'+critDefs.map(([k,lbl])=>'<label class="asortChip'+(st.keys.includes(k)?' on':'')+'"><input type="checkbox" data-asort-key="'+k+'"'+(st.keys.includes(k)?' checked':'')+'><span>'+lbl+'</span></label>').join('')+'</div>'+
+    '</div>'+
+    '<div class="asortSec"><span class="asortLbl">정리 범위</span>'+
+     '<div class="asortSeg">'+
+      '<button type="button" class="asortSegBtn'+(st.scope==='all'?' on':'')+'" data-asort-scope="all"><b>전체 사진</b><small>'+C.items.length+'장</small></button>'+
+      '<button type="button" class="asortSegBtn'+(st.scope==='filtered'?' on':'')+'" data-asort-scope="filtered"><b>현재 필터 결과</b><small>'+getFilteredCullItems().length+'장</small></button>'+
+     '</div>'+
+    '</div>'+
+    '<div class="asortSec"><span class="asortLbl">동작 방식</span>'+
+     '<div class="asortSeg">'+
+      '<button type="button" class="asortSegBtn'+(st.op==='copy'?' on':'')+'" data-asort-op="copy"'+(canFs?'':' disabled')+'><b>복사</b><small>원본 유지 · 폴더에 복사</small></button>'+
+      '<button type="button" class="asortSegBtn'+(st.op==='move'?' on':'')+'" data-asort-op="move"'+(C.canDirectDelete?'':' disabled')+'><b>이동</b><small>원본 이동 (직접 권한 필요)</small></button>'+
+      '<button type="button" class="asortSegBtn'+(st.op==='zip'?' on':'')+'" data-asort-op="zip"><b>ZIP 구조 저장</b><small>하위폴더 포함 ZIP 다운로드</small></button>'+
+     '</div>'+
+    '</div>'+
+    (st.op!=='zip'?'<div class="asortSec"><span class="asortLbl">대상 폴더</span><div class="asortDirRow"><div class="asortDirPath" title="'+esc(baseName)+'">'+esc(baseName)+'</div><button type="button" class="btn" id="asortPickDirBtn" style="height:34px;padding:0 12px;font-size:.8rem">찾아보기…</button></div><small style="color:var(--muted);font-size:.73rem">대상 폴더 안에 기준별 하위폴더가 생성됩니다.</small></div>':'')+
+    '<div class="asortSec"><span class="asortLbl">이름 충돌 시</span>'+
+     '<div class="asortSeg">'+
+      '<button type="button" class="asortSegBtn'+(st.conflict==='rename'?' on':'')+'" data-asort-conflict="rename"><b>자동 일련번호</b><small>_001 접미</small></button>'+
+      '<button type="button" class="asortSegBtn'+(st.conflict==='skip'?' on':'')+'" data-asort-conflict="skip"><b>건너뛰기</b><small>기존 파일 유지</small></button>'+
+     '</div>'+
+    '</div>'+
+    '<div class="asortPreview" title="'+esc(previewPath)+'">예시: '+esc(previewPath)+'</div>'+
+    '<small style="color:var(--muted);font-size:.74rem;line-height:1.45">촬영일·카메라·렌즈·초점거리 기준은 실행하며 EXIF를 읽어 분류합니다. RAW+JPG 페어는 같은 폴더로 유지됩니다.</small>'+
+    '<div class="row" style="padding-top:4px;border-top:1px solid var(--hair)">'+
+     '<span style="font-size:.82rem;color:var(--muted)">정리 대상 <b style="color:var(--accent)">'+items.length+'장</b> ('+fileCount+'개 파일)</span>'+
+     '<div class="group" style="gap:8px">'+
+      btn('close','취소','','btn')+
+      btn('cullAutoSortRun','정리 시작','FolderOpen','btn primary')+
+     '</div>'+
+    '</div>'+
+   '</div>';
+  show('autosort','폴더 자동 분류',block(html));
+  const mb=$('mbody');
+  if(!mb)return;
+  mb.querySelectorAll('[data-asort-key]').forEach(cb=>cb.addEventListener('change',()=>{
+   const k=cb.dataset.asortKey;
+   if(cb.checked){if(!st.keys.includes(k))st.keys.push(k)}
+   else{st.keys=st.keys.filter(x=>x!==k);if(!st.keys.length)st.keys=['date']}
+   renderBody();
+  }));
+  mb.querySelectorAll('[data-asort-scope]').forEach(b=>b.addEventListener('click',()=>{st.scope=b.dataset.asortScope;renderBody()}));
+  mb.querySelectorAll('[data-asort-op]').forEach(b=>b.addEventListener('click',()=>{if(b.disabled)return;st.op=b.dataset.asortOp;renderBody()}));
+  mb.querySelectorAll('[data-asort-conflict]').forEach(b=>b.addEventListener('click',()=>{st.conflict=b.dataset.asortConflict;renderBody()}));
+  const pick=$('asortPickDirBtn');
+  if(pick)pick.addEventListener('click',async()=>{
+   if(typeof window.showDirectoryPicker!=='function'){say('이 브라우저에서는 폴더 선택을 지원하지 않습니다. ZIP 구조 저장을 사용해 주세요.');return}
+   try{
+    const h=await window.showDirectoryPicker({mode:'readwrite'});
+    if(h){st.targetHandle=h;renderBody()}
+   }catch(e){if(e?.name!=='AbortError')say('폴더 선택 실패: '+(e.message||''))}
+  });
+ };
+ renderBody();
+}
+
+async function getSubDirHandle(root,segs){
+ let cur=root;
+ for(const seg of segs)cur=await cur.getDirectoryHandle(seg,{create:true});
+ return cur;
+}
+
+async function resolveUniqueFileName(dirHandle,name,conflict){
+ try{
+  await dirHandle.getFileHandle(name,{create:false});
+  if(conflict==='skip')return null;
+  const dot=name.lastIndexOf('.');
+  const base=dot>0?name.slice(0,dot):name;
+  const ext=dot>0?name.slice(dot):'';
+  for(let n=1;n<10000;n++){
+   const cand=base+'_'+String(n).padStart(3,'0')+ext;
+   try{await dirHandle.getFileHandle(cand,{create:false})}
+   catch{return cand}
+  }
+  return base+'_'+Date.now()+ext;
+ }catch{
+  return name;
+ }
+}
+
+async function runCullAutoSort(){
+ const st=C.autoSort;
+ const items=getAutoSortTargetItems();
+ if(!items.length){say('정리할 사진이 없습니다.');return}
+ if(!st.keys.length){say('분류 기준을 하나 이상 선택해 주세요.');return}
+ if(st.op!=='zip'&&!st.targetHandle){
+  if(typeof window.showDirectoryPicker==='function'){
+   try{st.targetHandle=await window.showDirectoryPicker({mode:'readwrite'})}
+   catch{return}
+  }else{
+   say('대상 폴더 접근 권한이 없어 ZIP 구조 저장으로 전환해 주세요.');return;
+  }
+ }
+ dismiss();
+ task(true);
+ const needsExif=st.keys.some(k=>['date','camera','lens','focal'].includes(k));
+ let doneFiles=0,skipped=0,failed=[];
+ const movedRelPaths=new Set();
+ const zipEntries={};
+ const zipUsedPaths=new Set();
+ try{
+  for(let i=0;i<items.length;i++){
+   if(cancelled)break;
+   const it=items[i];
+   progress('폴더 자동 분류 중  '+(i+1)+' / '+items.length,i/items.length);
+   if(needsExif&&!it.metaLoaded)await ensureCullMeta(it);
+   const segs=cullAutoSortItemFolder(it,st.keys);
+   if(st.op==='zip'){
+    for(const f of it.files){
+     try{
+      const file=await getEntryFile(f);
+      if(!file)continue;
+      const prefix=segs.join('/')+'/';
+      let outName=f.name;
+      if(zipUsedPaths.has(prefix+outName)){
+       if(st.conflict==='skip'){skipped++;continue}
+       const dot=outName.lastIndexOf('.');
+       const base=dot>0?outName.slice(0,dot):outName;
+       const ext=dot>0?outName.slice(dot):'';
+       let n=1;while(zipUsedPaths.has(prefix+base+'_'+String(n).padStart(3,'0')+ext))n++;
+       outName=base+'_'+String(n).padStart(3,'0')+ext;
+      }
+      zipUsedPaths.add(prefix+outName);
+      zipEntries[prefix+outName]=new Uint8Array(await file.arrayBuffer());
+      doneFiles++;
+     }catch(e){failed.push(f.name+': '+(e.message||'읽기 실패'))}
+    }
+   }else{
+    try{
+     const subDir=await getSubDirHandle(st.targetHandle,segs);
+     for(const f of it.files){
+      try{
+       const file=await getEntryFile(f);
+       if(!file)continue;
+       const outName=await resolveUniqueFileName(subDir,f.name,st.conflict);
+       if(!outName){skipped++;continue}
+       const fh=await subDir.getFileHandle(outName,{create:true});
+       const ws=await fh.createWritable();
+       await ws.write(file);
+       await ws.close();
+       if(st.op==='move'&&f.parentHandle){
+        const sameDir=await f.parentHandle.isSameEntry?.(subDir).catch(()=>false);
+        if(!sameDir||outName!==f.name){
+         await f.parentHandle.removeEntry(f.name);
+         movedRelPaths.add(f.relPath);
+        }
+       }
+       doneFiles++;
+      }catch(e){failed.push(f.name+': '+(e.message||'쓰기 실패'))}
+     }
+    }catch(e){failed.push(segs.join('/')+': '+(e.message||'폴더 생성 실패'))}
+   }
+   if(i%3===0)await tick();
+  }
+  if(!cancelled&&st.op==='zip'&&doneFiles>0){
+   progress('ZIP 파일 묶는 중…',0.96);await tick();
+   const zipped=fflate.zipSync(zipEntries,{level:0});
+   const d=new Date();
+   const stamp=String(d.getFullYear()).slice(2)+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0');
+   download(new Blob([zipped],{type:'application/zip'}),stamp+'_'+sanitizeFolderSeg(C.folderName||'photos')+'_정리.zip');
+  }
+ }finally{task(false)}
+ if(movedRelPaths.size){
+  C.rawEntries=C.rawEntries.filter(e=>!movedRelPaths.has(e.relPath));
+  rebuildCullItems(true);
+ }
+ if(cancelled){say('폴더 자동 분류를 취소했어요.');return}
+ if(failed.length){
+  show('issues','폴더 자동 분류 결과 ('+doneFiles+'개 완료 · '+failed.length+'개 실패)',block(hint(failed.slice(0,30).map(esc).join('<br>'))+btn('close','확인')));
+ }else{
+  const opTxt=st.op==='zip'?'ZIP으로 저장':st.op==='move'?'이동':'복사';
+  say('폴더 자동 분류 완료 · '+doneFiles+'개 파일 '+opTxt+(skipped?' ('+skipped+'개 건너뜀)':''),3800);
+ }
 }
 
 // --- Rating, Auto-Advance & Undo ---
@@ -6874,6 +7479,7 @@ function rateCurrentCull(rating){
  if(C.history.length>200)C.history.shift();
  item.rating=rating;
  patchStripTileRating(item);
+ patchGridCard(item);
  showCullFlash(rating);
 
  const nextList=getFilteredCullItems();
@@ -6899,6 +7505,7 @@ function undoCullRating(){
  if(!item)return;
  item.rating=last.prev;
  patchStripTileRating(item);
+ patchGridCard(item);
  if(!getFilteredCullItems().some(x=>x.id===item.id))C.filter='all';
  C.curId=item.id;
  showCullFlash(last.prev);
@@ -7080,6 +7687,8 @@ async function sendPassedToConverter(){
 function setCullMode(on){
  C.active=!!on;
  document.body.classList.toggle('culling',C.active);
+ document.body.classList.toggle('cull-grid',C.active&&C.viewMode==='grid');
+ if(!C.active)closeCullAttrPop();
  act('cull').classList.toggle('active',C.active);
  act('cull').setAttribute('aria-pressed',C.active);
  if(C.active){
@@ -7101,6 +7710,67 @@ $('cullAutoNext').addEventListener('change',e=>{C.autoNext=e.target.checked;put(
 $('cullPairRaw').addEventListener('change',e=>{C.pairRaw=e.target.checked;put('efc_cull_pairraw',C.pairRaw);if(C.rawEntries.length)rebuildCullItems(true)});
 $('cullRecursive').addEventListener('change',e=>{C.recursive=e.target.checked;put('efc_cull_recursive',C.recursive);if(C.dirHandle)loadFromDirHandle(C.dirHandle)});
 $('cullFolderInput').addEventListener('change',e=>{if(e.target.files?.length)loadFromFileList(e.target.files)});
+$('cullGrid').addEventListener('click',e=>{
+ const qb=e.target.closest('.cgridQBtn');
+ if(qb){
+  e.stopPropagation();
+  const card=qb.closest('.cgridCard');if(!card)return;
+  C.curId=card.dataset.cid;
+  const r=qb.dataset.qrate;
+  const it=C.items.find(x=>x.id===C.curId);
+  if(it){
+   const prevAuto=C.autoNext;C.autoNext=false;
+   rateCurrentCull(it.rating===r?'none':r);
+   C.autoNext=prevAuto;
+  }
+  return;
+ }
+ const card=e.target.closest('.cgridCard');if(!card)return;
+ C.curId=card.dataset.cid;renderCullAll(false);
+});
+$('cullGrid').addEventListener('dblclick',e=>{
+ if(e.target.closest('.cgridQBtn'))return;
+ const card=e.target.closest('.cgridCard');if(!card)return;
+ C.curId=card.dataset.cid;setCullViewMode('single');
+});
+$('cullGridSize').value=C.gridSize;
+$('cullGridSize').addEventListener('input',e=>{
+ C.gridSize=+e.target.value||185;
+ put('efc_cull_gridsize',C.gridSize);
+ $('cullGrid')?.style.setProperty('--grid-min',C.gridSize+'px');
+});
+$('cullSortSel').addEventListener('change',e=>{
+ C.sortBy=e.target.value||'name';
+ if(C.sortBy==='date'&&C.items.some(x=>!x.metaLoaded))say('정확한 촬영일순 정렬을 위해 상단 "EXIF 스캔"을 실행해 보세요.',2600);
+ renderCullAll(true);
+});
+$('cullSearchIn').addEventListener('input',e=>{
+ C.attr.query=e.target.value||'';
+ renderCullAll(true);
+});
+$('cullAttrPop').addEventListener('change',e=>{
+ const cb=e.target.closest('input[data-attr-key]');if(!cb)return;
+ const k=cb.dataset.attrKey,val=cb.value;
+ if(cb.checked)C.attr[k].add(val);else C.attr[k].delete(val);
+ renderCullAll(true);
+ const anchor=$('cullAttrBar')?.querySelector('[data-act="cullAttrMenu"][data-v="'+k+'"]');
+ if(anchor)renderCullAttrPop(k,anchor);
+});
+$('cullAttrPop').addEventListener('click',e=>{
+ const clr=e.target.closest('[data-attr-clear]');
+ if(clr){
+  const k=clr.dataset.attrClear;C.attr[k].clear();renderCullAll(true);
+  const anchor=$('cullAttrBar')?.querySelector('[data-act="cullAttrMenu"][data-v="'+k+'"]');
+  if(anchor)renderCullAttrPop(k,anchor);
+ }
+});
+document.addEventListener('click',e=>{
+ if(!C.openAttrMenu)return;
+ if(!e.target.closest('#cullAttrPop')&&!e.target.closest('[data-act="cullAttrMenu"]'))closeCullAttrPop();
+});
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&C.openAttrMenu)closeCullAttrPop();
+});
 
 // Stage Zoom & Pan on Canvas
 const cullCanvasEl=$('cullCanvas');
@@ -7109,7 +7779,7 @@ cullCanvasEl.addEventListener('click',()=>{
  setCullZoom(C.zoom>1?1:2);
 });
 $('cullStage').addEventListener('wheel',e=>{
- if(!C.active||!getCurrentCullItem())return;
+ if(!C.active||C.viewMode==='grid'||!getCurrentCullItem())return;
  e.preventDefault();
  setCullZoom(C.zoom*(e.deltaY<0?1.18:1/1.18));
 },{passive:false});
@@ -10188,8 +10858,10 @@ async function analyzeAllCullSharpness(){
    const it=C.items[i];
    progress('초점 선명도 분석 중  '+(i+1)+' / '+C.items.length,i/C.items.length);
    if(!it.analysis){
-    const entry=getCachedBitmap(it,'fast')||await resolveCullBitmap(it,'fast');
-    if(entry?.bmp)it.analysis=computeCullSharpness(entry.bmp);
+    try{
+     const entry=getCachedBitmap(it,'fast')||await resolveCullBitmap(it,'fast');
+     if(entry?.bmp)it.analysis=computeCullSharpness(entry.bmp);
+    }catch{}
    }
    it.best=false;
    if(i%3===0)await tick();
