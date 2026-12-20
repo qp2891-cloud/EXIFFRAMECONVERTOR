@@ -10565,10 +10565,6 @@ pdfStageEl.addEventListener('drop',e=>{
  if(e.dataTransfer?.files?.length)pdfHandleDrop(Array.from(e.dataTransfer.files));
 });
 
-convSyncSettings();
-all('[data-ico]').forEach(e=>e.outerHTML=ico(e.dataset.ico));
-})();
-
 document.addEventListener('click',e=>{
  const m=$('brandEggMenu');if(!m||m.hidden)return;
  if(!e.target.closest('#brandBtn')&&!e.target.closest('#brandEggMenu')){
@@ -10580,18 +10576,22 @@ document.addEventListener('keydown',e=>{
   const m=$('brandEggMenu');if(m&&!m.hidden){m.hidden=true;const b=$('brandBtn');if(b)b.setAttribute('aria-expanded','false');}
  }
 });
-
 window.addEventListener('keydown',e=>{
  if(!PDF.active)return;
  const tag=(e.target?.tagName||'').toLowerCase();
  if(tag==='input'||tag==='textarea'||tag==='select')return;
- if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){
+ const k=(e.key||'').toLowerCase();
+ if((e.ctrlKey||e.metaKey)&&(e.code==='KeyZ'||k==='z'||k==='ㅋ')){
   e.preventDefault();e.stopImmediatePropagation();
   if(e.shiftKey)pdfRedo();else pdfUndo();
- }else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='y'){
+ }else if((e.ctrlKey||e.metaKey)&&(e.code==='KeyY'||k==='y'||k==='ㅛ')){
   e.preventDefault();e.stopImmediatePropagation();
   pdfRedo();
  }
 },true);
+
+convSyncSettings();
+all('[data-ico]').forEach(e=>e.outerHTML=ico(e.dataset.ico));
+})();
 </script>
 </body></html>
