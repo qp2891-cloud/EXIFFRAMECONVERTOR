@@ -819,6 +819,18 @@ body.culling.cull-grid #cullWorkspace{grid-template-rows:minmax(0,1fr)}
 .aiTag.ok{color:#4ade80;border-color:color-mix(in srgb,#22c55e 40%,var(--hair))}
 .aiTag.warn{color:#fbbf24;border-color:color-mix(in srgb,#f59e0b 40%,var(--hair))}
 .aiTag.bad{color:#f87171;border-color:color-mix(in srgb,#ef4444 40%,var(--hair))}
+.cmCard{display:flex;align-items:center;gap:10px;padding:8px;border-radius:9px;background:var(--bg);border:1px solid var(--hair)}
+.cmThumb{width:54px;height:40px;object-fit:cover;border-radius:6px;background:#111;flex:0 0 auto}
+.cmInfo{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.cmName{font-size:.77rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cmSwatches{display:flex;gap:4px}
+.cmSwatches i{width:16px;height:10px;border-radius:3px;border:1px solid rgba(255,255,255,.18);display:block}
+.facePickGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;max-height:280px;overflow:auto}
+.facePickCard{display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px;border-radius:10px;border:1.5px solid var(--hair);background:var(--bg);cursor:pointer;text-align:center;user-select:none}
+.facePickCard.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 16%,var(--ctrl))}
+.facePickCard img{width:72px;height:72px;object-fit:cover;border-radius:50%;border:1px solid var(--hair);background:#111}
+.facePickCard span{font-size:.74rem;font-weight:600;color:var(--text)}
+.facePickCard small{font-size:.68rem;color:var(--muted)}
 .cgridCard{position:relative;display:flex;flex-direction:column;background:var(--panel);border:2px solid var(--hair);border-radius:10px;overflow:hidden;cursor:pointer;text-align:left;padding:0;color:var(--text);transition:border-color .12s,transform .12s}
 .cgridCard:hover{border-color:color-mix(in srgb,var(--accent) 55%,var(--hair))}
 .cgridCard.sel{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 30%,transparent)}
@@ -920,7 +932,7 @@ body.convmode .tools .add,body.convmode .tools [data-act="export"]{display:none}
 <header>
  <div class="brand" id="brandBtn" data-act="brandMenu" role="button" tabindex="0" aria-haspopup="menu" aria-expanded="false"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4IiByb2xlPSJpbWciIGFyaWEtbGFiZWxsZWRieT0iYXBwbmFtZSI+Cjx0aXRsZSBpZD0iYXBwbmFtZSI+QXBlcnR1cmUgV29ybGQgwrcg7Y+s7YagIOyLnOuurOugiOydtO2EsDwvdGl0bGU+CjxkZWZzPgogIDxsaW5lYXJHcmFkaWVudCBpZD0iaW5rIiB4MT0iMC4xIiB5MT0iMCIgeDI9IjAuODUiIHkyPSIxIj4KICAgIDxzdG9wIG9mZnNldD0iMCUiIHN0b3AtY29sb3I9IiM2MGE1ZmEiLz48c3RvcCBvZmZzZXQ9IjU1JSIgc3RvcC1jb2xvcj0iIzNiODJmNiIvPjxzdG9wIG9mZnNldD0iMTAwJSIgc3RvcC1jb2xvcj0iIzFkNGVkOCIvPgogIDwvbGluZWFyR3JhZGllbnQ+CiAgPHBhdGggaWQ9ImJsYWRlIiBkPSJNNDMuMiA2LjlBNjAuOCA2MC44IDAgMCAxIDEwNS4zIDE5LjRRMTA1LjEgMzYgOTguNiA0OS4yQTM3LjYgMzcuNiAwIDAgMCA3My40IDI3LjZRNjEgMTQgNDMuMiA2LjlaIi8+CjwvZGVmcz4KPGcgZmlsbD0idXJsKCNpbmspIj4KICA8dXNlIGhyZWY9IiNibGFkZSIvPjx1c2UgaHJlZj0iI2JsYWRlIiB0cmFuc2Zvcm09InJvdGF0ZSg3MiA2NCA2NCkiLz48dXNlIGhyZWY9IiNibGFkZSIgdHJhbnNmb3JtPSJyb3RhdGUoMTQ0IDY0IDY0KSIvPjx1c2UgaHJlZj0iI2JsYWRlIiB0cmFuc2Zvcm09InJvdGF0ZSgyMTYgNjQgNjQpIi8+PHVzZSBocmVmPSIjYmxhZGUiIHRyYW5zZm9ybT0icm90YXRlKDI4OCA2NCA2NCkiLz4KPC9nPgo8Y2lyY2xlIGN4PSI2NCIgY3k9IjY0IiByPSIzNC41IiBmaWxsPSJub25lIiBzdHJva2U9IiM2MGE1ZmEiIHN0cm9rZS13aWR0aD0iMS41IiBzdHJva2Utb3BhY2l0eT0iMC4zOCIvPgo8ZyBmaWxsPSIjNjBhNWZhIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSg2NCA2NCkgc2tld1goLTEwKSB0cmFuc2xhdGUoLTY0IC02NCkiPgogIDxwYXRoIGZpbGwtcnVsZT0iZXZlbm9kZCIgZD0iTTU5LjIgNDRINjguOEw4MS41IDg0SDcxLjZMNjkuMSA3NS40SDU4LjlMNTYuNCA4NEg0Ni41Wk02MS4xIDY3LjhINjYuOUw2NCA1NS44WiIvPgo8L2c+Cjwvc3ZnPgo=" alt="A"><div><h1>Aperture World</h1><small>포토 시뮬레이터</small></div></div>
  <div id="brandEggMenu" class="brandEggMenu" hidden role="menu"><button type="button" data-act="studio" role="menuitem"><i data-ico="Film"></i><span><b>로고 무비</b><small>3D 시네마틱 타이틀 제작</small></span></button><button type="button" data-act="pdf" role="menuitem"><i data-ico="FileText"></i><span><b>PDF 스튜디오</b><small>병합 · 분할 · 워터마크 편집</small></span></button></div>
- <nav id="modes" class="seg"><button data-act="cull"><i data-ico="CheckSquare"></i>선별</button><button data-act="single" class="active"><i data-ico="Image"></i>프레임</button><button data-act="collage"><i data-ico="Grid2X2"></i>콜라주</button><button data-act="gif"><i data-ico="Film"></i>GIF</button><button data-act="convert"><i data-ico="RefreshCw"></i>컨버트</button></nav>
+ <nav id="modes" class="seg"><button data-act="cull"><i data-ico="CheckSquare"></i>선별</button><button data-act="single" class="active"><i data-ico="Image"></i>프레임/보정</button><button data-act="collage"><i data-ico="Grid2X2"></i>콜라주</button><button data-act="gif"><i data-ico="Film"></i>GIF</button><button data-act="convert"><i data-ico="RefreshCw"></i>컨버트</button></nav>
  <div class="tools"><button class="ib help" data-act="help" title="사용법 및 단축키 (?)"><i data-ico="CircleHelp"></i></button><button class="ib" id="light" title="화면 모드 변경" data-act="light"><i data-ico="Sun"></i></button><span class="vline"></span>
  <button class="btn add" data-act="addFolder" title="폴더째로 사진 추가" aria-label="폴더 선택"><i data-ico="FolderOpen"></i>폴더</button>
  <button class="btn add" data-act="add" title="사진 추가 (Ctrl+O)" aria-label="사진 추가"><i data-ico="Plus"></i>사진 추가</button>
@@ -1118,9 +1130,9 @@ body.convmode .tools .add,body.convmode .tools [data-act="export"]{display:none}
     </div>
    </div>
    <div class="block">
-    <div class="row"><h3>AI 분석 · 베스트 컷</h3><button class="plain accent" id="cullBestFilterBtn" data-act="cullBestFilter" style="font-size:.77rem">베스트만 보기</button></div>
+    <div class="row"><h3>AI 분석 · 베스트 컷 <small style="font-weight:500;color:var(--muted);font-size:.7rem">(실험적인 기능)</small></h3><button class="plain accent" id="cullBestFilterBtn" data-act="cullBestFilter" style="font-size:.77rem">베스트만 보기</button></div>
     <div class="cullSharpRow" id="cullSharpBox"><span style="color:var(--muted)">사진을 열면 선명도를 분석해요.</span></div>
-    <button class="btn primary" id="cullAiBtn" data-act="cullAiModal" style="margin-top:7px" disabled><i data-ico="WandSparkles"></i>AI 자동 컬링</button>
+    <button class="btn primary" id="cullAiBtn" data-act="cullAiModal" style="margin-top:7px" disabled><i data-ico="WandSparkles"></i>AI 자동 컬링 (실험적인 기능)</button>
    </div>
    <div class="block">
     <h3>간이 미리보기 속도</h3>
@@ -1156,7 +1168,7 @@ body.convmode .tools .add,body.convmode .tools [data-act="export"]{display:none}
   <div id="cullActions">
    <button class="btn danger" id="cullDelBtn" data-act="cullDeleteModal" disabled><i data-ico="Trash2"></i>불합격 일괄 삭제 (0)</button>
    <button class="btn" id="cullAutoSortBtn" data-act="cullAutoSortModal" disabled><i data-ico="FolderOpen"></i>선별 · 폴더 자동 분류</button>
-   <button class="btn primary" id="cullSendBtn" data-act="cullSendToConverter" disabled><i data-ico="Send"></i>합격 사진 프레임으로 보내기 (0)</button>
+   <button class="btn primary" id="cullSendBtn" data-act="cullSendToConverter" disabled><i data-ico="Send"></i>합격 사진 프레임/보정으로 보내기 (0)</button>
   </div>
  </aside>
  <div id="cullAttrPop" hidden></div>
@@ -1581,7 +1593,7 @@ body.convmode .tools .add,body.convmode .tools [data-act="export"]{display:none}
     <span id="convSaveBadge" class="cullBadge pass" hidden></span>
    </div>
    <div class="group">
-    <button class="plain" data-act="convFromFrame" title="프레임 탭의 사진 불러오기"><i data-ico="Images"></i>프레임에서</button>
+    <button class="plain" data-act="convFromFrame" title="프레임/보정 탭의 사진 불러오기"><i data-ico="Images"></i>프레임에서</button>
     <button class="btn" data-act="convAddFolder" style="height:32px;padding:0 11px;font-size:.83rem"><i data-ico="FolderOpen"></i>폴더</button>
     <button class="btn primary" data-act="convAdd" style="height:32px;padding:0 12px;font-size:.83rem"><i data-ico="Plus"></i>파일 추가</button>
    </div>
@@ -1843,6 +1855,7 @@ body.convmode .tools .add,body.convmode .tools [data-act="export"]{display:none}
 <input id="convFileInput" type="file" accept="image/*,.heic,.heif,.avif,.webp,.gif" multiple hidden>
 <input id="convFolderInput" type="file" webkitdirectory directory multiple hidden>
 <input id="lutFileInput" type="file" accept=".cube,.CUBE,text/plain" hidden>
+<input id="cmRefInput" type="file" accept="image/*" hidden>
 <input id="frameFolderInput" type="file" webkitdirectory directory multiple hidden>
 <input id="pmFolderInput" type="file" webkitdirectory directory multiple hidden>
 <input id="gwFileInput" type="file" accept="image/gif,.gif" hidden>
@@ -4851,24 +4864,26 @@ function paintNow(){
   drawCollageEditorOverlay(g,baseL,S.c);
  }else if(compare){
   render(out,p,img,S.f,S.w,S.logo,S.i,w);
-  const splitX=Math.round(w*comparePos);
-  const og=cv(w,h);
-  const prevG=S.g,prevLut=S.lut,prevMasks=p.masks;
-  S.g=gradeDefaults();S.lut=null;p.masks=[];
-  try{render(og,p,img,S.f,S.w,S.logo,S.i,w)}finally{S.g=prevG;S.lut=prevLut;p.masks=prevMasks}
+  const ow=out.width,oh=out.height;
+  const splitX=Math.round(ow*comparePos);
+  const og=cv(ow,oh);
+  const prevG=S.g,prevLut=S.lut,prevMasks=p.masks,prevSeg=p.segMask;
+  S.g=gradeDefaults();S.lut=null;p.masks=[];p.segMask=null;
+  try{render(og,p,img,S.f,S.w,S.logo,S.i,ow)}finally{S.g=prevG;S.lut=prevLut;p.masks=prevMasks;p.segMask=prevSeg}
   const ctx=out.getContext('2d');
-  ctx.save();ctx.beginPath();ctx.rect(0,0,splitX,h);ctx.clip();ctx.drawImage(og,0,0);ctx.restore();
+  ctx.setTransform(1,0,0,1,0,0);
+  ctx.save();ctx.beginPath();ctx.rect(0,0,splitX,oh);ctx.clip();ctx.drawImage(og,0,0,ow,oh);ctx.restore();
   og.width=og.height=1;
   ctx.save();
-  ctx.strokeStyle='#ffffff';ctx.lineWidth=Math.max(2,Math.round(w*.0025));ctx.shadowColor='rgba(0,0,0,.65)';ctx.shadowBlur=6;
-  ctx.beginPath();ctx.moveTo(splitX,0);ctx.lineTo(splitX,h);ctx.stroke();
-  const rH=Math.max(15,Math.round(Math.min(w,h)*.024));
-  ctx.fillStyle='#ffffff';ctx.beginPath();ctx.arc(splitX,h*.5,rH,0,Math.PI*2);ctx.fill();
-  ctx.shadowBlur=0;ctx.fillStyle='#18191e';ctx.font='700 '+Math.round(rH*.82)+'px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('◀▶',splitX,h*.5);
-  const lblS=Math.max(12,Math.round(w*.015));ctx.font='700 '+lblS+'px Pretendard,sans-serif';
-  const drawPill=(tx,px)=>{const tw=ctx.measureText(tx).width+16;ctx.fillStyle='rgba(0,0,0,.62)';ctx.beginPath();ctx.roundRect(px,14,tw,lblS+12,6);ctx.fill();ctx.fillStyle='#fff';ctx.textAlign='left';ctx.fillText(tx,px+8,14+(lblS+12)/2)};
-  if(splitX>68)drawPill('원본',14);
-  if(w-splitX>68)drawPill('보정',w-58);
+  ctx.strokeStyle='#ffffff';ctx.lineWidth=Math.max(2,Math.round(ow*.0025));ctx.shadowColor='rgba(0,0,0,.65)';ctx.shadowBlur=6;
+  ctx.beginPath();ctx.moveTo(splitX,0);ctx.lineTo(splitX,oh);ctx.stroke();
+  const rH=Math.max(15,Math.round(Math.min(ow,oh)*.024));
+  ctx.fillStyle='#ffffff';ctx.beginPath();ctx.arc(splitX,oh*.5,rH,0,Math.PI*2);ctx.fill();
+  ctx.shadowBlur=0;ctx.fillStyle='#18191e';ctx.font='700 '+Math.round(rH*.82)+'px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('◀▶',splitX,oh*.5);
+  const lblS=Math.max(12,Math.round(ow*.015));ctx.font='700 '+lblS+'px Pretendard,sans-serif';
+  const drawPill=(tx,right=false)=>{const pad=Math.max(10,Math.round(lblS*.55)),tw=ctx.measureText(tx).width+pad*2,th=lblS+Math.round(pad*1.1),px=right?ow-tw-14:14;ctx.fillStyle='rgba(0,0,0,.62)';ctx.beginPath();ctx.roundRect(px,14,tw,th,Math.round(th*.24));ctx.fill();ctx.fillStyle='#fff';ctx.textAlign='left';ctx.fillText(tx,px+pad,14+th/2)};
+  if(splitX>90)drawPill('원본',false);
+  if(ow-splitX>90)drawPill('보정',true);
   ctx.restore();
  }else{showMaskOverlay=!S.co&&!compare&&maskDrawMode&&S.tab==='grade';try{render(out,p,img,S.f,S.w,S.logo,S.i,w)}finally{showMaskOverlay=false}}
  $('preview').classList.toggle('mask-drawing',!S.co&&!compare&&maskDrawMode&&S.tab==='grade');
@@ -4993,6 +5008,7 @@ function cropPanel(){
  return block(title('사진 회전',btn('resetCrop','원본 비율','RotateCcw','plain'))+cols(btn('rotate','왼쪽 90°','RotateCcw','btn',-90),btn('rotate','오른쪽 90°','RotateCw','btn',90)))+
  block(title('크롭 비율')+div('tags',['free',...ratios].map(v=>btn('ratio',v==='free'?'원본':v,'','tag '+(r.aspect===v?'active':''),v)).join(''))+
  range('r.zoom','사진 확대',100,400)+range('r.x','가로 위치',0,100)+range('r.y','세로 위치',0,100)+hint('사진 안에서 드래그해 구도를 바꿀 수 있습니다. 비율과 확대는 사진마다 따로 적용됩니다.')+
+ btn('aiSmartCrop','얼굴 기준 스마트 크롭 (실험적인 기능)','WandSparkles','btn')+
  cols(btn('center','위치 중앙'),btn('allRatio','전체에 비율 적용')))+block(title('35mm 환산 설정')+check('f.focal35','35mm 환산 화각 표시')+factor()+hint('크롭 팩터는 촬영 정보에만 적용됩니다.'))
 }
 function markPanel(){
@@ -5377,8 +5393,18 @@ async function action(k,v){
  case 'cullAnalyzeAll':await analyzeAllCullSharpness();break;
  case 'cullBestFilter':C.bestOnly=!C.bestOnly;renderCullAll(true);break;
  case 'lutOpen':$('lutFileInput').click();break;
- case 'lutClear':S.lut=null;gradeCache.clear();panelUI();paint(true);say('적용된 .cube LUT를 해제했습니다.');break;
- case 'gradeReset':S.g=gradeDefaults();S.lut=null;gradeCache.clear();panelUI();paint(true);say('색감 보정과 LUT를 초기화했습니다.');break;
+ case 'lutClear':S.lut=null;if(CM.ref)CM.active=false;gradeCache.clear();panelUI();paint(true);say('적용된 3D LUT를 해제했습니다.');break;
+ case 'cmOpen':$('cmRefInput').click();break;
+ case 'cmClear':clearColorMatch();break;
+ case 'cmReapply':applyColorMatch(true);break;
+ case 'cmExportCube':exportColorMatchCube();break;
+ case 'aiAutoWb':await runAiFaceAutoWb();break;
+ case 'aiAutoMaskFaces':await runAiAutoMaskFaces();break;
+ case 'aiSmartCrop':await runAiSmartCrop();break;
+ case 'aiSegBokeh':await runAiSegBokeh();break;
+ case 'aiSegCutout':await runAiSegCutout();break;
+ case 'aiSegClear':{const p=photo();if(p){p.segMask=null;gradeCache.clear();panelUI();paint(true);say('배경 아웃포커싱을 해제했습니다.')}break}
+ case 'gradeReset':S.g=gradeDefaults();S.lut=null;CM.active=false;gradeCache.clear();panelUI();paint(true);say('색감 보정과 LUT를 초기화했습니다.');break;
  case 'maskToggle':maskDrawMode=!maskDrawMode;if(maskDrawMode){compare=false;const p=photo();if(p?.masks?.length&&maskSelIdx<0)maskSelIdx=p.masks.length-1}panelUI();paint();break;
  case 'maskShape':S.g.maskShape=v;maskDrawMode=true;compare=false;panelUI();paint();break;
  case 'maskEmoji':S.g.maskSticker=v;panelUI();break;
@@ -6980,7 +7006,7 @@ function updateCullStatsAndFilters(){
  if(sortBtn)sortBtn.disabled=nAll===0;
  const sendBtn=$('cullSendBtn');
  sendBtn.disabled=nPass===0;
- sendBtn.innerHTML=ico('Send')+'합격 사진 프레임으로 보내기 ('+nPass+')';
+ sendBtn.innerHTML=ico('Send')+'합격 사진 프레임/보정으로 보내기 ('+nPass+')';
  const bestBtn=$('cullBestFilterBtn');
  if(bestBtn){
   bestBtn.textContent=C.bestOnly?'베스트만 보는 중 ✓':'베스트만 보기';
@@ -9303,7 +9329,7 @@ async function studioAction(k,v){
  case 'pmSample':return pmDemoLoad();
  case 'pmFromFrame':{
   const list=S.photos.filter(p=>!p.sample);
-  if(!list.length&&PM.photos.some(p=>!p.sample)){say('프레임 탭에 가져올 원본 사진이 없어요.');return}
+  if(!list.length&&PM.photos.some(p=>!p.sample)){say('프레임/보정 탭에 가져올 원본 사진이 없어요.');return}
   return addPmFiles(list.length?list:S.photos,true)
  }
  case 'pmLogoImg':$('pmLogoInput').click();return;
@@ -10351,7 +10377,7 @@ function convAddFiles(fileList){
 async function convImportFromFrame(){
  const src=S.photos.filter(p=>!p.sample);
  const list=src.length?src:S.photos;
- if(!list.length){say('프레임 탭에 불러온 사진이 없어요.');return}
+ if(!list.length){say('프레임/보정 탭에 불러온 사진이 없어요.');return}
  const files=[];
  for(const p of list){
   if(p.file instanceof File){files.push(p.file)}
@@ -10647,16 +10673,39 @@ function gradePanel(){
  const maskModes={mosaic:'모자이크',blur:'가우시안 블러',emoji:'스티커 가림'};
  const stickers=['😊','⭐','🤍','🐾','🖤'];
  return block(title('색감 보정',btn('gradeReset','초기화','RotateCcw','plain'))+
+  btn('aiAutoWb','얼굴 기준 자동 WB · 피부톤 보정 (실험적인 기능)','WandSparkles','btn')+
+  hint('레퍼런스 컬러 매칭을 적용한 직후 이 보정을 이어서 하면 피부톤과 노출 균형이 훨씬 자연스러워집니다.')+
   range('g.exp','노출',-100,100,1,'')+
   range('g.con','대비',-100,100,1,'')+
   range('g.sat','채도',-100,100,1,'')+
   range('g.temp','색온도',-100,100,1,'')+
   hint('상단의 원본 비교 버튼(Space)을 누른 뒤 화면의 분할선을 좌우로 드래그해 전후를 비교할 수 있어요.'))+
+ block(title('레퍼런스 컬러 매칭 (실험적인 기능)',CM.ref?btn('cmClear','해제','X','plain'):'')+
+  '<label class="row" style="gap:8px;cursor:pointer;font-size:.82rem;margin:2px 0 4px"><span>매칭 후 AI 색감 보정 이어서 적용</span><input type="checkbox" id="cmAutoWbIn"'+(CM.autoWbAfter?' checked':'')+'></label>'+
+  (CM.ref
+   ?('<div class="cmCard"><img class="cmThumb" src="'+CM.ref.thumb+'" alt=""><div class="cmInfo"><span class="cmName" title="'+esc(CM.ref.name)+'">'+esc(CM.ref.name)+'</span><div class="cmSwatches">'+CM.ref.swatches.map(c=>'<i style="background:'+c+'"></i>').join('')+'</div></div></div>'+
+     '<div class="field"><div class="row"><span>톤 (밝기·대비) 매칭</span><b id="cmToneVal">'+CM.tone+'%</b></div><input type="range" id="cmToneIn" min="0" max="100" step="1" value="'+CM.tone+'"></div>'+
+     '<div class="field"><div class="row"><span>색감 (8색상 HSL·분위기)</span><b id="cmColorVal">'+CM.color+'%</b></div><input type="range" id="cmColorIn" min="0" max="100" step="1" value="'+CM.color+'"></div>'+
+     '<div class="field"><div class="row"><span>피부톤 보호 (인물/배경 분리)</span><b id="cmSkinVal">'+CM.skinProt+'%</b></div><input type="range" id="cmSkinIn" min="0" max="100" step="1" value="'+CM.skinProt+'"></div>'+
+     cols(btn('cmOpen','다른 사진','Image','btn'),btn('cmReapply','현재 사진에 맞춤','WandSparkles','btn'))+
+     btn('cmExportCube','.cube LUT 파일로 저장','Download','btn')+
+     hint((CM.modeNote||'8개 색상군(HSL) 개별 매칭 + 피부톤 보호가 적용됩니다.')+'<br><b>추천 조합:</b> 컬러 매칭 후 <b>얼굴 기준 자동 WB · 피부톤 보정</b>을 이어서 적용하면 노출과 피부톤이 한결 자연스러워집니다.'))
+   :(btn('cmOpen','레퍼런스 사진 불러오기','Image','btn')+
+     hint('참고 사진을 올리면 인물 피부톤과 배경을 분리하고 8개 색상군(HSL)별로 색감을 매칭해 줍니다.<br><b>추천 조합:</b> 매칭 후 <b>얼굴 기준 자동 WB · 피부톤 보정</b>을 이어서 실행하면 노출과 피부톤이 훨씬 자연스러워집니다.')))
+ )+
  block(title('3D LUT (.cube)',S.lut?btn('lutClear','해제','X','plain'):'')+
   btn('lutOpen',S.lut?'LUT: '+S.lut.name:'.cube LUT 파일 불러오기','Palette','btn')+
   select('g.lutPreset','내장 색감 프리셋',lutPresets,true)+
   range('g.lutAmt','LUT 강도',0,100,1,'%'))+
+ block(title('인물 누끼 · 배경 아웃포커싱 AI (실험적인 기능)',p?.segMask?btn('aiSegClear','해제','X','plain'):'')+
+  cols(
+   btn('aiSegBokeh',p?.segMask?'배경 보케 재분석':'배경 아웃포커싱','WandSparkles',p?.segMask?'btn primary':'btn'),
+   btn('aiSegCutout','인물 누끼 PNG','Download','btn')
+  )+
+  (p?.segMask?'<div class="field"><div class="row"><span>배경 흐림 (보케) 강도</span><b id="aiBokehVal">'+(p.bokehAmt??45)+'%</b></div><input type="range" id="aiBokehIn" min="0" max="100" step="1" value="'+(p.bokehAmt??45)+'"></div>':'')+
+  hint('MediaPipe 경량 세그멘테이션(약 244KB)으로 인물과 배경을 분리해 배경만 흐리게 만들거나 투명 PNG 누끼를 저장합니다.'))+
  block(title('얼굴 · 번호판 모자이크 마스킹',mCount?('<span class="cullBadge pass">'+mCount+'개</span>'):'')+
+  btn('aiAutoMaskFaces','행인·스태프 얼굴 자동 모자이크 (실험적인 기능)','WandSparkles','btn')+
   btn('maskToggle',maskDrawMode?'마스킹 편집 중 (클릭해 종료)':'마스킹 그리기 · 편집 켜기','ScanLine',maskDrawMode?'btn primary':'btn')+
   seg('maskShape',{rect:'사각형',circle:'원형',free:'자유형',edit:'점·선 수정'},S.g.maskShape||'rect')+
   select('g.maskMode','가림 방식',maskModes,true)+
@@ -10719,13 +10768,32 @@ function getGradedImage(img,p){
  const g=S.g,masks=p?.masks||[];
  const hasColor=g.exp!==0||g.con!==0||g.sat!==0||g.temp!==0;
  const hasLut=(!!S.lut||g.lutPreset!=='none')&&g.lutAmt>0;
- if(!hasColor&&!hasLut&&!masks.length)return img;
+ const hasBokeh=!!(p?.segMask&&(p.bokehAmt??45)>0);
+ if(!hasColor&&!hasLut&&!masks.length&&!hasBokeh)return img;
  const iw=img.width||img.naturalWidth,ih=img.height||img.naturalHeight;
- const key=(p?.id||0)+':'+iw+'x'+ih+':'+g.exp+','+g.con+','+g.sat+','+g.temp+','+g.lutPreset+','+g.lutAmt+','+(S.lut?.name||'')+':'+JSON.stringify(masks);
+ const key=(p?.id||0)+':'+iw+'x'+ih+':'+g.exp+','+g.con+','+g.sat+','+g.temp+','+g.lutPreset+','+g.lutAmt+','+(S.lut?.name||'')+':'+(hasBokeh?(p.segMask.id+':'+(p.bokehAmt??45)):'')+':'+JSON.stringify(masks);
  const hit=gradeCache.get(key);
  if(hit)return hit;
  const c=cv(iw,ih),ctx=c.getContext('2d',{willReadFrequently:true});
  ctx.drawImage(img,0,0,iw,ih);
+ if(hasBokeh){
+  try{
+   const blurPx=Math.max(2,Math.round(Math.min(iw,ih)*0.0022*(p.bokehAmt??45)/10));
+   const bgCv=cv(iw,ih),bgCtx=bgCv.getContext('2d');
+   bgCtx.filter='blur('+blurPx+'px)';
+   bgCtx.drawImage(img,-blurPx,-blurPx,iw+blurPx*2,ih+blurPx*2);
+   bgCtx.filter='none';
+   const fgCv=cv(iw,ih),fgCtx=fgCv.getContext('2d');
+   fgCtx.drawImage(img,0,0,iw,ih);
+   fgCtx.globalCompositeOperation='destination-in';
+   fgCtx.drawImage(p.segMask.canvas,0,0,iw,ih);
+   fgCtx.globalCompositeOperation='source-over';
+   ctx.clearRect(0,0,iw,ih);
+   ctx.drawImage(bgCv,0,0,iw,ih);
+   ctx.drawImage(fgCv,0,0,iw,ih);
+   bgCv.width=bgCv.height=1;fgCv.width=fgCv.height=1;
+  }catch{}
+ }
  if(hasColor||hasLut){
   const id=ctx.getImageData(0,0,iw,ih),d=id.data;
   const expMul=Math.pow(2,g.exp/65),conMul=1+g.con/100,satMul=1+g.sat/100,tmp=g.temp/100;
@@ -10790,6 +10858,645 @@ $('lutFileInput').addEventListener('change',async e=>{
   say('3D LUT 적용 완료 · '+S.lut.name+' ('+S.lut.size+'³)');
  }catch(err){say(err.message||'LUT 파일을 읽지 못했습니다.')}
 });
+
+// === Reference Color Match Engine (CIE L*a*b* Reinhard + 3-Zone Split-Tone + Luma CDF -> 17^3 3D LUT) ===
+const CM={ref:null,tone:70,color:85,skinProt:75,autoWbAfter:true,active:false,srcStats:null,srcId:null,modeNote:''};
+const HUE_CENTERS=[0,32,60,120,180,225,275,325];
+
+function srgbToLin(c){return c<=0.04045?c/12.92:Math.pow((c+0.055)/1.055,2.4)}
+function linToSrgb(c){return c<=0.0031308?12.92*c:1.055*Math.pow(Math.max(0,c),1/2.4)-0.055}
+function rgbToLab(r,g,b){
+ const rl=srgbToLin(r),gl=srgbToLin(g),bl=srgbToLin(b);
+ let x=(rl*0.4124564+gl*0.3575761+bl*0.1804375)/0.95047;
+ let y=(rl*0.2126729+gl*0.7151522+bl*0.0721750)/1.00000;
+ let z=(rl*0.0193339+gl*0.1191920+bl*0.9503041)/1.08883;
+ const f=t=>t>0.008856?Math.cbrt(t):7.787*t+16/116;
+ x=f(x);y=f(y);z=f(z);
+ return [116*y-16,500*(x-y),200*(y-z)];
+}
+function labToRgb(L,a,b){
+ const fy=(L+16)/116,fx=fy+a/500,fz=fy-b/200;
+ const inv=t=>{const t3=t*t*t;return t3>0.008856?t3:(t-16/116)/7.787};
+ const x=inv(fx)*0.95047,y=inv(fy)*1.00000,z=inv(fz)*1.08883;
+ const rl=x*3.2404542+y*-1.5371385+z*-0.4985314;
+ const gl=x*-0.9692660+y*1.8760108+z*0.0415560;
+ const bl=x*0.0556434+y*-0.2040259+z*1.0572252;
+ return [clamp(linToSrgb(rl),0,1),clamp(linToSrgb(gl),0,1),clamp(linToSrgb(bl),0,1)];
+}
+function rgbToHsl(r,g,b){
+ const mx=Math.max(r,g,b),mn=Math.min(r,g,b),l=(mx+mn)*0.5;
+ if(mx===mn)return [0,0,l];
+ const d=mx-mn,s=l>0.5?d/(2-mx-mn):d/(mx+mn);
+ let h=mx===r?(g-b)/d+(g<b?6:0):mx===g?(b-r)/d+2:(r-g)/d+4;
+ return [(h*60+360)%360,s,l];
+}
+function hslToRgb(h,s,l){
+ h=((h%360)+360)%360;
+ if(s<=1e-5)return [l,l,l];
+ const q=l<0.5?l*(1+s):l+s-l*s,p=2*l-q;
+ const hue2rgb=(t)=>{t=((t%1)+1)%1;if(t<1/6)return p+(q-p)*6*t;if(t<0.5)return q;if(t<2/3)return p+(q-p)*(2/3-t)*6;return p};
+ return [clamp(hue2rgb(h/360+1/3),0,1),clamp(hue2rgb(h/360),0,1),clamp(hue2rgb(h/360-1/3),0,1)];
+}
+function hueDist(a,b){let d=((a-b+540)%360)-180;return d}
+function skinProbability(L,A,B,H,S){
+ // Smooth perceptual skin-tone membership in Lab + HSL (covers fair to deep skin)
+ const dh=Math.abs(hueDist(H,20));
+ if(dh>38||L<22||L>94||S<0.07||S>0.74||A<-1||B<0)return 0;
+ const wH=Math.exp(-(dh*dh)/(2*16*16));
+ const wA=Math.exp(-((A-13)*(A-13))/(2*12*12));
+ const wB=Math.exp(-((B-16)*(B-16))/(2*14*14));
+ const wL=clamp((L-22)/18,0,1)*clamp((94-L)/12,0,1);
+ const wS=clamp((S-0.07)/0.1,0,1)*clamp((0.74-S)/0.16,0,1);
+ return clamp(wH*(0.55*wA+0.45*wB)*wL*wS,0,1);
+}
+
+function analyzeImageColorStats(img,faceBox=null){
+ const maxW=220;
+ const iw=img.naturalWidth||img.width||220,ih=img.naturalHeight||img.height||220;
+ const scale=Math.min(1,maxW/Math.max(iw,ih));
+ const w=Math.max(16,Math.round(iw*scale)),h=Math.max(16,Math.round(ih*scale));
+ const cvEl=document.createElement('canvas');cvEl.width=w;cvEl.height=h;
+ const ctx=cvEl.getContext('2d',{willReadFrequently:true});
+ ctx.drawImage(img,0,0,w,h);
+ const d=ctx.getImageData(0,0,w,h).data;
+ const n=w*h;
+ let sL=0,sA=0,sB=0,qL=0,qA=0,qB=0;
+ let bgW=0,bgA=0,bgB=0,bgQA=0,bgQB=0;
+ let skW=0,skL=0,skA=0,skB=0,skQL=0;
+ const zCnt=[0,0,0],zA=[0,0,0],zB=[0,0,0];
+ const histL=new Uint32Array(64);
+ const binsR=new Float64Array(5),binsG=new Float64Array(5),binsB=new Float64Array(5),binsN=new Uint32Array(5);
+ // 8-Hue HSL accumulators (circular hue mean via cos/sin + sat + luma)
+ const hW=new Float64Array(8),hCos=new Float64Array(8),hSin=new Float64Array(8),hS=new Float64Array(8),hL=new Float64Array(8);
+ const fx0=faceBox?faceBox.x*w:-1,fy0=faceBox?faceBox.y*h:-1,fx1=faceBox?(faceBox.x+faceBox.w)*w:-1,fy1=faceBox?(faceBox.y+faceBox.h)*h:-1;
+ for(let py=0;py<h;py++){
+  for(let px=0;px<w;px++){
+   const i=(py*w+px)*4;
+   const r=d[i]/255,g=d[i+1]/255,b=d[i+2]/255;
+   const [L,A,B]=rgbToLab(r,g,b);
+   const [H,S,Lu]=rgbToHsl(r,g,b);
+   sL+=L;sA+=A;sB+=B;
+   qL+=L*L;qA+=A*A;qB+=B*B;
+   const sp=skinProbability(L,A,B,H,S);
+   const inFace=faceBox&&(px>=fx0&&px<=fx1&&py>=fy0&&py<=fy1);
+   const skinWeight=inFace?Math.max(sp,0.45*(L>28&&L<92?1:0)):(faceBox?sp*0.25:sp);
+   if(skinWeight>0.12){
+    skW+=skinWeight;skL+=L*skinWeight;skA+=A*skinWeight;skB+=B*skinWeight;skQL+=L*L*skinWeight;
+   }
+   const bgWeight=1-sp*0.85;
+   if(bgWeight>0.05){
+    bgW+=bgWeight;bgA+=A*bgWeight;bgB+=B*bgWeight;bgQA+=A*A*bgWeight;bgQB+=B*B*bgWeight;
+    const z=L<33?0:L<67?1:2;
+    zCnt[z]+=bgWeight;zA[z]+=A*bgWeight;zB[z]+=B*bgWeight;
+   }
+   if(S>0.08&&Lu>0.07&&Lu<0.94){
+    const cw=S*(1-Math.abs(Lu-0.5)*1.2);
+    if(cw>0.02){
+     const rad=H*Math.PI/180;
+     for(let k=0;k<8;k++){
+      const hd=hueDist(H,HUE_CENTERS[k]);
+      if(Math.abs(hd)<42){
+       const kw=cw*Math.exp(-(hd*hd)/(2*18*18));
+       hW[k]+=kw;hCos[k]+=Math.cos(rad)*kw;hSin[k]+=Math.sin(rad)*kw;hS[k]+=S*kw;hL[k]+=Lu*kw;
+      }
+     }
+    }
+   }
+   const lb=clamp(Math.floor(L/100*63.999),0,63);
+   histL[lb]++;
+   const sb=clamp(Math.floor(L/100*4.999),0,4);
+   binsR[sb]+=d[i];binsG[sb]+=d[i+1];binsB[sb]+=d[i+2];binsN[sb]++;
+  }
+ }
+ const mL=sL/n,mA=sA/n,mB=sB/n;
+ const sdL=Math.sqrt(Math.max(1,qL/n-mL*mL));
+ const mBgA=bgW>10?bgA/bgW:mA,mBgB=bgW>10?bgB/bgW:mB;
+ const sdBgA=Math.sqrt(Math.max(2,bgW>10?bgQA/bgW-mBgA*mBgA:qA/n-mA*mA));
+ const sdBgB=Math.sqrt(Math.max(2,bgW>10?bgQB/bgW-mBgB*mBgB:qB/n-mB*mB));
+ const cdf=new Float32Array(64);
+ let acc=0;
+ for(let i=0;i<64;i++){acc+=histL[i];cdf[i]=acc/n}
+ const zoneA=zCnt.map((c,k)=>c>5?zA[k]/c:mBgA);
+ const zoneB=zCnt.map((c,k)=>c>5?zB[k]/c:mBgB);
+ const hues=[];
+ for(let k=0;k<8;k++){
+  const wSum=hW[k];
+  const frac=wSum/Math.max(1,n*0.04);
+  const meanH=wSum>0.5?((Math.atan2(hSin[k],hCos[k])*180/Math.PI)+360)%360:HUE_CENTERS[k];
+  const meanS=wSum>0.5?hS[k]/wSum:0.25;
+  const meanL=wSum>0.5?hL[k]/wSum:0.5;
+  hues.push({h:meanH,s:meanS,l:meanL,conf:clamp(frac,0,1)});
+ }
+ const hasSkin=skW>Math.max(18,n*0.008);
+ const skin=hasSkin?{
+  mL:skL/skW,mA:skA/skW,mB:skB/skW,
+  sdL:Math.sqrt(Math.max(2,skQL/skW-(skL/skW)*(skL/skW))),
+  fromFace:!!faceBox
+ }:null;
+ const swatches=[];
+ for(let k=0;k<5;k++){
+  const c=binsN[k]||1;
+  swatches.push('rgb('+Math.round(binsR[k]/c)+','+Math.round(binsG[k]/c)+','+Math.round(binsB[k]/c)+')');
+ }
+ return {mL,mA:mBgA,mB:mBgB,sdL,sdA:sdBgA,sdB:sdBgB,cdf,zoneA,zoneB,hues,skin,swatches};
+}
+
+function buildLumaMap(srcCdf,refCdf){
+ const map=new Float32Array(64);
+ let j=0;
+ for(let i=0;i<64;i++){
+  const v=srcCdf[i];
+  while(j<63&&refCdf[j]<v)j++;
+  map[i]=(j/63)*100;
+ }
+ const out=new Float32Array(64);
+ for(let i=0;i<64;i++){
+  const prev=map[Math.max(0,i-1)],cur=map[i],next=map[Math.min(63,i+1)];
+  out[i]=prev*0.25+cur*0.5+next*0.25;
+ }
+ return out;
+}
+
+function buildColorMatchLut(srcStats,refStats,toneAmt,colorAmt,skinProtAmt,name){
+ const N=17,data=new Float32Array(N*N*N*3);
+ const lMap=buildLumaMap(srcStats.cdf,refStats.cdf);
+ const tW=clamp(toneAmt/100,0,1),cW=clamp(colorAmt/100,0,1),sProt=clamp((skinProtAmt??75)/100,0,1);
+ const rL=clamp(refStats.sdL/Math.max(4,srcStats.sdL),0.6,1.55);
+ // Precompute per-hue HSL shifts (clamped so no harsh neon/filter artifact)
+ const hueShifts=HUE_CENTERS.map((ctr,k)=>{
+  const sh=srcStats.hues?.[k],rh=refStats.hues?.[k];
+  if(!sh||!rh)return {dh:0,sr:1,dl:0,conf:0};
+  const conf=clamp(Math.min(sh.conf,rh.conf)*1.4,0,1);
+  const dh=clamp(hueDist(rh.h,sh.h),-22,22)*conf;
+  const sr=clamp(rh.s/Math.max(0.08,sh.s),0.65,1.45);
+  const dl=clamp(rh.l-sh.l,-0.14,0.14)*conf;
+  return {dh,sr:1+(sr-1)*conf,dl,conf};
+ });
+ // Shadow/highlight split-tone atmosphere (background-only stats)
+ const dZA=[clamp(refStats.zoneA[0]-srcStats.zoneA[0],-18,18),clamp(refStats.zoneA[1]-srcStats.zoneA[1],-12,12),clamp(refStats.zoneA[2]-srcStats.zoneA[2],-16,16)];
+ const dZB=[clamp(refStats.zoneB[0]-srcStats.zoneB[0],-22,22),clamp(refStats.zoneB[1]-srcStats.zoneB[1],-14,14),clamp(refStats.zoneB[2]-srcStats.zoneB[2],-18,18)];
+ // Dedicated skin-to-skin shift (only if BOTH photos contain skin; otherwise protect original skin!)
+ const canSkinMatch=!!(srcStats.skin&&refStats.skin);
+ const skDL=canSkinMatch?clamp(refStats.skin.mL-srcStats.skin.mL,-14,16):0;
+ const skDA=canSkinMatch?clamp(refStats.skin.mA-srcStats.skin.mA,-7,7):0;
+ const skDB=canSkinMatch?clamp(refStats.skin.mB-srcStats.skin.mB,-9,9):0;
+ let idx=0;
+ for(let bi=0;bi<N;bi++){
+  const b=bi/(N-1);
+  for(let gi=0;gi<N;gi++){
+   const g=gi/(N-1);
+   for(let ri=0;ri<N;ri++){
+    const r=ri/(N-1);
+    const [L,A,B]=rgbToLab(r,g,b);
+    const [H,S,Lu]=rgbToHsl(r,g,b);
+    const skMask=skinProbability(L,A,B,H,S);
+    const protW=skMask*sProt; // 0 = background, up to 1 = protected skin
+
+    // 1. 8-Hue HSL selective color matching (reduced on protected skin)
+    let or=r,og=g,ob=b;
+    if(cW>0.001&&S>0.03){
+     let wSum=0,dhAcc=0,srAcc=0,dlAcc=0;
+     for(let k=0;k<8;k++){
+      const hd=hueDist(H,HUE_CENTERS[k]);
+      if(Math.abs(hd)<45){
+       const kw=Math.exp(-(hd*hd)/(2*20*20));
+       wSum+=kw;dhAcc+=hueShifts[k].dh*kw;srAcc+=hueShifts[k].sr*kw;dlAcc+=hueShifts[k].dl*kw;
+      }
+     }
+     if(wSum>1e-4){
+      const effC=cW*(1-protW*0.85);
+      const satRoll=clamp((S-0.03)/0.12,0,1);
+      const nH=H+(dhAcc/wSum)*effC*satRoll;
+      const nS=clamp(S*(1+((srAcc/wSum)-1)*effC*0.85),0,1);
+      const nL=clamp(Lu+(dlAcc/wSum)*effC*0.45*satRoll,0,1);
+      [or,og,ob]=hslToRgb(nH,nS,nL);
+     }
+    }
+
+    // 2. Tone + Split-Tone Mood in CIE Lab (with skin/background separation)
+    const [L2,A2,B2]=rgbToLab(or,og,ob);
+    const lf=clamp(L/100*63,0,63);
+    const li=Math.floor(lf),fr=lf-li;
+    const cdfL=lMap[li]*(1-fr)+lMap[Math.min(63,li+1)]*fr;
+    const reinL=clamp((L-srcStats.mL)*rL+refStats.mL,0,100);
+    const bgTargetL=cdfL*0.5+reinL*0.5;
+    const skTargetL=clamp(L+skDL*0.75,0,100);
+    const targetL=bgTargetL*(1-protW)+skTargetL*protW;
+    const outL=clamp(L2*(1-tW)+targetL*tW,0,100);
+
+    // Background atmosphere tint (shadows & highlights only, muted in mids so no cellophane cast)
+    const wSh=clamp(1-L/42,0,1);
+    const wHi=clamp((L-60)/40,0,1);
+    const wMid=Math.max(0,1-wSh-wHi)*0.32;
+    const atmA=(wSh*dZA[0]+wMid*dZA[1]+wHi*dZA[2])*0.58;
+    const atmB=(wSh*dZB[0]+wMid*dZB[1]+wHi*dZB[2])*0.58;
+    const bgOutA=A2+atmA*cW;
+    const bgOutB=B2+atmB*cW;
+    // Skin-to-skin gentle match (no background color stain!)
+    const skOutA=A+skDA*cW*0.7;
+    const skOutB=B+skDB*cW*0.7;
+    const outA=clamp(bgOutA*(1-protW)+skOutA*protW,-85,85);
+    const outB=clamp(bgOutB*(1-protW)+skOutB*protW,-85,85);
+
+    const [frR,frG,frB]=labToRgb(outL,outA,outB);
+    data[idx++]=frR;data[idx++]=frG;data[idx++]=frB;
+   }
+  }
+ }
+ return {name:'컬러매칭: '+name,size:N,min:[0,0,0],max:[1,1,1],data};
+}
+
+function getPhotoSrcSync(p){
+ if(!p)return null;
+ return p.img||previewFor(p,true)||null;
+}
+async function resolvePhotoSrc(p,fullRes=false){
+ if(!p)return {img:null,owned:false};
+ if(!fullRes){
+  const s=p.img||previewFor(p,true);
+  if(s)return {img:s,owned:false};
+ }
+ if(p.img)return {img:p.img,owned:false};
+ if(p.file){
+  const bmp=await decode(p.file);
+  return {img:bmp,owned:true};
+ }
+ return {img:null,owned:false};
+}
+
+async function detectMainFaceBoxSafe(img){
+ try{
+  const fl=await ensureFaceLandmarker();
+  const res=analyzeFaceWithMediaPipe(fl,img,0.55);
+  return res?.boxes?.[0]||null;
+ }catch{return null}
+}
+
+async function applyColorMatch(showToast=false){
+ if(!CM.ref)return;
+ const p=photo();
+ const {img:srcImg,owned}=await resolvePhotoSrc(p,false);
+ if(!srcImg){say('먼저 프레임/보정 탭에 보정할 사진을 불러와 주세요.');return}
+ let faceBox=null;
+ task(true);
+ try{
+  progress('인물 피부톤·8색상 HSL 분석 중…',0.55);await tick();
+  faceBox=await detectMainFaceBoxSafe(srcImg);
+  const srcStats=analyzeImageColorStats(srcImg,faceBox);
+  CM.srcStats=srcStats;CM.srcId=p?.id||null;
+  const bothFace=!!(faceBox&&CM.ref.stats?.skin?.fromFace);
+  const anySkin=!!(srcStats.skin&&CM.ref.stats?.skin);
+  CM.modeNote=bothFace?'AI 얼굴 분리 완료 · 피부톤은 인물끼리, 배경은 8색상 HSL로 매칭 중':(anySkin?'피부 영역 분리 + 8색상 HSL 개별 매칭 적용 중':'배경 8색상 HSL 매칭 + 피부톤 보호 적용 중');
+  S.lut=buildColorMatchLut(srcStats,CM.ref.stats,CM.tone,CM.color,CM.skinProt,CM.ref.name);
+ }finally{if(owned)srcImg.close?.();task(false)}
+ if((S.g.lutAmt??100)<10)S.g.lutAmt=85;
+ CM.active=true;
+ if(CM.autoWbAfter){
+  const wbInfo=await runAiFaceAutoWb(true,faceBox);
+  if(showToast){
+   say('컬러 매칭 + AI 자동 WB·피부톤 보정까지 이어서 적용했어요!'+(wbInfo?' (노출 '+(wbInfo.exp>=0?'+':'')+wbInfo.exp+', 색온도 '+(wbInfo.temp>=0?'+':'')+wbInfo.temp+')':''),3400);
+  }
+  return;
+ }
+ gradeCache.clear();
+ panelUI();
+ paint(true);
+ if(showToast)say('피부톤 보호 + 8색상 HSL 컬러 매칭을 적용했어요! 상단 원본 비교(Space)로 확인해 보세요.',3000);
+}
+
+function clearColorMatch(){
+ if(CM.ref?.thumb&&CM.ref.thumb.startsWith('blob:'))URL.revokeObjectURL(CM.ref.thumb);
+ CM.ref=null;CM.active=false;CM.srcStats=null;CM.srcId=null;CM.modeNote='';
+ if(S.lut?.name?.startsWith('컬러매칭:'))S.lut=null;
+ gradeCache.clear();panelUI();paint(true);
+ say('레퍼런스 컬러 매칭을 해제했습니다.');
+}
+
+function exportColorMatchCube(){
+ if(!S.lut||!S.lut.data){say('먼저 레퍼런스 컬러 매칭을 적용해 주세요.');return}
+ const N=S.lut.size,d=S.lut.data;
+ const lines=[
+  '# Generated by Aperture World Color Match',
+  'TITLE "'+(CM.ref?.name||'ColorMatch').replace(/"/g,'')+'"',
+  'LUT_3D_SIZE '+N,
+  'DOMAIN_MIN 0.0 0.0 0.0',
+  'DOMAIN_MAX 1.0 1.0 1.0'
+ ];
+ for(let i=0;i<d.length;i+=3){
+  lines.push(d[i].toFixed(6)+' '+d[i+1].toFixed(6)+' '+d[i+2].toFixed(6));
+ }
+ const base=(CM.ref?.name||'color_match').replace(/\.[^.]+$/,'').replace(/[^a-zA-Z0-9가-힣_-]+/g,'_');
+ download(new Blob([lines.join('\n')+'\n'],{type:'text/plain;charset=utf-8'}),'AW_Match_'+base+'.cube');
+ say('3D LUT (.cube) 파일을 저장했어요!',2600);
+}
+
+$('cmRefInput').addEventListener('change',async e=>{
+ const f=e.target.files?.[0];e.target.value='';if(!f)return;
+ task(true);
+ try{
+  progress('레퍼런스 사진 색감·피부톤 분석 중…',0.35);await tick();
+  const u=URL.createObjectURL(f);
+  const im=await imgLoad(u);
+  const refFace=await detectMainFaceBoxSafe(im);
+  const stats=analyzeImageColorStats(im,refFace);
+  if(CM.ref?.thumb&&CM.ref.thumb.startsWith('blob:'))URL.revokeObjectURL(CM.ref.thumb);
+  CM.ref={name:f.name,thumb:u,stats,swatches:stats.swatches};
+  task(false);
+  await applyColorMatch(true);
+ }catch(err){task(false);say('레퍼런스 사진을 읽지 못했습니다: '+(err.message||''))}
+});
+
+function rebuildColorMatchLive(){
+ if(!CM.ref)return;
+ const p=photo();if(!p)return;
+ let st=(CM.srcId===p.id&&CM.srcStats)?CM.srcStats:null;
+ if(!st){
+  const src=getPhotoSrcSync(p);if(!src)return;
+  st=analyzeImageColorStats(src);CM.srcStats=st;CM.srcId=p.id;
+ }
+ S.lut=buildColorMatchLut(st,CM.ref.stats,CM.tone,CM.color,CM.skinProt,CM.ref.name);
+ gradeCache.clear();paint(true);
+}
+
+document.addEventListener('input',e=>{
+ if(e.target?.id==='cmToneIn'){
+  CM.tone=+e.target.value;
+  const lbl=$('cmToneVal');if(lbl)lbl.textContent=CM.tone+'%';
+  rebuildColorMatchLive();
+ }else if(e.target?.id==='cmColorIn'){
+  CM.color=+e.target.value;
+  const lbl=$('cmColorVal');if(lbl)lbl.textContent=CM.color+'%';
+  rebuildColorMatchLive();
+ }else if(e.target?.id==='cmSkinIn'){
+  CM.skinProt=+e.target.value;
+  const lbl=$('cmSkinVal');if(lbl)lbl.textContent=CM.skinProt+'%';
+  rebuildColorMatchLive();
+ }else if(e.target?.id==='aiBokehIn'){
+  const p=photo();if(p){p.bokehAmt=+e.target.value;const lbl=$('aiBokehVal');if(lbl)lbl.textContent=p.bokehAmt+'%';gradeCache.clear();paint(true)}
+ }
+});
+
+document.addEventListener('change',async e=>{
+ if(e.target?.id==='cmAutoWbIn'){
+  CM.autoWbAfter=!!e.target.checked;
+  if(CM.autoWbAfter&&CM.ref&&photo()){
+   const wbInfo=await runAiFaceAutoWb(true);
+   say('매칭 후 AI 색감 보정 자동 연결 켜짐'+(wbInfo?' · 현재 사진에 바로 적용했어요.':''),2600);
+  }else{
+   say(CM.autoWbAfter?'매칭 후 AI 색감 보정을 이어서 자동 적용합니다.':'매칭 후 AI 색감 보정 자동 연결을 껐습니다.',2200);
+  }
+ }
+});
+
+// === Experimental AI Tools in Frame Tab (Auto-WB, Auto Face Mosaic, Smart Crop, Selfie Segmenter Bokeh/Cutout) ===
+let _aiSegmenter=null,_segIdSeq=1;
+async function ensureImageSegmenter(){
+ if(_aiSegmenter)return _aiSegmenter;
+ progress('인물 누끼 AI 모델 불러오는 중 (MediaPipe · 약 244KB)…',0.12);
+ await tick();
+ const visionMod=await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3');
+ const vision=visionMod.default||visionMod;
+ const ImageSegmenter=vision.ImageSegmenter||visionMod.ImageSegmenter;
+ const FilesetResolver=vision.FilesetResolver||visionMod.FilesetResolver;
+ if(!ImageSegmenter||!FilesetResolver)throw new Error('MediaPipe 세그멘테이션 모듈 로드 실패');
+ const fileset=await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm');
+ const modelUrl='https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite';
+ for(const delegate of ['GPU','CPU']){
+  try{
+   _aiSegmenter=await ImageSegmenter.createFromOptions(fileset,{
+    baseOptions:{modelAssetPath:modelUrl,delegate},
+    runningMode:'IMAGE',
+    outputCategoryMask:false,
+    outputConfidenceMasks:true
+   });
+   return _aiSegmenter;
+  }catch(e){if(delegate==='CPU')throw e}
+ }
+ return _aiSegmenter;
+}
+
+async function computePersonAlphaCanvas(img){
+ const seg=await ensureImageSegmenter();
+ const iw=img.naturalWidth||img.width,ih=img.naturalHeight||img.height;
+ const maxSide=512,scale=Math.min(1,maxSide/Math.max(iw,ih));
+ const tw=Math.max(32,Math.round(iw*scale)),th=Math.max(32,Math.round(ih*scale));
+ const inCv=cv(tw,th);
+ inCv.getContext('2d').drawImage(img,0,0,tw,th);
+ const res=seg.segment(inCv);
+ const masks=res?.confidenceMasks||[];
+ if(!masks.length)throw new Error('인물 영역을 찾지 못했습니다.');
+ const mObj=masks[masks.length-1];
+ const mw=mObj.width||tw,mh=mObj.height||th;
+ const probs=mObj.getAsFloat32Array();
+ const rawCv=cv(mw,mh),rCtx=rawCv.getContext('2d');
+ const id=rCtx.createImageData(mw,mh),d=id.data;
+ for(let i=0;i<probs.length;i++){
+  // Smooth S-curve alpha around 0.45 threshold for clean hair/edge transition
+  const v=clamp((probs[i]-0.32)/0.38,0,1);
+  const a=Math.round((v*v*(3-2*v))*255);
+  const k=i*4;d[k]=255;d[k+1]=255;d[k+2]=255;d[k+3]=a;
+ }
+ rCtx.putImageData(id,0,0);
+ try{res.close?.()}catch{}
+ // Soft edge feathering canvas
+ const outCv=cv(tw,th),oCtx=outCv.getContext('2d');
+ oCtx.filter='blur(1.8px)';
+ oCtx.drawImage(rawCv,0,0,tw,th);
+ oCtx.filter='none';
+ rawCv.width=rawCv.height=1;inCv.width=inCv.height=1;
+ return outCv;
+}
+
+async function runAiSegBokeh(){
+ const p=photo();
+ if(!p){say('먼저 사진을 불러와 주세요.');return}
+ task(true);
+ let owned=false,srcImg=null;
+ try{
+  const r=await resolvePhotoSrc(p,false);srcImg=r.img;owned=r.owned;
+  if(!srcImg){say('먼저 사진을 불러와 주세요.');return}
+  progress('인물과 배경 분리 중…',0.45);await tick();
+  const alphaCv=await computePersonAlphaCanvas(srcImg);
+  p.segMask={id:++_segIdSeq,canvas:alphaCv};
+  if(p.bokehAmt==null)p.bokehAmt=45;
+  gradeCache.clear();panelUI();paint(true);
+  say('배경 아웃포커싱(보케)을 적용했어요! 슬라이더로 흐림 강도를 조절해 보세요.',3000);
+ }catch(e){
+  say('인물 분리 실패 · '+(e.message||'오프라인이거나 모델 로드에 실패했습니다.'),3400);
+ }finally{if(owned)srcImg?.close?.();task(false)}
+}
+
+async function runAiSegCutout(){
+ const p=photo();
+ if(!p){say('먼저 사진을 불러와 주세요.');return}
+ task(true);
+ let owned=false,srcImg=null;
+ try{
+  const r=await resolvePhotoSrc(p,true);srcImg=r.img;owned=r.owned;
+  if(!srcImg){say('먼저 사진을 불러와 주세요.');return}
+  progress('인물 누끼 추출 중…',0.45);await tick();
+  const alphaCv=p.segMask?.canvas||await computePersonAlphaCanvas(srcImg);
+  const iw=srcImg.naturalWidth||srcImg.width,ih=srcImg.naturalHeight||srcImg.height;
+  const out=cv(iw,ih),oCtx=out.getContext('2d');
+  oCtx.drawImage(srcImg,0,0,iw,ih);
+  oCtx.globalCompositeOperation='destination-in';
+  oCtx.drawImage(alphaCv,0,0,iw,ih);
+  oCtx.globalCompositeOperation='source-over';
+  const blob=await new Promise(res=>out.toBlob(res,'image/png'));
+  out.width=out.height=1;
+  if(blob){
+   const base=(p.name||'portrait').replace(/\.[^.]+$/,'');
+   download(blob,base+'_cutout.png');
+   say('인물 누끼 투명 PNG를 저장했어요!',2800);
+  }
+ }catch(e){
+  say('누끼 추출 실패 · '+(e.message||'모델 로드에 실패했습니다.'),3400);
+ }finally{if(owned)srcImg?.close?.();task(false)}
+}
+
+async function runAiAutoMaskFaces(){
+ const p=photo();
+ if(!p){say('먼저 사진을 불러와 주세요.');return}
+ task(true);
+ let res=null,owned=false,srcImg=null,picks=null;
+ try{
+  const r=await resolvePhotoSrc(p,false);srcImg=r.img;owned=r.owned;
+  if(!srcImg){say('먼저 사진을 불러와 주세요.');return}
+  const fl=await ensureFaceLandmarker();
+  progress('사진 속 얼굴 찾는 중…',0.55);await tick();
+  res=analyzeFaceWithMediaPipe(fl,srcImg,0.55);
+  if(res?.boxes?.length){
+   const iw=srcImg.naturalWidth||srcImg.width,ih=srcImg.naturalHeight||srcImg.height;
+   picks=res.boxes.map((b,idx)=>{
+    const pad=0.22;
+    const x=clamp(b.x-b.w*pad,0,1),y=clamp(b.y-b.h*pad,0,1);
+    const w=clamp(b.w*(1+pad*2),0.02,1-x),h=clamp(b.h*(1+pad*2),0.02,1-y);
+    const fc=cv(96,96);
+    fc.getContext('2d').drawImage(srcImg,x*iw,y*ih,w*iw,h*ih,0,0,96,96);
+    return {idx,x,y,w,h,thumb:fc.toDataURL('image/jpeg',0.75),checked:res.boxes.length===1?true:idx>0};
+   });
+  }
+ }catch(e){
+  say('얼굴 감지 실패 · '+(e.message||'모델 로드에 실패했습니다.'),3200);
+  return;
+ }finally{if(owned)srcImg?.close?.();task(false)}
+ if(!picks?.length){say('이 사진에서 얼굴을 찾지 못했습니다.');return}
+ const renderPicker=()=>{
+  const selCnt=picks.filter(x=>x.checked).length;
+  const html=
+   '<div class="stack" style="gap:12px">'+
+    '<small style="color:var(--muted);margin-top:-4px">총 <b>'+picks.length+'명</b>의 얼굴을 찾았습니다. 가릴 인물만 선택해 주세요. (가장 큰 얼굴은 주 피사체로 기본 제외됨)</small>'+
+    '<div class="facePickGrid">'+picks.map(f=>'<div class="facePickCard'+(f.checked?' on':'')+'" data-fpick="'+f.idx+'"><img src="'+f.thumb+'" alt=""><span>얼굴 '+(f.idx+1)+(f.idx===0&&picks.length>1?' (주 피사체)':'')+'</span><small>'+(f.checked?'모자이크 적용':'유지 (제외)')+'</small></div>').join('')+'</div>'+
+    '<div class="row" style="padding-top:6px;border-top:1px solid var(--hair)">'+
+     '<span style="font-size:.8rem;color:var(--muted)">선택됨 <b style="color:var(--accent)">'+selCnt+'명</b></span>'+
+     '<div class="group" style="gap:8px">'+
+      btn('close','취소','','btn')+
+      '<button type="button" class="btn primary" id="applyFaceMaskBtn"'+(selCnt?'':' disabled')+'>선택한 얼굴 마스킹 적용 ('+selCnt+')</button>'+
+     '</div>'+
+    '</div>'+
+   '</div>';
+  show('facemask','행인·스태프 얼굴 자동 모자이크 (실험적인 기능)',block(html));
+  const mb=$('modbody');if(!mb)return;
+  mb.querySelectorAll('[data-fpick]').forEach(el=>el.addEventListener('click',()=>{
+   const item=picks[+el.dataset.fpick];if(item){item.checked=!item.checked;renderPicker()}
+  }));
+  const applyBtn=$('applyFaceMaskBtn');
+  if(applyBtn)applyBtn.addEventListener('click',()=>{
+   p.masks=p.masks||[];
+   let added=0;
+   for(const f of picks){
+    if(!f.checked)continue;
+    p.masks.push({shape:'circle',x:f.x,y:f.y,w:f.w,h:f.h,mode:S.g.maskMode||'mosaic',strength:S.g.maskStrength||16,sticker:S.g.maskSticker||'😊'});
+    added++;
+   }
+   dismiss();
+   if(added){maskSelIdx=p.masks.length-1;gradeCache.clear();panelUI();paint(true);say('얼굴 '+added+'곳에 자동 마스킹을 적용했어요! 필요하면 위치·크기를 드래그해 미세 조정하세요.',3200)}
+  });
+ };
+ renderPicker();
+}
+
+async function runAiSmartCrop(){
+ const p=photo();
+ if(!p){say('먼저 사진을 불러와 주세요.');return}
+ task(true);
+ let res=null,owned=false,srcImg=null;
+ try{
+  const r=await resolvePhotoSrc(p,false);srcImg=r.img;owned=r.owned;
+  if(!srcImg){say('먼저 사진을 불러와 주세요.');return}
+  const fl=await ensureFaceLandmarker();
+  progress('얼굴 위치 분석 중…',0.55);await tick();
+  res=analyzeFaceWithMediaPipe(fl,srcImg,0.55);
+ }catch(e){
+  say('얼굴 분석 실패 · '+(e.message||'모델 로드에 실패했습니다.'),3200);
+  return;
+ }finally{if(owned)srcImg?.close?.();task(false)}
+ if(!res?.boxes?.length){say('얼굴을 찾지 못해 중앙 기준으로 유지합니다.');return}
+ // Target primary face (or union of top 2 faces if similar size)
+ const main=res.boxes[0];
+ let minX=main.x,minY=main.y,maxX=main.x+main.w,maxY=main.y+main.h;
+ if(res.boxes.length>=2&&res.boxes[1].area>=main.area*0.45){
+  const b2=res.boxes[1];
+  minX=Math.min(minX,b2.x);minY=Math.min(minY,b2.y);
+  maxX=Math.max(maxX,b2.x+b2.w);maxY=Math.max(maxY,b2.y+b2.h);
+ }
+ const cx=(minX+maxX)*0.5;
+ // Place face center slightly above middle (upper rule-of-thirds ~38%) for natural portrait framing
+ const cy=clamp((minY+maxY)*0.5+0.08,0.12,0.88);
+ if(p.crop.aspect==='free')p.crop.aspect='4:5';
+ p.crop.x=Math.round(clamp(cx*100,0,100));
+ p.crop.y=Math.round(clamp(cy*100,0,100));
+ panelUI();paint(true);
+ say('얼굴 위치에 맞춰 스마트 크롭('+p.crop.aspect+') 구도를 잡았습니다!',2800);
+}
+
+async function runAiFaceAutoWb(silent=false,preFaceBox=null){
+ const p=photo();
+ if(!p){if(!silent)say('먼저 사진을 불러와 주세요.');return null}
+ task(true);
+ let box=preFaceBox||{x:0.25,y:0.2,w:0.5,h:0.6},usedFace=!!preFaceBox,owned=false,srcImg=null,d=null;
+ try{
+  const r=await resolvePhotoSrc(p,false);srcImg=r.img;owned=r.owned;
+  if(!srcImg){if(!silent)say('먼저 사진을 불러와 주세요.');return null}
+  if(!preFaceBox){
+   try{
+    const fl=await ensureFaceLandmarker();
+    progress('얼굴 피부톤·조명 분석 중…',0.5);await tick();
+    const res=analyzeFaceWithMediaPipe(fl,srcImg,0.55);
+    if(res?.boxes?.length){box=res.boxes[0];usedFace=true}
+   }catch{}
+  }
+  const iw=srcImg.naturalWidth||srcImg.width,ih=srcImg.naturalHeight||srcImg.height;
+  const c=cv(96,96),ctx=c.getContext('2d',{willReadFrequently:true});
+  ctx.drawImage(srcImg,box.x*iw,box.y*ih,Math.max(16,box.w*iw),Math.max(16,box.h*ih),0,0,96,96);
+  d=ctx.getImageData(0,0,96,96).data;
+  c.width=c.height=1;
+ }finally{if(owned)srcImg?.close?.();task(false)}
+ if(!d){say('이미지를 분석하지 못했습니다.');return}
+ let sr=0,sg=0,sb=0,sl=0,cnt=0;
+ for(let i=0;i<d.length;i+=4){
+  const r=d[i],g=d[i+1],b=d[i+2];
+  const lum=r*0.299+g*0.587+b*0.114;
+  if(lum<25||lum>242)continue;
+  sr+=r;sg+=g;sb+=b;sl+=lum;cnt++;
+ }
+ if(cnt<30){say('노출·색온도를 분석할 영역이 부족합니다.');return}
+ const mr=sr/cnt,mg=sg/cnt,mb=sb/cnt,ml=sl/cnt;
+ // Natural bright portrait face target luma ~152, slight warm skin balance (R slightly > G > B)
+ const targetL=usedFace?154:134;
+ const expDelta=clamp(Math.round(((targetL-ml)/120)*42),-28,36);
+ // Remove excess yellow/blue cast relative to natural skin warmth (~+18 R-B)
+ const naturalRB=usedFace?22:0;
+ const curRB=(mr-mb);
+ const tempDelta=clamp(Math.round((naturalRB-curRB)*0.48),-38,38);
+ S.g.exp=expDelta;
+ S.g.temp=tempDelta;
+ S.g.con=clamp(Math.round(usedFace?6:8),-20,20);
+ S.g.sat=clamp(Math.round(usedFace?4:6),-20,20);
+ gradeCache.clear();panelUI();paint(true);
+ if(!silent)say((usedFace?'얼굴 영역 기준 ':'중앙 영역 기준 ')+'자동 WB·피부톤 보정 완료 (노출 '+(expDelta>=0?'+':'')+expDelta+', 색온도 '+(tempDelta>=0?'+':'')+tempDelta+')',3200);
+ return {exp:expDelta,temp:tempDelta,usedFace};
+}
 
 function maskBounds(m,iw,ih){
  if(m.pts&&m.pts.length>=3){
@@ -11197,7 +11904,7 @@ async function ensureFaceLandmarker(){
    C.faceLandmarker=await FaceLandmarker.createFromOptions(fileset,{
     baseOptions:{modelAssetPath:modelUrl,delegate},
     runningMode:'IMAGE',
-    numFaces:4,
+    numFaces:8,
     outputFaceBlendshapes:true
    });
    return C.faceLandmarker;
@@ -11208,11 +11915,11 @@ async function ensureFaceLandmarker(){
  return C.faceLandmarker;
 }
 
-function analyzeFaceWithMediaPipe(fl,bmp,blinkMax){
+function analyzeFaceWithMediaPipe(fl,bmp,blinkMax=0.55){
  if(!fl||!bmp)return null;
  const bw=bmp.width||bmp.naturalWidth,bh=bmp.height||bmp.naturalHeight;
  if(!bw||!bh)return null;
- const maxSide=384;
+ const maxSide=480;
  const scale=Math.min(1,maxSide/Math.max(bw,bh));
  const tw=Math.max(32,Math.round(bw*scale)),th=Math.max(32,Math.round(bh*scale));
  if(!_aiFaceCv)_aiFaceCv=document.createElement('canvas');
@@ -11221,31 +11928,43 @@ function analyzeFaceWithMediaPipe(fl,bmp,blinkMax){
  ctx.drawImage(bmp,0,0,tw,th);
  const res=fl.detect(_aiFaceCv);
  const faces=res?.faceLandmarks||[];
- if(!faces.length)return {faceCount:0,blink:false,maxBlink:0,faceSharp:null};
- let blink=false,maxBlink=0;
+ if(!faces.length)return {faceCount:0,blink:false,maxBlink:0,smile:0,gaze:0,faceSharp:null,boxes:[]};
+ let blink=false,maxBlink=0,maxSmile=0,bestGaze=0;
  const shapes=res?.faceBlendshapes||[];
  for(const sh of shapes){
-  let bl=0,br=0;
+  let bl=0,br=0,sl=0,sr=0,lookOff=0;
   for(const cat of (sh.categories||[])){
-   if(cat.categoryName==='eyeBlinkLeft')bl=cat.score;
-   else if(cat.categoryName==='eyeBlinkRight')br=cat.score;
+   const cn=cat.categoryName,sc=cat.score;
+   if(cn==='eyeBlinkLeft')bl=sc;
+   else if(cn==='eyeBlinkRight')br=sc;
+   else if(cn==='mouthSmileLeft')sl=sc;
+   else if(cn==='mouthSmileRight')sr=sc;
+   else if(cn==='eyeLookInLeft'||cn==='eyeLookInRight'||cn==='eyeLookOutLeft'||cn==='eyeLookOutRight'||cn==='eyeLookUpLeft'||cn==='eyeLookUpRight'||cn==='eyeLookDownLeft'||cn==='eyeLookDownRight'){
+    if(sc>lookOff)lookOff=sc;
+   }
   }
   const avg=(bl+br)*0.5,mx=Math.max(bl,br);
   if(mx>maxBlink)maxBlink=mx;
   if((bl>=blinkMax&&br>=blinkMax)||avg>=blinkMax||mx>=Math.min(0.92,blinkMax+0.18))blink=true;
+  const sm=(sl+sr)*0.5;
+  if(sm>maxSmile)maxSmile=sm;
+  const gz=clamp(1-lookOff*1.35,0,1);
+  if(gz>bestGaze)bestGaze=gz;
  }
- let bestBox=null,bestArea=0;
+ const boxes=[];
  for(const lm of faces){
   let minX=1,minY=1,maxX=0,maxY=0;
   for(const pt of lm){
    if(pt.x<minX)minX=pt.x;if(pt.x>maxX)maxX=pt.x;
    if(pt.y<minY)minY=pt.y;if(pt.y>maxY)maxY=pt.y;
   }
-  const area=(maxX-minX)*(maxY-minY);
-  if(area>bestArea){bestArea=area;bestBox={x:minX,y:minY,w:maxX-minX,h:maxY-minY}}
+  const w=maxX-minX,h=maxY-minY;
+  boxes.push({x:minX,y:minY,w,h,area:w*h});
  }
+ boxes.sort((a,b)=>b.area-a.area);
+ const bestBox=boxes[0]||null;
  const faceSharp=bestBox?computeRoiSharpness(bmp,bestBox.x,bestBox.y,bestBox.w,bestBox.h):null;
- return {faceCount:faces.length,blink,maxBlink,faceSharp};
+ return {faceCount:faces.length,blink,maxBlink,smile:maxSmile,gaze:bestGaze,faceSharp,boxes};
 }
 
 function parseExifTimestampMs(it){
@@ -11267,7 +11986,7 @@ function openCullAiModal(){
    ['exposure','노출 (암부·명부)'],
    ['tilt','수평 기울기'],
    ['burst','연사 · 중복 정리'],
-   ['faceAi','인물 눈 감김 · 얼굴 초점 AI']
+   ['faceAi','인물 눈 감김 · 미소 · 시선 · 얼굴 초점 AI (실험적인 기능)']
   ];
   const html=
    '<div class="stack" style="gap:13px">'+
@@ -11306,7 +12025,7 @@ function openCullAiModal(){
      '</div>'+
     '</div>'+
    '</div>';
-  show('aicull','AI 자동 컬링',block(html));
+  show('aicull','AI 자동 컬링 (실험적인 기능)',block(html));
   const mb=$('modbody');
   if(!mb)return;
   mb.querySelectorAll('[data-ai-chk]').forEach(cb=>cb.addEventListener('change',()=>{
@@ -11404,6 +12123,8 @@ async function runCullAi(){
      if(!m?.ok)return -999;
      let sc=m.sharp;
      if(m.face?.blink)sc-=45;
+     if(m.face&&!m.face.blink&&m.face.smile>=0.32)sc+=14;
+     if(m.face&&!m.face.blink&&m.face.gaze>=0.62)sc+=10;
      if(m.brightPct>=st.clipMax||m.darkPct>=st.clipMax)sc-=18;
      if(Math.abs(m.tilt)>=st.tiltMax)sc-=10;
      return sc;
@@ -11435,7 +12156,11 @@ async function runCullAi(){
    }
    if(m.face){
     if(m.face.blink){failReasons++;nBlink++;tags.push({text:'눈 감김 감지',cls:'bad'})}
-    else if(m.face.faceCount>0){tags.push({text:'인물 '+m.face.faceCount+'명 · 눈 뜸',cls:'ok'})}
+    else if(m.face.faceCount>0){
+     tags.push({text:'인물 '+m.face.faceCount+'명 · 눈 뜸',cls:'ok'});
+     if(m.face.smile>=0.32)tags.push({text:'미소 감지',cls:'ok'});
+     if(m.face.gaze>=0.62)tags.push({text:'카메라 응시',cls:'ok'});
+    }
    }
    if(burstWinners.has(it.id)){
     tags.push({text:'연사 '+burstWinners.get(it.id)+'장 중 베스트',cls:'ok'});
