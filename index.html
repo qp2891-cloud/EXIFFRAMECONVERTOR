@@ -315,11 +315,78 @@ body.full #cullFilmstrip{visibility:hidden}
  #cullActions{padding:10px var(--pad) max(10px,env(safe-area-inset-bottom))}
 }
 
+
+/* === Video to GIF + Crop Studio === */
+body.gifmode>main,body.gifmode #cullMain{display:none}
+body.gifmode #gifMain{display:grid}
+body.gifmode .tools .add,body.gifmode .tools [data-act="export"]{display:none}
+#gifMain{display:none;height:calc(100% - var(--head));grid-template-columns:minmax(0,1fr) var(--side)}
+#gifWorkspace,#gifViewer,#gifSide,#gifPanel,#gifStage{min-width:0;min-height:0}
+#gifWorkspace{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) 118px}
+#gifViewer{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:54px minmax(0,1fr);background-color:var(--base);background-image:radial-gradient(circle,var(--grid) .8px,transparent 1px);background-size:20px 20px;position:relative}
+#gifBar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 22px;font-size:.89rem;z-index:2;background:linear-gradient(to bottom,var(--base) 65%,transparent)}
+#gifStage{position:relative;overflow:hidden;isolation:isolate;display:flex;align-items:center;justify-content:center;padding:12px 24px;user-select:none}
+#gifStageBox{position:relative;display:inline-flex;align-items:center;justify-content:center;max-width:100%;max-height:100%;overflow:hidden;border-radius:6px;box-shadow:0 12px 42px #0006;background:#000}
+#gifVideo{display:block;max-width:100%;max-height:calc(100vh - var(--head) - 196px);max-height:calc(100dvh - var(--head) - 196px);width:auto;height:auto;pointer-events:none}
+#gifCropOverlay{position:absolute;inset:0;overflow:hidden;touch-action:none}
+#gifCropBox{position:absolute;border:2px solid var(--active);box-shadow:0 0 0 9999px rgba(0,0,0,.58);cursor:move;box-sizing:border-box}
+#gifCropBox::before,#gifCropBox::after{content:'';position:absolute;pointer-events:none;opacity:.35}
+#gifCropBox::before{inset:33.33% 0;border-top:1px solid #fff;border-bottom:1px solid #fff}
+#gifCropBox::after{inset:0 33.33%;border-left:1px solid #fff;border-right:1px solid #fff}
+.gifHandle{position:absolute;width:14px;height:14px;background:#fff;border:2px solid var(--active);border-radius:3px;z-index:2;box-shadow:0 1px 4px #0007}
+.gifHandle[data-h="nw"]{left:-7px;top:-7px;cursor:nwse-resize}
+.gifHandle[data-h="ne"]{right:-7px;top:-7px;cursor:nesw-resize}
+.gifHandle[data-h="sw"]{left:-7px;bottom:-7px;cursor:nesw-resize}
+.gifHandle[data-h="se"]{right:-7px;bottom:-7px;cursor:nwse-resize}
+#gifCropDim{position:absolute;left:6px;top:6px;padding:2px 7px;border-radius:4px;background:#0e0f12d6;color:#fff;font-size:.72rem;font-weight:650;pointer-events:none;font-variant-numeric:tabular-nums;white-space:nowrap}
+#gifEmpty{display:grid;justify-items:center;gap:14px;text-align:center;padding:30px 28px;color:var(--muted);border:1px dashed var(--edge);background:var(--panel);border-radius:14px;margin:18px;max-width:500px;z-index:2}
+#gifEmpty>.ico{width:42px;height:42px;color:var(--accent)}
+#gifEmpty h2{color:var(--ink);font-size:1.15rem}
+#gifEmpty p{font-size:.9rem;line-height:1.55;word-break:keep-all}
+#gifTransport{background:var(--panel);border-top:1px solid var(--hair);padding:12px 22px 14px;display:flex;flex-direction:column;justify-content:center;gap:10px}
+.gifControls{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.gifTimeText{font-size:.84rem;font-variant-numeric:tabular-nums;color:var(--muted);font-weight:560}
+.gifTimeText b{color:var(--ink)}
+#gifTimeline{position:relative;height:34px;background:var(--well);border:1px solid var(--hair);border-radius:8px;cursor:pointer;touch-action:none;user-select:none}
+#gifRangeFill{position:absolute;top:0;bottom:0;background:var(--tint);border-top:2px solid var(--active);border-bottom:2px solid var(--active);pointer-events:none}
+#gifPlayhead{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--ink);pointer-events:none;z-index:3}
+#gifPlayhead::before{content:'';position:absolute;top:-3px;left:-4px;width:10px;height:6px;border-radius:2px;background:var(--ink)}
+.gifTrimHandle{position:absolute;top:-1px;bottom:-1px;width:14px;background:var(--active);border-radius:5px;cursor:ew-resize;z-index:4;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px #0005}
+.gifTrimHandle::after{content:'';width:2px;height:14px;border-radius:2px;background:#21140e}
+#gifTrimStart{transform:translateX(-100%);border-radius:6px 2px 2px 6px}
+#gifTrimEnd{border-radius:2px 6px 6px 2px}
+#gifSide{background:var(--panel);border-left:1px solid var(--hair);display:flex;flex-direction:column;z-index:2}
+#gifSideHead{display:flex;align-items:center;justify-content:space-between;height:59px;padding:0 var(--pad);border-bottom:1px solid var(--hair);flex:none;gap:8px}
+#gifSideHead h3{font-size:.98rem;display:flex;align-items:center;gap:7px}
+#gifPanel{overflow-y:auto;overscroll-behavior:contain;flex:1;font-size:.9rem}
+.gifRatioGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.gifRatioGrid button{height:31px;border-radius:7px;font-size:.79rem;font-weight:580;background:var(--well);border:1px solid var(--hair);color:var(--muted)}
+.gifRatioGrid button:hover{color:var(--ink);border-color:var(--edge)}
+.gifRatioGrid button.active{color:var(--accent);background:var(--tint);border-color:var(--active);font-weight:660}
+.gifResultCard{display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:10px;background:var(--well);border:1px solid var(--edge)}
+.gifResultCard img{width:100%;max-height:200px;object-fit:contain;border-radius:6px;background:#000}
+#gifActions{display:flex;flex-direction:column;gap:8px;padding:14px var(--pad) max(14px,env(safe-area-inset-bottom));border-top:1px solid var(--hair);background:var(--panel)}
+.gifUrlRow{display:flex;gap:6px;width:100%;align-items:center}
+.gifUrlRow input{flex:1;height:36px;min-width:0}
+.gifUrlRow .btn{height:36px;padding:0 12px;font-size:.83rem;flex-shrink:0}
+
+#modes button{min-width:74px}
+@media(max-width:1120px){#modes button{min-width:64px;font-size:.83rem;padding:7px 7px}}
+@media(max-width:790px){
+ #gifMain{grid-template-columns:100%;grid-template-rows:minmax(0,54%) minmax(0,46%)}
+ #gifWorkspace{grid-template-rows:minmax(0,1fr) 98px}
+ #gifBar,#gifTransport{padding:8px 12px}
+ #gifVideo{max-height:calc(54vh - 148px)}
+ #gifSide{border-left:0}
+ #gifSideHead{height:46px}
+ #gifActions{padding:10px var(--pad) max(10px,env(safe-area-inset-bottom))}
+}
+
 </style></head>
 <body>
 <header>
  <div class="brand"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4IiByb2xlPSJpbWciIGFyaWEtbGFiZWxsZWRieT0iYXBwbmFtZSI+Cjx0aXRsZSBpZD0iYXBwbmFtZSI+RUZDIFNvZnR3YXJlPC90aXRsZT4KPGRlZnM+CiAgPGxpbmVhckdyYWRpZW50IGlkPSJpbmsiIHgyPSIwLjMyIiB5Mj0iMSI+CiAgICA8c3RvcCBzdG9wLWNvbG9yPSIjZmY5MzU5Ii8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjZmY1NzJjIi8+CiAgPC9saW5lYXJHcmFkaWVudD4KICA8cGF0aCBpZD0iYmxhZGUiIGQ9Ik00My4yIDYuOUE2MC44IDYwLjggMCAwIDEgMTA1LjMgMTkuNFExMDUuMSAzNiA5OC42IDQ5LjJBMzcuNiAzNy42IDAgMCAwIDczLjQgMjcuNlE2MSAxNCA0My4yIDYuOVoiLz4KPC9kZWZzPgo8ZyBmaWxsPSJ1cmwoI2luaykiPgogIDx1c2UgaHJlZj0iI2JsYWRlIi8+PHVzZSBocmVmPSIjYmxhZGUiIHRyYW5zZm9ybT0icm90YXRlKDcyIDY0IDY0KSIvPjx1c2UgaHJlZj0iI2JsYWRlIiB0cmFuc2Zvcm09InJvdGF0ZSgxNDQgNjQgNjQpIi8+PHVzZSBocmVmPSIjYmxhZGUiIHRyYW5zZm9ybT0icm90YXRlKDIxNiA2NCA2NCkiLz48dXNlIGhyZWY9IiNibGFkZSIgdHJhbnNmb3JtPSJyb3RhdGUoMjg4IDY0IDY0KSIvPgo8L2c+CjxnIGZpbGw9IiNmZjcxM2MiIHRyYW5zZm9ybT0idHJhbnNsYXRlKDY0IDY0KSBza2V3WCgtMTQpIHRyYW5zbGF0ZSgtNjQgLTY0KSI+CiAgPHBhdGggZD0iTTMxIDUxSDUxVjU3LjZIMzkuNlY2MC45SDUwVjY3SDM5LjZWNzAuNEg1MVY3N0gzMVoiLz4KICA8cGF0aCBkPSJNNTQgNTFINzRWNTcuNkg2Mi42VjYxSDczVjY3LjRINjIuNlY3N0g1NFoiLz4KICA8cGF0aCBkPSJNOTcgNTFIODZRNzUgNTEgNzUgNjRUODYgNzdIOTdWNzBIODhRODMuNiA3MCA4My42IDY0VDg4IDU4SDk3WiIvPgo8L2c+Cjwvc3ZnPgo=" alt="EFC"><div><h1>EXIF Frame Convetor</h1><small>EFC Software</small></div></div>
- <nav id="modes" class="seg"><button data-act="single" class="active"><i data-ico="Image"></i>프레임</button><button data-act="collage"><i data-ico="Grid2X2"></i>콜라주</button><button data-act="cull"><i data-ico="CheckSquare"></i>선별</button></nav>
+ <nav id="modes" class="seg"><button data-act="single" class="active"><i data-ico="Image"></i>프레임</button><button data-act="collage"><i data-ico="Grid2X2"></i>콜라주</button><button data-act="cull"><i data-ico="CheckSquare"></i>선별</button><button data-act="gif"><i data-ico="Film"></i>GIF</button></nav>
  <div class="tools"><button class="ib help" data-act="help" title="사용법 및 단축키 (?)"><i data-ico="CircleHelp"></i></button><button class="ib" id="light" title="화면 모드 변경" data-act="light"><i data-ico="Sun"></i></button><span class="vline"></span>
  <button class="btn add" data-act="add" title="사진 추가 (Ctrl+O)" aria-label="사진 추가"><i data-ico="Plus"></i>사진 추가</button>
  <button class="btn primary" data-act="export" title="내보내기 (Ctrl+S)"><i data-ico="Download"></i>내보내기</button></div>
@@ -483,6 +550,161 @@ body.full #cullFilmstrip{visibility:hidden}
  </aside>
 </section>
 <input id="cullFolderInput" type="file" webkitdirectory directory multiple hidden>
+
+<section id="gifMain" aria-label="영상 GIF 제작">
+ <div id="gifWorkspace">
+  <div id="gifViewer">
+   <div id="gifBar">
+    <div class="cullFile">
+     <i data-ico="Film"></i>
+     <b id="gifFilename">영상을 불러와 주세요</b>
+     <span id="gifSrcBadge" class="cullBadge" hidden></span>
+     <span id="gifOutBadge" class="cullBadge raw" hidden></span>
+    </div>
+    <div class="group actions">
+     <button class="btn" data-act="gifOpen" title="영상 열기 (Ctrl+O)" style="height:32px;padding:0 11px;font-size:.83rem"><i data-ico="FileUp"></i>영상 열기</button>
+    </div>
+   </div>
+   <div id="gifStage">
+    <div id="gifStageBox" hidden>
+     <video id="gifVideo" playsinline muted preload="auto"></video>
+     <div id="gifCropOverlay">
+      <div id="gifCropBox">
+       <span id="gifCropDim"></span>
+       <div class="gifHandle" data-h="nw"></div>
+       <div class="gifHandle" data-h="ne"></div>
+       <div class="gifHandle" data-h="sw"></div>
+       <div class="gifHandle" data-h="se"></div>
+      </div>
+     </div>
+    </div>
+    <div id="gifEmpty">
+     <i data-ico="Film"></i>
+     <h2>영상에서 원하는 구간과 영역만 GIF로 만드세요</h2>
+     <p>MP4 · WebM · MOV 영상을 올리고 타임라인에서 구간을 자른 뒤 화면에서 바로 크롭해 고화질 GIF로 저장할 수 있어요.</p>
+     <button class="btn primary" data-act="gifOpen"><i data-ico="FileUp"></i>영상 파일 선택</button>
+     <div class="gifUrlRow" style="max-width:420px;margin-top:4px">
+      <input type="text" id="gifEmptyUrl" placeholder="직접 영상 주소 붙여넣기 (https://.../video.mp4)">
+      <button class="btn" data-act="gifLoadUrl" data-v="empty">불러오기</button>
+     </div>
+     <small>직링크(.mp4 · .webm · .mov) 주소를 지원합니다. 유튜브·인스타 등 웹페이지 주소는 브라우저 보안(CORS)상 파일 저장 후 올려주세요.</small>
+    </div>
+   </div>
+  </div>
+  <div id="gifTransport">
+   <div class="gifControls">
+    <div class="group" style="gap:7px">
+     <button class="btn" id="gifPlayBtn" data-act="gifPlayToggle" style="height:32px;padding:0 12px;font-size:.83rem" disabled><i data-ico="Play"></i>재생</button>
+     <span class="gifTimeText"><b id="gifCurTime">0.0s</b> / <span id="gifDurTime">0.0s</span></span>
+    </div>
+    <div class="group" style="gap:6px">
+     <button class="btn" data-act="gifSetStart" title="현재 위치를 시작점으로 (I)" style="height:30px;padding:0 10px;font-size:.79rem" disabled>[ 시작 지정</button>
+     <button class="btn" data-act="gifSetEnd" title="현재 위치를 끝점으로 (O)" style="height:30px;padding:0 10px;font-size:.79rem" disabled>끝 지정 ]</button>
+     <span id="gifClipBadge" class="cullBadge" hidden>0.0초</span>
+    </div>
+   </div>
+   <div id="gifTimeline" aria-label="구간 선택 타임라인">
+    <div id="gifRangeFill" style="left:0%;width:100%"></div>
+    <div id="gifPlayhead" style="left:0%"></div>
+    <div class="gifTrimHandle" id="gifTrimStart" data-trim="start" style="left:0%" title="시작점 드래그"></div>
+    <div class="gifTrimHandle" id="gifTrimEnd" data-trim="end" style="left:100%" title="끝점 드래그"></div>
+   </div>
+  </div>
+ </div>
+ <aside id="gifSide">
+  <div id="gifSideHead">
+   <h3><i data-ico="Film"></i>영상 → GIF</h3>
+   <span id="gifStatusBadge" class="cullBadge">대기 중</span>
+  </div>
+  <div id="gifPanel">
+   <div class="block">
+    <h3>영상 주소로 불러오기</h3>
+    <div class="gifUrlRow">
+     <input type="text" id="gifSideUrl" placeholder="https://.../sample.mp4">
+     <button class="btn" data-act="gifLoadUrl" data-v="side">열기</button>
+    </div>
+    <small class="hint">CORS가 허용된 영상 직링크(.mp4/.webm/.mov)를 지원합니다.</small>
+   </div>
+   <div class="block">
+    <div class="row"><h3>구간 자르기 (초)</h3><label class="check" style="gap:6px;font-size:.8rem"><span>구간 반복</span><input type="checkbox" id="gifLoopPreview" checked></label></div>
+    <div class="cols">
+     <label class="field"><span>시작 (초)</span><input type="number" id="gifStartIn" min="0" step="0.1" value="0" disabled></label>
+     <label class="field"><span>끝 (초)</span><input type="number" id="gifEndIn" min="0" step="0.1" value="0" disabled></label>
+    </div>
+    <small class="hint" id="gifEstInfo">영상을 불러오면 예상 프레임 수가 표시됩니다.</small>
+   </div>
+   <div class="block">
+    <div class="row"><h3>화면 크롭</h3><button class="plain accent" data-act="gifCropReset" style="font-size:.8rem">크롭 초기화</button></div>
+    <div class="gifRatioGrid" id="gifRatioGrid">
+     <button class="active" data-act="gifRatio" data-v="full">전체</button>
+     <button data-act="gifRatio" data-v="free">자유</button>
+     <button data-act="gifRatio" data-v="1:1">1:1</button>
+     <button data-act="gifRatio" data-v="16:9">16:9</button>
+     <button data-act="gifRatio" data-v="4:3">4:3</button>
+     <button data-act="gifRatio" data-v="9:16">9:16</button>
+     <button data-act="gifRatio" data-v="4:5">4:5</button>
+     <button data-act="gifRatio" data-v="3:2">3:2</button>
+    </div>
+    <small class="hint">영상 위의 주황색 크롭 박스를 드래그해 위치와 크기를 조절하세요.</small>
+   </div>
+   <div class="block">
+    <h3>GIF 출력 설정</h3>
+    <div class="cols">
+     <label class="field"><span>출력 너비</span>
+      <select id="gifWidthSel">
+       <option value="320">320px (가벼움)</option>
+       <option value="480" selected>480px (추천)</option>
+       <option value="640">640px (선명)</option>
+       <option value="800">800px (고화질)</option>
+       <option value="0">크롭 원본 크기</option>
+      </select>
+     </label>
+     <label class="field"><span>초당 프레임 (FPS)</span>
+      <select id="gifFpsSel">
+       <option value="8">8 fps</option>
+       <option value="10">10 fps</option>
+       <option value="12" selected>12 fps (추천)</option>
+       <option value="15">15 fps (부드러움)</option>
+       <option value="24">24 fps (영화)</option>
+       <option value="30">30 fps</option>
+       <option value="50">50 fps (고프레임)</option>
+       <option value="60">60 fps (최대)</option>
+      </select>
+     </label>
+    </div>
+    <div class="cols">
+     <label class="field"><span>재생 속도</span>
+      <select id="gifSpeedSel">
+       <option value="0.5">0.5배속 (슬로우)</option>
+       <option value="1" selected>1배속 (기본)</option>
+       <option value="1.5">1.5배속</option>
+       <option value="2">2배속 (빠르게)</option>
+      </select>
+     </label>
+     <label class="field"><span>반복 방식</span>
+      <select id="gifLoopSel">
+       <option value="loop" selected>무한 반복</option>
+       <option value="boomerang">부메랑 (왕복)</option>
+      </select>
+     </label>
+    </div>
+    <label class="check"><span>디더링 화질 보정 (계단현상 완화)</span><input type="checkbox" id="gifDither" checked></label>
+   </div>
+   <div class="block" id="gifResultBlock" hidden>
+    <div class="row"><h3>완성된 GIF</h3><span id="gifResultMeta" class="cullBadge pass"></span></div>
+    <div class="gifResultCard">
+     <img id="gifResultImg" alt="생성된 GIF 미리보기">
+     <button class="btn primary" data-act="gifDownload"><i data-ico="Download"></i>GIF 저장하기</button>
+    </div>
+   </div>
+  </div>
+  <div id="gifActions">
+   <button class="btn primary" id="gifMakeBtn" data-act="gifGenerate" disabled><i data-ico="Film"></i>GIF 만들기</button>
+  </div>
+ </aside>
+</section>
+<input id="gifFileInput" type="file" accept="video/*,.mp4,.webm,.mov,.m4v,.mkv" hidden>
+
 
 <input id="photos" type="file" multiple accept="image/*,.heic,.heif,.avif,.jpg,.jpeg,.png,.webp,.tif,.tiff" hidden>
 <input id="donor" type="file" accept="image/*,.heic,.heif,.avif,.arw,.dng,.nef,.cr2,.cr3,.rw2,.orf,.raf,.tif,.tiff,.xmp" hidden>
@@ -1724,7 +1946,17 @@ async function action(k,v){
  switch(k){
  case 'add':$('photos').click();break;
  case 'sample':await addSamples();break;
- case 'single':case 'collage':if(C.active)setCullMode(false);S.co=k==='collage';S.tab=S.co?'grid':'frame';resetView();sync(true);break;
+ case 'single':case 'collage':if(C.active)setCullMode(false);if(G.active)setGifMode(false);S.co=k==='collage';S.tab=S.co?'grid':'frame';resetView();sync(true);break;
+ case 'gif':setGifMode(true);break;
+ case 'gifOpen':$('gifFileInput').click();break;
+ case 'gifLoadUrl':await loadGifFromUrl($(v==='empty'?'gifEmptyUrl':'gifSideUrl').value);break;
+ case 'gifPlayToggle':if(G.dur){if(gifVid.paused){if(gifVid.currentTime>=G.end-0.05||gifVid.currentTime<G.start)gifVid.currentTime=G.start;gifVid.play().catch(()=>{})}else gifVid.pause()}break;
+ case 'gifSetStart':if(G.dur){G.start=gifVid.currentTime;updateGifTrimUI()}break;
+ case 'gifSetEnd':if(G.dur){G.end=gifVid.currentTime;updateGifTrimUI()}break;
+ case 'gifRatio':applyGifRatio(v);break;
+ case 'gifCropReset':applyGifRatio('full');break;
+ case 'gifGenerate':await generateGifFromVideo();break;
+ case 'gifDownload':if(G.resultBlob)download(G.resultBlob,G.resultName);break;
  case 'cull':setCullMode(true);break;
  case 'cullOpen':await openCullFolder();break;
  case 'cullSample':loadCullSamples();break;
@@ -1854,6 +2086,16 @@ document.addEventListener('keydown',e=>{
  if(busy)return;
  if(modal.open){if(e.key==='Enter'&&e.target.id==='presetName')$('modbody').querySelector('[data-act=confirmSave]').click();return}
  if(e.target.matches('input,textarea,select,[contenteditable=true]'))return;
+ if(G.active){
+  const code=e.code;
+  if((e.ctrlKey||e.metaKey)&&code==='KeyO'){e.preventDefault();$('gifFileInput').click();return}
+  if(code==='Space'&&G.dur){e.preventDefault();action('gifPlayToggle');return}
+  if(code==='KeyI'&&G.dur){e.preventDefault();action('gifSetStart');return}
+  if(code==='KeyO'&&G.dur){e.preventDefault();action('gifSetEnd');return}
+  if(code==='ArrowLeft'&&G.dur){e.preventDefault();gifVid.currentTime=Math.max(0,gifVid.currentTime-0.1);return}
+  if(code==='ArrowRight'&&G.dur){e.preventDefault();gifVid.currentTime=Math.min(G.dur,gifVid.currentTime+0.1);return}
+  return;
+ }
  if(C.active){
   const code=e.code,kLow=e.key.toLowerCase();
   if(e.ctrlKey||e.metaKey){
@@ -3202,6 +3444,7 @@ function setCullMode(on){
  act('cull').classList.toggle('active',C.active);
  act('cull').setAttribute('aria-pressed',C.active);
  if(C.active){
+  if(G.active)setGifMode(false);
   for(const k of ['single','collage']){act(k).classList.remove('active');act(k).setAttribute('aria-pressed',false)}
   renderCullAll(false);
  }else{
@@ -3244,6 +3487,582 @@ cullCanvasEl.addEventListener('pointermove',e=>{
 for(const ev of ['pointerup','pointercancel','lostpointercapture']){
  cullCanvasEl.addEventListener(ev,()=>{cullCanvasEl.classList.remove('panning');setTimeout(()=>{C.drag=null},0)});
 }
+
+
+// === Video to GIF + Crop Studio ===
+Object.assign(icons,{
+ Film:'<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M7 3v18"/><path d="M3 7.5h4"/><path d="M3 12h18"/><path d="M3 16.5h4"/><path d="M17 3v18"/><path d="M17 7.5h4"/><path d="M17 16.5h4"/>',
+ Play:'<polygon points="6 3 20 12 6 21 6 3"/>',
+ Pause:'<rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/>'
+});
+all('[data-ico]').forEach(e=>e.outerHTML=ico(e.dataset.ico));
+
+const G={
+ active:false,
+ file:null,
+ url:'',
+ vw:0, vh:0, dur:0,
+ start:0, end:0,
+ crop:{x:0,y:0,w:1,h:1}, // normalized 0..1
+ ratio:'full',
+ dragCrop:null,
+ dragTrim:null,
+ resultUrl:'',
+ resultBlob:null,
+ resultName:''
+};
+
+const gifVid=$('gifVideo');
+
+function setGifMode(on){
+ G.active=!!on;
+ document.body.classList.toggle('gifmode',G.active);
+ act('gif').classList.toggle('active',G.active);
+ act('gif').setAttribute('aria-pressed',G.active);
+ if(G.active){
+  if(C.active)setCullMode(false);
+  for(const k of ['single','collage']){act(k).classList.remove('active');act(k).setAttribute('aria-pressed',false)}
+  updateGifCropUI();
+ }else{
+  if(!gifVid.paused)gifVid.pause();
+ }
+}
+
+function loadGifVideo(file){
+ if(!file)return;
+ if(G.url)URL.revokeObjectURL(G.url);
+ if(G.resultUrl){URL.revokeObjectURL(G.resultUrl);G.resultUrl='';G.resultBlob=null;$('gifResultBlock').hidden=true}
+ G.file=file;
+ G.url=URL.createObjectURL(file);
+ $('gifFilename').textContent=file.name;
+ $('gifFilename').title=file.name;
+ $('gifStatusBadge').textContent='불러오는 중…';
+ $('gifStatusBadge').className='cullBadge hold';
+ gifVid.src=G.url;
+ gifVid.load();
+}
+
+gifVid.addEventListener('loadedmetadata',()=>{
+ G.vw=gifVid.videoWidth||640;
+ G.vh=gifVid.videoHeight||360;
+ G.dur=isFinite(gifVid.duration)?gifVid.duration:0;
+ G.start=0;
+ G.end=Math.min(G.dur,6); // Default to first 6s for instant GIF ergonomics
+ G.crop={x:0,y:0,w:1,h:1};
+ G.ratio='full';
+ $('gifEmpty').hidden=true;
+ $('gifStageBox').hidden=false;
+ $('gifSrcBadge').hidden=false;
+ $('gifSrcBadge').textContent=G.vw+'×'+G.vh;
+ $('gifStatusBadge').textContent='준비됨';
+ $('gifStatusBadge').className='cullBadge pass';
+ $('gifPlayBtn').disabled=false;
+ $('gifMakeBtn').disabled=false;
+ $('gifStartIn').disabled=false;$('gifStartIn').max=G.dur.toFixed(2);
+ $('gifEndIn').disabled=false;$('gifEndIn').max=G.dur.toFixed(2);
+ act('gifSetStart').disabled=false;
+ act('gifSetEnd').disabled=false;
+ $('gifDurTime').textContent=G.dur.toFixed(1)+'s';
+ all('#gifRatioGrid button').forEach(b=>b.classList.toggle('active',b.dataset.v==='full'));
+ gifVid.currentTime=0;
+ updateGifTrimUI();
+ updateGifCropUI();
+});
+
+gifVid.addEventListener('error',()=>{
+ if(!G.url)return;
+ say('이 브라우저에서 재생할 수 없는 영상 코덱입니다. MP4(H.264) 또는 WebM을 사용해 주세요.',4200);
+ $('gifStatusBadge').textContent='코덱 오류';
+ $('gifStatusBadge').className='cullBadge reject';
+});
+
+gifVid.addEventListener('timeupdate',()=>{
+ if(!G.dur)return;
+ if($('gifLoopPreview').checked&&!gifVid.paused&&gifVid.currentTime>=G.end){
+  gifVid.currentTime=G.start;
+ }
+ $('gifCurTime').textContent=gifVid.currentTime.toFixed(1)+'s';
+ $('gifPlayhead').style.left=clamp(gifVid.currentTime/G.dur*100,0,100)+'%';
+});
+
+gifVid.addEventListener('play',()=>{$('gifPlayBtn').innerHTML=ico('Pause')+'일시정지'});
+gifVid.addEventListener('pause',()=>{$('gifPlayBtn').innerHTML=ico('Play')+'재생'});
+
+function getGifOutSize(){
+ const cw=Math.max(2,Math.round(G.vw*G.crop.w));
+ const ch=Math.max(2,Math.round(G.vh*G.crop.h));
+ const targetW=+$('gifWidthSel').value;
+ if(!targetW||cw<=targetW)return {w:cw,h:ch,cw,ch};
+ return {w:targetW,h:Math.max(2,Math.round(ch*(targetW/cw))),cw,ch};
+}
+
+function updateGifTrimUI(){
+ if(!G.dur)return;
+ G.start=clamp(G.start,0,Math.max(0,G.dur-0.1));
+ G.end=clamp(G.end,G.start+0.1,G.dur);
+ $('gifStartIn').value=G.start.toFixed(1);
+ $('gifEndIn').value=G.end.toFixed(1);
+ const p1=G.start/G.dur*100,p2=G.end/G.dur*100;
+ $('gifRangeFill').style.left=p1+'%';
+ $('gifRangeFill').style.width=(p2-p1)+'%';
+ $('gifTrimStart').style.left=p1+'%';
+ $('gifTrimEnd').style.left=p2+'%';
+ const len=Math.max(0.1,G.end-G.start);
+ const speed=+$('gifSpeedSel').value||1;
+ const fps=+$('gifFpsSel').value||12;
+ const boomerang=$('gifLoopSel').value==='boomerang';
+ const baseFrames=Math.max(2,Math.round((len/speed)*fps));
+ const totalFrames=boomerang?Math.max(2,baseFrames*2-2):baseFrames;
+ const cb=$('gifClipBadge');
+ cb.hidden=false;cb.textContent=len.toFixed(1)+'초';
+ const sz=getGifOutSize();
+ $('gifOutBadge').hidden=false;
+ $('gifOutBadge').textContent='출력 '+sz.w+'×'+sz.h;
+ $('gifEstInfo').textContent='선택 구간 '+len.toFixed(1)+'초 · '+totalFrames+'프레임 ('+sz.w+'×'+sz.h+'px)'+(totalFrames>220?' · 길이가 길면 변환이 오래 걸릴 수 있어요':'');
+}
+
+function updateGifCropUI(){
+ if(!G.vw||!G.vh)return;
+ const box=$('gifCropBox');
+ box.style.left=(G.crop.x*100)+'%';
+ box.style.top=(G.crop.y*100)+'%';
+ box.style.width=(G.crop.w*100)+'%';
+ box.style.height=(G.crop.h*100)+'%';
+ const sz=getGifOutSize();
+ $('gifCropDim').textContent=sz.cw+'×'+sz.ch+(sz.w!==sz.cw?' → '+sz.w+'×'+sz.h:'');
+ updateGifTrimUI();
+}
+
+function applyGifRatio(r){
+ G.ratio=r;
+ all('#gifRatioGrid button').forEach(b=>b.classList.toggle('active',b.dataset.v===r));
+ if(!G.vw||!G.vh)return;
+ if(r==='full'){G.crop={x:0,y:0,w:1,h:1};updateGifCropUI();return}
+ if(r==='free'){updateGifCropUI();return}
+ const [rw,rh]=r.split(':').map(Number);
+ const targetAspect=rw/rh;
+ const vidAspect=G.vw/G.vh;
+ let w=1,h=1;
+ if(vidAspect>targetAspect){w=targetAspect/vidAspect;h=1}
+ else{w=1;h=vidAspect/targetAspect}
+ // Keep within 92% so user clearly sees crop box is active
+ if(w>0.96&&h>0.96){w*=0.9;h*=0.9}
+ G.crop={x:(1-w)/2,y:(1-h)/2,w,h};
+ updateGifCropUI();
+}
+
+// Interactive Crop Box Drag & Resize
+$('gifCropOverlay').addEventListener('pointerdown',e=>{
+ if(!G.vw)return;
+ const handle=e.target.closest('.gifHandle')?.dataset.h;
+ const inBox=!!e.target.closest('#gifCropBox');
+ if(!handle&&!inBox)return;
+ e.preventDefault();
+ const rect=$('gifCropOverlay').getBoundingClientRect();
+ G.dragCrop={
+  mode:handle||'move',
+  sx:e.clientX,sy:e.clientY,
+  rect,
+  orig:{...G.crop}
+ };
+ $('gifCropOverlay').setPointerCapture(e.pointerId);
+});
+
+$('gifCropOverlay').addEventListener('pointermove',e=>{
+ if(!G.dragCrop)return;
+ const d=G.dragCrop,rw=d.rect.width||1,rh=d.rect.height||1;
+ const dx=(e.clientX-d.sx)/rw,dy=(e.clientY-d.sy)/rh;
+ const o=d.orig;
+ const minS=0.08;
+ if(d.mode==='move'){
+  G.crop.x=clamp(o.x+dx,0,1-o.w);
+  G.crop.y=clamp(o.y+dy,0,1-o.h);
+ }else{
+  let x1=o.x,y1=o.y,x2=o.x+o.w,y2=o.y+o.h;
+  if(d.mode.includes('w'))x1=clamp(o.x+dx,0,x2-minS);
+  if(d.mode.includes('e'))x2=clamp(o.x+o.w+dx,x1+minS,1);
+  if(d.mode.includes('n'))y1=clamp(o.y+dy,0,y2-minS);
+  if(d.mode.includes('s'))y2=clamp(o.y+o.h+dy,y1+minS,1);
+  // Enforce aspect ratio if locked
+  if(G.ratio!=='free'&&G.ratio!=='full'){
+   const [arw,arh]=G.ratio.split(':').map(Number);
+   const normAspect=(arw/arh)/(G.vw/G.vh);
+   let nw=x2-x1,nh=nw/normAspect;
+   if(nh>y2-y1){nh=y2-y1;nw=nh*normAspect}
+   if(d.mode.includes('w'))x1=x2-nw;else x2=x1+nw;
+   if(d.mode.includes('n'))y1=y2-nh;else y2=y1+nh;
+   if(x1<0){x1=0}if(y1<0){y1=0}if(x2>1){x2=1}if(y2>1){y2=1}
+  }
+  G.crop={x:x1,y:y1,w:Math.max(minS,x2-x1),h:Math.max(minS,y2-y1)};
+ }
+ updateGifCropUI();
+});
+
+for(const ev of ['pointerup','pointercancel','lostpointercapture']){
+ $('gifCropOverlay').addEventListener(ev,()=>{G.dragCrop=null});
+}
+
+// Interactive Timeline Trim & Scrub
+$('gifTimeline').addEventListener('pointerdown',e=>{
+ if(!G.dur)return;
+ e.preventDefault();
+ const rect=$('gifTimeline').getBoundingClientRect();
+ const trim=e.target.closest('.gifTrimHandle')?.dataset.trim||'scrub';
+ G.dragTrim={mode:trim,rect};
+ $('gifTimeline').setPointerCapture(e.pointerId);
+ handleGifTimelineMove(e);
+});
+
+function handleGifTimelineMove(e){
+ if(!G.dragTrim||!G.dur)return;
+ const {mode,rect}=G.dragTrim;
+ const t=clamp((e.clientX-rect.left)/rect.width,0,1)*G.dur;
+ if(mode==='start'){G.start=Math.min(t,G.end-0.1);gifVid.currentTime=G.start;updateGifTrimUI()}
+ else if(mode==='end'){G.end=Math.max(t,G.start+0.1);gifVid.currentTime=G.end;updateGifTrimUI()}
+ else{gifVid.currentTime=t}
+}
+$('gifTimeline').addEventListener('pointermove',handleGifTimelineMove);
+for(const ev of ['pointerup','pointercancel','lostpointercapture']){
+ $('gifTimeline').addEventListener(ev,()=>{G.dragTrim=null});
+}
+
+// Inputs & selects binding
+$('gifFileInput').addEventListener('change',e=>{if(e.target.files?.[0])loadGifVideo(e.target.files[0]);e.target.value=''});
+$('gifStartIn').addEventListener('change',e=>{G.start=parseFloat(e.target.value)||0;gifVid.currentTime=G.start;updateGifTrimUI()});
+$('gifEndIn').addEventListener('change',e=>{G.end=parseFloat(e.target.value)||G.dur;gifVid.currentTime=G.end;updateGifTrimUI()});
+for(const id of ['gifWidthSel','gifFpsSel','gifSpeedSel','gifLoopSel']){
+ $(id).addEventListener('change',()=>updateGifCropUI());
+}
+
+// --- Pure-JS High-Quality GIF89a Encoder (Median-Cut + 15-bit LUT + LZW) ---
+function buildMedianCutPalette(samplesRgb,maxColors=256){
+ // samplesRgb: Uint8Array of [r,g,b, r,g,b, ...]
+ const count=Math.floor(samplesRgb.length/3);
+ if(!count){
+  const pal=new Uint8Array(768);
+  for(let i=0;i<256;i++){pal[i*3]=i;pal[i*3+1]=i;pal[i*3+2]=i}
+  return pal;
+ }
+ const idxs=new Uint32Array(count);
+ for(let i=0;i<count;i++)idxs[i]=i*3;
+ const boxes=[{start:0,end:count}];
+ function boxStats(b){
+  let r0=255,r1=0,g0=255,g1=0,b0=255,b1=0;
+  for(let i=b.start;i<b.end;i++){
+   const o=idxs[i],r=samplesRgb[o],g=samplesRgb[o+1],bl=samplesRgb[o+2];
+   if(r<r0)r0=r;if(r>r1)r1=r;
+   if(g<g0)g0=g;if(g>g1)g1=g;
+   if(bl<b0)b0=bl;if(bl>b1)b1=bl;
+  }
+  const dr=r1-r0,dg=g1-g0,db=b1-b0;
+  b.ch=dr>=dg&&dr>=db?0:(dg>=db?1:2);
+  b.range=Math.max(dr,dg,db);
+  b.score=b.range*(b.end-b.start);
+ }
+ boxStats(boxes[0]);
+ while(boxes.length<maxColors){
+  let bestI=-1,bestScore=0;
+  for(let i=0;i<boxes.length;i++){
+   if(boxes[i].end-boxes[i].start>1&&boxes[i].score>bestScore){bestScore=boxes[i].score;bestI=i}
+  }
+  if(bestI<0)break;
+  const box=boxes[bestI],ch=box.ch;
+  const sub=idxs.subarray(box.start,box.end);
+  sub.sort((a,b)=>samplesRgb[a+ch]-samplesRgb[b+ch]);
+  const mid=(box.start+box.end)>>1;
+  const b1={start:box.start,end:mid},b2={start:mid,end:box.end};
+  boxStats(b1);boxStats(b2);
+  boxes.splice(bestI,1,b1,b2);
+ }
+ const pal=new Uint8Array(768);
+ for(let i=0;i<boxes.length;i++){
+  const b=boxes[i],n=Math.max(1,b.end-b.start);
+  let sr=0,sg=0,sb=0;
+  for(let j=b.start;j<b.end;j++){const o=idxs[j];sr+=samplesRgb[o];sg+=samplesRgb[o+1];sb+=samplesRgb[o+2]}
+  pal[i*3]=Math.round(sr/n);pal[i*3+1]=Math.round(sg/n);pal[i*3+2]=Math.round(sb/n);
+ }
+ return pal;
+}
+
+function mapFrameToIndices(rgba,w,h,pal,lut,dither){
+ const out=new Uint8Array(w*h);
+ function nearest(r,g,b){
+  const key=((r>>3)<<10)|((g>>3)<<5)|(b>>3);
+  const c=lut[key];
+  if(c!==255||lut[key+32768]===1)return c;
+  let best=0,bestD=1e9;
+  for(let i=0;i<256;i++){
+   const dr=r-pal[i*3],dg=g-pal[i*3+1],db=b-pal[i*3+2];
+   const dist=dr*dr*2+dg*dg*4+db*db;
+   if(dist<bestD){bestD=dist;best=i;if(dist===0)break}
+  }
+  lut[key]=best;lut[key+32768]=1;
+  return best;
+ }
+ if(!dither){
+  for(let i=0,p=0;i<out.length;i++,p+=4)out[i]=nearest(rgba[p],rgba[p+1],rgba[p+2]);
+  return out;
+ }
+ const err=new Float32Array(w*h*3);
+ for(let i=0,p=0,q=0;i<out.length;i++,p+=4,q+=3){err[q]=rgba[p];err[q+1]=rgba[p+1];err[q+2]=rgba[p+2]}
+ for(let y=0;y<h;y++){
+  for(let x=0;x<w;x++){
+   const i=y*w+x,q=i*3;
+   const r=clamp(Math.round(err[q]),0,255),g=clamp(Math.round(err[q+1]),0,255),b=clamp(Math.round(err[q+2]),0,255);
+   const idx=nearest(r,g,b);
+   out[i]=idx;
+   const er=r-pal[idx*3],eg=g-pal[idx*3+1],eb=b-pal[idx*3+2];
+   if(x+1<w){const n=q+3;err[n]+=er*7/16;err[n+1]+=eg*7/16;err[n+2]+=eb*7/16}
+   if(y+1<h){
+    if(x>0){const n=q+w*3-3;err[n]+=er*3/16;err[n+1]+=eg*3/16;err[n+2]+=eb*3/16}
+    {const n=q+w*3;err[n]+=er*5/16;err[n+1]+=eg*5/16;err[n+2]+=eb*5/16}
+    if(x+1<w){const n=q+w*3+3;err[n]+=er*1/16;err[n+1]+=eg*1/16;err[n+2]+=eb*1/16}
+   }
+  }
+ }
+ return out;
+}
+
+function lzwEncodeGif(indices,minCodeSize=8){
+ const clearCode=1<<minCodeSize,eoiCode=clearCode+1;
+ const out=[];
+ let bitBuf=0,bitCnt=0;
+ const block=new Uint8Array(255);
+ let blockLen=0;
+ function flushBlock(){
+  if(blockLen>0){out.push(blockLen);for(let i=0;i<blockLen;i++)out.push(block[i]);blockLen=0}
+ }
+ function emit(code,size){
+  bitBuf|=code<<bitCnt;bitCnt+=size;
+  while(bitCnt>=8){
+   block[blockLen++]=bitBuf&0xFF;bitBuf>>=8;bitCnt-=8;
+   if(blockLen===255)flushBlock();
+  }
+ }
+ // Flat hash table for fast LZW dictionary (size 5003 prime)
+ const HSIZE=5003;
+ const hkey=new Int32Array(HSIZE).fill(-1);
+ const hval=new Uint16Array(HSIZE);
+ let codeSize=minCodeSize+1,nextCode=eoiCode+1;
+ emit(clearCode,codeSize);
+ let prefix=indices[0];
+ for(let i=1;i<indices.length;i++){
+  const k=indices[i];
+  const fcode=(prefix<<8)|k;
+  let h=((k<<4)^prefix)%HSIZE;
+  if(h<0)h+=HSIZE;
+  const disp=h===0?1:HSIZE-h;
+  let found=-1;
+  while(hkey[h]!==-1){
+   if(hkey[h]===fcode){found=hval[h];break}
+   h-=disp;if(h<0)h+=HSIZE;
+  }
+  if(found!==-1){
+   prefix=found;
+  }else{
+   emit(prefix,codeSize);
+   if(nextCode<4096){
+    hkey[h]=fcode;hval[h]=nextCode++;
+    if(nextCode>(1<<codeSize)&&codeSize<12)codeSize++;
+   }else{
+    emit(clearCode,codeSize);
+    hkey.fill(-1);
+    codeSize=minCodeSize+1;nextCode=eoiCode+1;
+   }
+   prefix=k;
+  }
+ }
+ emit(prefix,codeSize);
+ emit(eoiCode,codeSize);
+ if(bitCnt>0){block[blockLen++]=bitBuf&0xFF;if(blockLen===255)flushBlock()}
+ flushBlock();
+ out.push(0); // block terminator
+ return new Uint8Array(out);
+}
+
+function assembleGif89a(w,h,pal,indexedFrames,delayCs){
+ const chunks=[];
+ const push=(...b)=>chunks.push(new Uint8Array(b));
+ // Header GIF89a
+ push(0x47,0x49,0x46,0x38,0x39,0x61);
+ // Logical Screen Descriptor
+ push(w&255,w>>8,h&255,h>>8,0xF7,0,0);
+ // Global Color Table (256*3)
+ chunks.push(pal);
+ // NETSCAPE2.0 Infinite Loop Extension
+ push(0x21,0xFF,0x0B,0x4E,0x45,0x54,0x53,0x43,0x41,0x50,0x45,0x32,0x2E,0x30,0x03,0x01,0,0,0);
+ for(const idxFrame of indexedFrames){
+  // Graphic Control Extension
+  push(0x21,0xF9,0x04,0x04,delayCs&255,delayCs>>8,0,0);
+  // Image Descriptor
+  push(0x2C,0,0,0,0,w&255,w>>8,h&255,h>>8,0);
+  // LZW Min Code Size = 8
+  push(8);
+  chunks.push(lzwEncodeGif(idxFrame,8));
+ }
+ push(0x3B); // Trailer
+ return new Blob(chunks,{type:'image/gif'});
+}
+
+function seekVideoTo(vid,t){
+ return new Promise((resolve,reject)=>{
+  let done=false;
+  const onSeek=()=>{if(done)return;done=true;cleanup();resolve()};
+  const onErr=()=>{if(done)return;done=true;cleanup();reject(new Error('영상 프레임 이동 실패'))};
+  const timer=setTimeout(()=>{if(!done){done=true;cleanup();resolve()}},1200);
+  function cleanup(){clearTimeout(timer);vid.removeEventListener('seeked',onSeek);vid.removeEventListener('error',onErr)}
+  vid.addEventListener('seeked',onSeek);
+  vid.addEventListener('error',onErr);
+  vid.currentTime=t;
+ });
+}
+
+async function generateGifFromVideo(){
+ if(!G.file||!G.dur||busy)return;
+ if(!gifVid.paused)gifVid.pause();
+ const fps=+$('gifFpsSel').value||12;
+ const speed=+$('gifSpeedSel').value||1;
+ const boomerang=$('gifLoopSel').value==='boomerang';
+ const dither=$('gifDither').checked;
+ const sz=getGifOutSize();
+ const clipLen=Math.max(0.1,G.end-G.start);
+ const outDur=clipLen/speed;
+ const nFrames=Math.max(2,Math.min(600,Math.round(outDur*fps)));
+ const sx=Math.round(G.crop.x*G.vw),sy=Math.round(G.crop.y*G.vh);
+ const sw=Math.max(2,Math.round(G.crop.w*G.vw)),sh=Math.max(2,Math.round(G.crop.h*G.vh));
+
+ const capCanvas=document.createElement('canvas');
+ capCanvas.width=sz.w;capCanvas.height=sz.h;
+ const ctx=capCanvas.getContext('2d',{willReadFrequently:true});
+ const rawFrames=[];
+
+ task(true);
+ try{
+  // Step 1: Capture cropped video frames
+  for(let i=0;i<nFrames;i++){
+   if(cancelled)break;
+   const t=G.start+(i/(Math.max(1,nFrames-1)))*clipLen;
+   progress('프레임 추출 중  '+(i+1)+' / '+nFrames,(i/nFrames)*0.45);
+   await seekVideoTo(gifVid,clamp(t,0,Math.max(0,G.dur-0.01)));
+   ctx.drawImage(gifVid,sx,sy,sw,sh,0,0,sz.w,sz.h);
+   rawFrames.push(ctx.getImageData(0,0,sz.w,sz.h).data);
+   if(i%4===0)await tick();
+  }
+  if(cancelled||!rawFrames.length)return;
+
+  // Step 2: Build tailored 256-color global palette from sampled pixels
+  progress('256색 팔레트 최적화 중…',0.5);await tick();
+  const sampleStep=Math.max(1,Math.floor((sz.w*sz.h*rawFrames.length)/24000));
+  const sampleBuf=[];
+  for(const rgba of rawFrames){
+   for(let p=0;p<rgba.length;p+=sampleStep*4){sampleBuf.push(rgba[p],rgba[p+1],rgba[p+2])}
+  }
+  const pal=buildMedianCutPalette(new Uint8Array(sampleBuf),256);
+
+  // Step 3: Quantize + LZW-ready indices
+  const lut=new Uint8Array(65536); // first 32768: color index, second 32768: populated flag
+  const indexed=[];
+  for(let i=0;i<rawFrames.length;i++){
+   if(cancelled)break;
+   progress('GIF 인코딩 중  '+(i+1)+' / '+rawFrames.length,0.52+(i/rawFrames.length)*0.44);
+   indexed.push(mapFrameToIndices(rawFrames[i],sz.w,sz.h,pal,lut,dither));
+   await tick();
+  }
+  if(cancelled)return;
+
+  const finalFrames=boomerang&&indexed.length>2?[...indexed,...indexed.slice(1,-1).reverse()]:indexed;
+  progress('GIF 파일 생성 중…',0.98);await tick();
+  const delayCs=Math.max(2,Math.round(100/fps));
+  const blob=assembleGif89a(sz.w,sz.h,pal,finalFrames,delayCs);
+
+  if(G.resultUrl)URL.revokeObjectURL(G.resultUrl);
+  G.resultBlob=blob;
+  G.resultUrl=URL.createObjectURL(blob);
+  G.resultName=(G.file.name.replace(/\.[^.]+$/,'')||'clip')+'_crop.gif';
+  $('gifResultImg').src=G.resultUrl;
+  $('gifResultMeta').textContent=fmtSize(blob.size)+' · '+finalFrames.length+'f';
+  $('gifResultBlock').hidden=false;
+  $('gifResultBlock').scrollIntoView({behavior:'smooth',block:'nearest'});
+  say('GIF 생성 완료! ('+fmtSize(blob.size)+')',3400);
+ }finally{task(false)}
+}
+
+// --- Load Video from Direct URL (CORS fetch -> in-memory Blob for fast seeking & safe canvas capture) ---
+async function loadGifFromUrl(rawUrl){
+ const url=String(rawUrl||'').trim();
+ if(!url){say('영상 주소를 입력해 주세요.');return}
+ let parsed;
+ try{parsed=new URL(url)}catch{say('올바른 http:// 또는 https:// 주소를 입력해 주세요.');return}
+ if(parsed.protocol!=='http:'&&parsed.protocol!=='https:'){say('http:// 또는 https:// 주소만 지원합니다.');return}
+ const host=parsed.hostname.toLowerCase();
+ if(/(youtube\.com|youtu\.be|instagram\.com|tiktok\.com|twitter\.com|x\.com|vimeo\.com|tv\.naver\.com|chzzk\.naver\.com|twitch\.tv)/.test(host)){
+  show('issues','웹페이지 영상 주소 안내',block(
+   '<div class="cullInfoBox"><b>유튜브 · 인스타그램 · 틱톡 · X</b> 같은 스트리밍 웹페이지 주소는 브라우저 보안 정책(CORS) 때문에 정적 웹페이지에서 직접 영상 파일을 추출할 수 없습니다.<br><br>해당 영상을 기기에 <b>MP4/WebM 파일로 저장</b>한 뒤 <b>영상 열기</b>로 불러오거나, <b>.mp4 / .webm 직링크 주소</b>를 입력해 주세요.</div>'+
+   btn('close','확인','','btn primary')
+  ));
+  return;
+ }
+ if(busy)return;
+ task(true);
+ try{
+  progress('영상 주소에서 불러오는 중…',0.2);
+  const ctrl=new AbortController();
+  const res=await fetch(url,{mode:'cors',signal:ctrl.signal});
+  if(!res.ok)throw new Error('서버 응답 오류 (HTTP '+res.status+')');
+  const ct=(res.headers.get('content-type')||'').toLowerCase();
+  if(ct.includes('text/html')){
+   throw new Error('영상 파일 직링크가 아니라 웹페이지(HTML) 주소입니다. .mp4/.webm 직접 주소를 입력해 주세요.');
+  }
+  const total=+(res.headers.get('content-length')||0);
+  let blob;
+  if(res.body&&total>0){
+   const reader=res.body.getReader();
+   const chunks=[];let loaded=0;
+   while(true){
+    if(cancelled){ctrl.abort();return}
+    const {done,value}=await reader.read();
+    if(done)break;
+    chunks.push(value);loaded+=value.byteLength;
+    progress('영상 다운로드 중  '+fmtSize(loaded)+' / '+fmtSize(total),0.2+Math.min(0.75,(loaded/total)*0.75));
+   }
+   blob=new Blob(chunks,{type:ct||'video/mp4'});
+  }else{
+   progress('영상 데이터 읽는 중…',0.6);
+   blob=await res.blob();
+  }
+  if(cancelled)return;
+  const guessName=(parsed.pathname.split('/').pop()||'video.mp4').split('?')[0]||'video.mp4';
+  const file=new File([blob],/\.(mp4|webm|mov|m4v|ogv|mkv)$/i.test(guessName)?guessName:guessName+'.mp4',{type:blob.type||'video/mp4'});
+  $('gifSideUrl').value=url;
+  loadGifVideo(file);
+  say('주소에서 영상을 불러왔습니다 ('+fmtSize(file.size)+')',3000);
+ }catch(e){
+  if(cancelled){say('영상 불러오기를 취소했습니다.');return}
+  const msg=e?.name==='TypeError'
+   ?'해당 서버가 외부 웹페이지 접근(CORS)을 차단해 직접 불러올 수 없습니다. 영상을 저장한 뒤 파일로 올려주세요.'
+   :(e?.message||'영상을 불러오지 못했습니다.');
+  show('issues','영상 주소 불러오기 실패',block('<div class="cullInfoBox">'+esc(msg)+'</div>'+btn('close','확인','','btn primary')));
+ }finally{task(false)}
+}
+
+for(const id of ['gifEmptyUrl','gifSideUrl']){
+ $(id).addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();loadGifFromUrl($(id).value)}});
+}
+window.addEventListener('paste',e=>{
+ if(!G.active||busy||modal.open)return;
+ if(e.target.matches('input,textarea,select,[contenteditable=true]'))return;
+ const txt=e.clipboardData?.getData('text/plain')?.trim();
+ if(txt&&/^https?:\/\//i.test(txt)){e.preventDefault();loadGifFromUrl(txt)}
+});
+
+// Drag & Drop video onto #gifStage
+$('gifStage').addEventListener('dragover',e=>{if(G.active){e.preventDefault()}});
+$('gifStage').addEventListener('drop',e=>{
+ if(!G.active)return;
+ e.preventDefault();
+ const f=e.dataTransfer?.files?.[0];
+ if(f&&(/^video\//.test(f.type)||/\.(mp4|webm|mov|m4v|mkv)$/i.test(f.name)))loadGifVideo(f);
+});
 
 start().catch(e=>{console.error(e);say('시작 오류 · '+e.message)});
 
