@@ -331,7 +331,7 @@ body.gifmode .tools .add,body.gifmode .tools [data-act="export"]{display:none}
 #gifStage{position:relative;overflow:hidden;isolation:isolate;display:flex;align-items:center;justify-content:center;padding:12px 24px;user-select:none}
 #gifStageBox{position:relative;display:inline-flex;align-items:center;justify-content:center;max-width:100%;max-height:100%;overflow:hidden;border-radius:6px;box-shadow:0 12px 42px #0006;background:#000}
 #gifVideo{display:block;max-width:100%;max-height:calc(100vh - var(--head) - 196px);max-height:calc(100dvh - var(--head) - 196px);width:auto;height:auto;pointer-events:none}
-#gifCropOverlay{position:absolute;inset:0;overflow:hidden;touch-action:none}
+#gifCropOverlay{position:absolute;inset:0;overflow:hidden;touch-action:none;cursor:crosshair}
 #gifCropBox{position:absolute;border:2px solid var(--active);box-shadow:0 0 0 9999px rgba(0,0,0,.58);cursor:move;box-sizing:border-box}
 #gifCropBox::before,#gifCropBox::after{content:'';position:absolute;pointer-events:none;opacity:.35}
 #gifCropBox::before{inset:33.33% 0;border-top:1px solid #fff;border-bottom:1px solid #fff}
@@ -341,6 +341,10 @@ body.gifmode .tools .add,body.gifmode .tools [data-act="export"]{display:none}
 .gifHandle[data-h="ne"]{right:-7px;top:-7px;cursor:nesw-resize}
 .gifHandle[data-h="sw"]{left:-7px;bottom:-7px;cursor:nesw-resize}
 .gifHandle[data-h="se"]{right:-7px;bottom:-7px;cursor:nwse-resize}
+.gifHandle[data-h="n"]{left:50%;top:-6px;transform:translateX(-50%);width:24px;height:10px;border-radius:99px;cursor:ns-resize}
+.gifHandle[data-h="s"]{left:50%;bottom:-6px;transform:translateX(-50%);width:24px;height:10px;border-radius:99px;cursor:ns-resize}
+.gifHandle[data-h="w"]{left:-6px;top:50%;transform:translateY(-50%);width:10px;height:24px;border-radius:99px;cursor:ew-resize}
+.gifHandle[data-h="e"]{right:-6px;top:50%;transform:translateY(-50%);width:10px;height:24px;border-radius:99px;cursor:ew-resize}
 #gifCropDim{position:absolute;left:6px;top:6px;padding:2px 7px;border-radius:4px;background:#0e0f12d6;color:#fff;font-size:.72rem;font-weight:650;pointer-events:none;font-variant-numeric:tabular-nums;white-space:nowrap}
 #gifEmpty{display:grid;justify-items:center;gap:14px;text-align:center;padding:30px 28px;color:var(--muted);border:1px dashed var(--edge);background:var(--panel);border-radius:14px;margin:18px;max-width:500px;z-index:2}
 #gifEmpty>.ico{width:42px;height:42px;color:var(--accent)}
@@ -1261,6 +1265,10 @@ body.convmode .tools .add,body.convmode .tools [data-act="export"]{display:none}
        <div class="gifHandle" data-h="ne"></div>
        <div class="gifHandle" data-h="sw"></div>
        <div class="gifHandle" data-h="se"></div>
+       <div class="gifHandle" data-h="n"></div>
+       <div class="gifHandle" data-h="s"></div>
+       <div class="gifHandle" data-h="w"></div>
+       <div class="gifHandle" data-h="e"></div>
       </div>
      </div>
     </div>
@@ -1331,7 +1339,7 @@ body.convmode .tools .add,body.convmode .tools [data-act="export"]{display:none}
      <button data-act="gifRatio" data-v="4:5">4:5</button>
      <button data-act="gifRatio" data-v="3:2">3:2</button>
     </div>
-    <small class="hint">영상 위의 주황색 크롭 박스를 드래그해 위치와 크기를 조절하세요.</small>
+    <small class="hint">영상 위를 드래그해 새 크롭 영역을 그리거나, 박스 안쪽을 드래그해 위치 이동·모서리/변 핸들로 세밀하게 조절하세요. (Esc로 크롭 취소)</small>
    </div>
    <div class="block">
     <h3>GIF 출력 설정</h3>
@@ -4365,8 +4373,8 @@ function crop(p){
  const r=p.crop,rot=r.rot,ow=rot%180?p.h:p.w,oh=rot%180?p.w:p.h;
  let w,h;
  if(r.aspect==='custom'){
-  w=Math.max(1,Math.round(ow*clamp(r.cw??100,10,100)/100));
-  h=Math.max(1,Math.round(oh*clamp(r.ch??100,10,100)/100));
+  w=Math.max(1,Math.round(ow*clamp(r.cw??100,5,100)/100));
+  h=Math.max(1,Math.round(oh*clamp(r.ch??100,5,100)/100));
  }else{
   const ar=ratio(r.aspect)||ow/oh;
   w=Math.max(1,Math.round(Math.min(ow,oh*ar)*100/r.zoom));
@@ -4742,7 +4750,7 @@ const hasGradeLayerVals=(obj,keys=GRADE_LAYER_KEYS)=>!!obj&&keys.some(k=>(obj[k]
 const gradeLayerObj=(scope)=>{if(scope==='fg')return ensureGradeLayers().fg;if(scope==='bg')return ensureGradeLayers().bg;return S.g};
 const gradeDefaults=()=>({gradeScope:'all',...emptyGradeLayer(),layers:{fg:emptyGradeLayer(),bg:emptyGradeLayer()},lutPreset:'none',lutAmt:85,stripGps:true,stripCamera:false,stripDate:false,stripExposure:false,stripArtist:false,stripAllExif:false,maskMode:'mosaic',maskShape:'rect',maskStrength:14,maskSticker:'😊'});
 const S={photos:[],i:0,co:false,tab:'frame',f:frameDefaults(),w:markDefaults(),c:gridDefaults(),g:gradeDefaults(),lut:null,o:{format:'webp',quality:92,resize:'natural',size:2048,pattern:'{FILE}_frame',up:false,...read('efp3out',{}),exif:'none'},logo:null,logoName:''};
-let comparePos=.5,compareHold=false,cropDrawMode=false,cropDrag=null,maskDrawMode=false,redEyePickMode=false,adjDrawMode=null,adjSelIdx=-1,adjDrag=null,adjShowOverlay=true,_adjIdSeq=1,maskDrag=null,maskSelIdx=-1,maskEditAct=null,showMaskOverlay=false,compareDrag=false;
+let comparePos=.5,compareHold=false,cropDrawMode=false,cropDrag=null,cropDraft=null,cropEditOrig=null,maskDrawMode=false,redEyePickMode=false,adjDrawMode=null,adjSelIdx=-1,adjDrag=null,adjShowOverlay=true,_adjIdSeq=1,maskDrag=null,maskSelIdx=-1,maskEditAct=null,showMaskOverlay=false,compareDrag=false;
 const photo=()=>S.photos[S.i],style=()=>S.f.styles[S.f.id],slots=()=>(S.c.tpl&&S.c.tpl!=='grid'&&Array.isArray(S.c.cells)&&S.c.cells.length)?S.c.cells.length:S.c.rows*S.c.cols,pages=()=>Math.max(1,Math.ceil(S.photos.length/slots())),page=()=>S.co?Math.floor(S.i/slots()):S.i;
 const back=[],forward=[],cache=new Map(),fetching=new Set();
 let sequence=0,lastKey='',lastWhen=0,zoom=1,dx=0,dy=0,compare=false,drag,fitWidth=0,queued=0,refresh=true,toastTimer,dialog='',busy=false,cancelled=false,cb,donorMode='gear',lastText='',estToken=0,demo;
@@ -4779,7 +4787,155 @@ function undo(redo=false){
  b.push(snapshot());const {matchState,...state}=a.pop();Object.assign(S,state);Object.assign(CM,matchState);gradeCache.clear();lastKey='';resetView();sync();say(redo?'다시 실행했습니다.':'이전 상태로 되돌렸습니다.',1300)
 }
 function resetEditTools(){
- cancelPick();redEyePickMode=false;maskDrawMode=false;adjDrawMode=null;adjDrag=null;cropDrawMode=false;cropDrag=null;maskSelIdx=-1;maskDrag=maskEditAct=null;compareDrag=false;drag=null
+ cancelPick();redEyePickMode=false;maskDrawMode=false;adjDrawMode=null;adjDrag=null;
+ if(cropDrawMode&&cropEditOrig&&photo()){photo().crop={...cropEditOrig}}
+ cropDrawMode=false;cropDrag=null;cropDraft=null;cropEditOrig=null;
+ maskSelIdx=-1;maskDrag=maskEditAct=null;compareDrag=false;drag=null;
+ const pv=$('preview');if(pv)pv.style.cursor='';
+}
+const isCropEditing=()=>!S.co&&!compare&&!compareHold&&cropDrawMode&&(S.tab==='crop'||S.quickMode);
+function isPhotoCropped(p){
+ const r=p?.crop;if(!r)return false;
+ return r.aspect!=='free'||(r.zoom??100)>100||(r.cw??100)<100||(r.ch??100)<100;
+}
+function cropBoxFromPhoto(p){
+ const c=crop(p);
+ return {x:clamp(c.sx/Math.max(1,c.ow),0,1),y:clamp(c.sy/Math.max(1,c.oh),0,1),w:clamp(c.w/Math.max(1,c.ow),0.05,1),h:clamp(c.h/Math.max(1,c.oh),0.05,1)};
+}
+function cropBoxForRatio(p,aspect){
+ const rot=p.crop.rot||0,ow=rot%180?p.h:p.w,oh=rot%180?p.w:p.h;
+ if(aspect==='free')return {x:0,y:0,w:1,h:1};
+ if(aspect==='custom'){
+  const cur=cropBoxFromPhoto(p);
+  return (cur.w<0.99||cur.h<0.99)?cur:{x:0,y:0,w:1,h:1};
+ }
+ const ar=ratio(aspect);if(!ar)return {x:0,y:0,w:1,h:1};
+ const imgAr=ow/Math.max(1,oh);
+ let w=1,h=1;
+ if(imgAr>ar){w=ar/imgAr;h=1}else{w=1;h=imgAr/ar}
+ if(w>0.95&&h>0.95){w*=0.9;h*=0.9}
+ return {x:(1-w)/2,y:(1-h)/2,w,h};
+}
+function applyCropDraftToPhoto(p,box,aspect){
+ if(!p||!box)return;
+ const bw=clamp(box.w,0.05,1),bh=clamp(box.h,0.05,1);
+ const bx=clamp(box.x,0,1-bw),by=clamp(box.y,0,1-bh);
+ const cxPct=bw>=0.999?50:clamp(Math.round((bx/(1-bw))*1000)/10,0,100);
+ const cyPct=bh>=0.999?50:clamp(Math.round((by/(1-bh))*1000)/10,0,100);
+ if(bw>=0.995&&bh>=0.995&&aspect==='free'){
+  p.crop={...p.crop,aspect:'free',cw:100,ch:100,zoom:100,x:50,y:50};return;
+ }
+ if(aspect==='custom'||aspect==='free'){
+  p.crop.aspect='custom';
+  p.crop.cw=clamp(Math.round(bw*1000)/10,5,100);
+  p.crop.ch=clamp(Math.round(bh*1000)/10,5,100);
+  p.crop.x=cxPct;p.crop.y=cyPct;p.crop.zoom=100;
+ }else{
+  const rot=p.crop.rot||0,ow=rot%180?p.h:p.w,oh=rot%180?p.w:p.h;
+  const ar=ratio(aspect)||ow/oh;
+  const baseW=Math.min(ow,oh*ar);
+  p.crop.aspect=aspect;
+  p.crop.zoom=clamp(Math.round((baseW/(bw*ow))*100),100,400);
+  p.crop.x=cxPct;p.crop.y=cyPct;
+ }
+}
+function startCropEdit(p,ratioOverride=null){
+ if(!p)return;
+ redEyePickMode=false;maskDrawMode=false;adjDrawMode=null;compare=false;compareHold=false;
+ if(!cropDrawMode){cropEditOrig={...p.crop}}
+ cropDrawMode=true;cropDrag=null;
+ if(ratioOverride){
+  p.crop.aspect=ratioOverride;
+  cropDraft=cropBoxForRatio(p,ratioOverride);
+ }else if(!cropDraft){
+  cropDraft=cropBoxFromPhoto(p);
+ }
+ fileUI();panelUI();paint();
+}
+function commitCropEdit(){
+ const p=photo();if(!cropDrawMode||!p)return;
+ const draft=cropDraft?{...cropDraft}:cropBoxFromPhoto(p);
+ const asp=p.crop.aspect;
+ if(cropEditOrig)p.crop={...cropEditOrig};
+ checkpoint();
+ applyCropDraftToPhoto(p,draft,asp);
+ cropDrawMode=false;cropDrag=null;cropDraft=null;cropEditOrig=null;
+ const pv=$('preview');if(pv)pv.style.cursor='';
+ fileUI();panelUI();paint(true);
+ say('크롭을 적용했어요! (크롭 탭이나 딸깍 보정에서 언제든 다시 조절·취소할 수 있어요)',2400);
+}
+function cancelCropEdit(){
+ if(!cropDrawMode)return;
+ if(cropEditOrig&&photo())photo().crop={...cropEditOrig};
+ cropDrawMode=false;cropDrag=null;cropDraft=null;cropEditOrig=null;
+ const pv=$('preview');if(pv)pv.style.cursor='';
+ fileUI();panelUI();paint();
+ say('크롭 편집을 취소했습니다.',1500);
+}
+function drawInteractiveCropOverlay(ctx,w,h,ow,oh,box,aspect){
+ if(!box)return;
+ const x=box.x*w,y=box.y*h,bw=box.w*w,bh=box.h*h;
+ const full=box.w>0.992&&box.h>0.992;
+ ctx.save();
+ ctx.setTransform(1,0,0,1,0,0);
+ // Darkened outside mask so full photo stays visible while highlighting crop window
+ ctx.fillStyle='rgba(0,0,0,0.58)';
+ ctx.fillRect(0,0,w,Math.max(0,y));
+ ctx.fillRect(0,y+bh,w,Math.max(0,h-(y+bh)));
+ ctx.fillRect(0,y,Math.max(0,x),bh);
+ ctx.fillRect(x+bw,y,Math.max(0,w-(x+bw)),bh);
+ // Rule-of-thirds grid inside highlighted area
+ const lw=Math.max(1.5,Math.round(Math.min(w,h)*0.0022));
+ ctx.strokeStyle='rgba(255,255,255,0.38)';ctx.lineWidth=Math.max(1,lw*0.7);
+ ctx.beginPath();
+ ctx.moveTo(x+bw/3,y);ctx.lineTo(x+bw/3,y+bh);
+ ctx.moveTo(x+bw*2/3,y);ctx.lineTo(x+bw*2/3,y+bh);
+ ctx.moveTo(x,y+bh/3);ctx.lineTo(x+bw,y+bh/3);
+ ctx.moveTo(x,y+bh*2/3);ctx.lineTo(x+bw,y+bh*2/3);
+ ctx.stroke();
+ // Crisp outer border
+ ctx.strokeStyle='#ffffff';ctx.lineWidth=lw*1.15;
+ ctx.shadowColor='rgba(0,0,0,0.65)';ctx.shadowBlur=4;
+ ctx.strokeRect(x,y,bw,bh);
+ ctx.shadowBlur=0;
+ ctx.strokeStyle='#38bdf8';ctx.lineWidth=Math.max(1,lw*0.75);
+ ctx.strokeRect(x+lw*0.6,y+lw*0.6,Math.max(1,bw-lw*1.2),Math.max(1,bh-lw*1.2));
+ // 4 Corner handles + 4 Edge handles
+ const hs=Math.max(10,Math.round(Math.min(w,h)*0.016));
+ const barL=Math.max(20,Math.round(Math.min(w,h)*0.036)),barT=Math.max(5,Math.round(hs*0.52));
+ const drawH=(hx,hy,hw,hh)=>{
+  ctx.fillStyle='#ffffff';ctx.strokeStyle='#2563eb';ctx.lineWidth=Math.max(1.5,lw*0.85);
+  ctx.shadowColor='rgba(0,0,0,0.55)';ctx.shadowBlur=4;
+  ctx.beginPath();if(ctx.roundRect)ctx.roundRect(hx-hw/2,hy-hh/2,hw,hh,3);else ctx.rect(hx-hw/2,hy-hh/2,hw,hh);
+  ctx.fill();ctx.shadowBlur=0;ctx.stroke();
+ };
+ drawH(x,y,hs,hs);drawH(x+bw,y,hs,hs);drawH(x,y+bh,hs,hs);drawH(x+bw,y+bh,hs,hs);
+ drawH(x+bw/2,y,barL,barT);drawH(x+bw/2,y+bh,barL,barT);
+ drawH(x,y+bh/2,barT,barL);drawH(x+bw,y+bh/2,barT,barL);
+ // Dimension badge inside top-left of crop box
+ const fs=Math.max(12,Math.round(Math.min(w,h)*0.018));
+ ctx.font='700 '+fs+'px Pretendard,sans-serif';
+ const pxW=Math.max(1,Math.round(box.w*ow)),pxH=Math.max(1,Math.round(box.h*oh));
+ const rLbl=aspect==='free'?'원본':aspect==='custom'?'자유':aspect;
+ const lbl=full?(pxW+' × '+pxH+' · 드래그해서 크롭 영역 그리기'):(pxW+' × '+pxH+' · '+rLbl);
+ const padX=Math.round(fs*0.65),padY=Math.round(fs*0.36),tw=ctx.measureText(lbl).width;
+ const bx=clamp(x+10,8,Math.max(8,w-tw-padX*2-8)),by=clamp(y+10,8,Math.max(8,h-fs-padY*2-8));
+ ctx.fillStyle='rgba(15,18,24,0.82)';
+ ctx.beginPath();if(ctx.roundRect)ctx.roundRect(bx,by,tw+padX*2,fs+padY*2,6);else ctx.rect(bx,by,tw+padX*2,fs+padY*2);ctx.fill();
+ ctx.fillStyle='#ffffff';ctx.textBaseline='middle';ctx.fillText(lbl,bx+padX,by+(fs+padY*2)/2+0.5);
+ // Bottom helper pill
+ const tip='드래그: 새 영역 그리기 · 안쪽: 위치 이동 · 핸들: 크기 조절 · Enter 적용 · Esc 취소';
+ const tfs=Math.max(11,Math.round(fs*0.86));
+ ctx.font='600 '+tfs+'px Pretendard,sans-serif';
+ const ttw=ctx.measureText(tip).width,tpx=Math.round(tfs*0.85),tpy=Math.round(tfs*0.42);
+ const tbw=ttw+tpx*2,tbh=tfs+tpy*2;
+ if(tbw<w-24){
+  const tx=(w-tbw)/2,ty=h-tbh-12;
+  ctx.fillStyle='rgba(15,18,24,0.78)';
+  ctx.beginPath();if(ctx.roundRect)ctx.roundRect(tx,ty,tbw,tbh,Math.round(tbh/2));else ctx.rect(tx,ty,tbw,tbh);ctx.fill();
+  ctx.fillStyle='#e2e8f0';ctx.fillText(tip,tx+tpx,ty+tbh/2+0.5);
+ }
+ ctx.restore();
 }
 function resetView(){zoom=1;dx=dy=0;compare=false;resetEditTools()}
 const kind=p=>!p?'':p.sample&&!p.changed?'sample':!has(p.m)?'missing':p.changed?'manual':gear.every(k=>p.m[k])?'auto':'partial';
@@ -4975,8 +5131,27 @@ function paintNow(){
   if(splitX>90)drawPill('원본',false);
   if(ow-splitX>90)drawPill('보정',true);
   ctx.restore();
+ }else if(isCropEditing()){
+  const rot=p.crop.rot||0,ow=rot%180?p.h:p.w,oh=rot%180?p.w:p.h;
+  const ck=Math.min(target/ow,2700/oh,1),cw=Math.max(1,Math.round(ow*ck)),ch=Math.max(1,Math.round(oh*ck));
+  out.width=cw;out.height=ch;
+  const ctx=out.getContext('2d');
+  ctx.setTransform(1,0,0,1,0,0);ctx.imageSmoothingQuality='high';
+  const srcImg=p.composite?img:getGradedImage(img,p);
+  ctx.save();ctx.translate(cw/2,ch/2);if(rot)ctx.rotate(rot*Math.PI/180);
+  const drawW=rot%180?ch:cw,drawH=rot%180?cw:ch;
+  ctx.drawImage(srcImg,-drawW/2,-drawH/2,drawW,drawH);
+  ctx.restore();
+  if(!cropDraft)cropDraft=cropBoxFromPhoto(p);
+  drawInteractiveCropOverlay(ctx,cw,ch,ow,oh,cropDraft,p.crop.aspect);
+  $('preview').classList.toggle('mask-drawing',false);
+  $('preview').classList.toggle('compare-drag',false);
+  out.dataset.width=ow;
+  $('dimensions').textContent='크롭 편집  '+Math.max(1,Math.round(cropDraft.w*ow))+' × '+Math.max(1,Math.round(cropDraft.h*oh))+' px (원본 '+ow+'×'+oh+')';
+  fit();
+  return;
  }else{showMaskOverlay=!S.co&&!compare&&maskDrawMode&&S.tab==='grade';try{render(out,p,img,S.f,S.w,S.logo,S.i,w)}finally{showMaskOverlay=false}}
- $('preview').classList.toggle('mask-drawing',!S.co&&!compare&&(((maskDrawMode||redEyePickMode||!!adjDrawMode)&&S.tab==='grade')||(cropDrawMode&&S.tab==='crop')));
+ $('preview').classList.toggle('mask-drawing',!S.co&&!compare&&((maskDrawMode||redEyePickMode||!!adjDrawMode)&&S.tab==='grade'));
  $('preview').classList.toggle('compare-drag',!S.co&&compare);
  out.dataset.width=W;$('dimensions').textContent=(compare?'분할 비교  ':'')+W+' × '+H+' px';fit()
  }catch(e){out.width=out.height=1;$('dimensions').textContent=e.message}
@@ -5098,18 +5273,23 @@ function inspectMeta(){
  hint('파일에 기록된 촬영 일시도 보정 과정에서 바뀔 수 있어요. 촬영값이 빠졌다면 촬영 원본과 대조해 주세요.')+btn('close','확인')))
 }
 function cropPanel(){
- const r=photo()?.crop;if(!r)return block(btn('add','사진 추가','Plus'));
+ const p=photo(),r=p?.crop;if(!r)return block(btn('add','사진 추가','Plus'));
  if(r.cw==null)r.cw=100;if(r.ch==null)r.ch=100;
- const isCustom=r.aspect==='custom';
- return block(title('사진 회전',btn('resetCrop','원본 비율','RotateCcw','plain'))+cols(btn('rotate','왼쪽 90°','RotateCcw','btn',-90),btn('rotate','오른쪽 90°','RotateCw','btn',90)))+
- block(title('크롭 비율')+div('tags',['free','custom',...ratios].map(v=>btn('ratio',v==='free'?'원본':v==='custom'?'자유':v,'','tag '+(r.aspect===v?'active':''),v)).join(''))+
- (isCustom
-  ?(btn('cropDragToggle',cropDrawMode?'자유 크롭 드래그 중 (Esc 종료)':'사진 위 드래그로 자유 크롭','Crop',cropDrawMode?'btn primary':'btn')+
-    range('r.cw','가로 폭',10,100)+range('r.ch','세로 높이',10,100))
-  :range('r.zoom','사진 확대',100,400))+
- range('r.x','가로 위치',0,100)+range('r.y','세로 위치',0,100)+hint(isCustom?'가로 폭·세로 높이를 따로 조절하거나, <b>드래그로 자유 크롭</b>을 눌러 원하는 영역을 직접 그리세요.':'사진 안에서 드래그해 구도를 바꿀 수 있습니다. 비율과 확대는 사진마다 따로 적용됩니다.')+
- btn('aiSmartCrop','얼굴 기준 스마트 크롭 (실험적인 기능)','WandSparkles','btn')+
- cols(btn('center','위치 중앙'),btn('allRatio','전체에 비율 적용')))+block(title('35mm 환산 설정')+check('f.focal35','35mm 환산 화각 표시')+factor()+hint('크롭 팩터는 촬영 정보에만 적용됩니다.'))
+ const isCustom=r.aspect==='custom',cropped=isPhotoCropped(p);
+ return block(title('사진 회전',btn('resetCrop','크롭 초기화','RotateCcw','plain'))+cols(btn('rotate','왼쪽 90°','RotateCcw','btn',-90),btn('rotate','오른쪽 90°','RotateCw','btn',90)))+
+ block(title('크롭 영역 편집',cropped&&!cropDrawMode?btn('resetCrop','원본 복원','RotateCcw','plain'):'')+
+  div('tags',['free','custom',...ratios].map(v=>btn('ratio',v==='free'?'원본':v==='custom'?'자유':v,'','tag '+(r.aspect===v?'active':''),v)).join(''))+
+  (cropDrawMode
+   ?(cols(btn('cropApply','크롭 적용 (Enter)','Check','btn primary'),btn('cropCancel','취소 (Esc)','X','btn'))+
+     hint('크롭 범위 밖 사진이 어둡게 표시됩니다. 사진 위를 드래그해 영역을 그리거나 <b>안쪽 드래그로 위치 이동</b>, <b>모서리·변 핸들로 크기 미세 조절</b> 후 적용하세요.'))
+   :(btn('cropDragToggle','사진 위에서 크롭 영역 편집','Crop','btn primary')+
+     hint('<b>크롭 영역 편집</b>을 누르면 크롭 밖 영역까지 어둡게 보이면서 사각형 프레임을 드래그해 자유롭게 위치·크기를 조절할 수 있어요.')))+
+  (isCustom
+   ?(range('r.cw','가로 폭',5,100)+range('r.ch','세로 높이',5,100))
+   :range('r.zoom','사진 확대',100,400))+
+  range('r.x','가로 위치',0,100)+range('r.y','세로 위치',0,100)+
+  btn('aiSmartCrop','얼굴 기준 스마트 크롭 (실험적인 기능)','WandSparkles','btn')+
+  cols(btn('center','위치 중앙'),btn('allRatio','전체에 비율 적용')))+block(title('35mm 환산 설정')+check('f.focal35','35mm 환산 화각 표시')+factor()+hint('크롭 팩터는 촬영 정보에만 적용됩니다.'))
 }
 function markPanel(){
  const m=S.w;
@@ -5391,6 +5571,7 @@ function readInput(e,commit=false){
  if(o[k]!==v){
   if(!key.startsWith('o.'))checkpoint(key);
   if(k==='bg')swatch(key,v);else o[k]=v;
+  if(cropDrawMode&&key.startsWith('r.')&&photo())cropDraft=cropBoxFromPhoto(photo());
   if(key==='t.inside')o.fg=v||dark(o.bg)||S.f.id==='blur'?'#ffffff':'#16171a';
   if(key==='c.rows'||key==='c.cols')document.querySelectorAll('[data-act="grid"]').forEach(b=>b.classList.toggle('active',b.dataset.v===S.c.rows+'×'+S.c.cols));
   if(input.type==='color'){const box=document.querySelector('[data-color="'+key+'"]');if(box)box.value=v}
@@ -5626,9 +5807,41 @@ function option(k,v){
  case 'edge':if(!t.edges){t.pl=t.pr=t.pt=t.pad;t.pb=S.f.id==='border'?t.pad:0}t.edges=!t.edges;break;
  case 'coEdge':if(!c.edges)c.pl=c.pr=c.pt=c.pb=c.pad;c.edges=!c.edges;break;
  case 'rotate':p.crop.rot=(p.crop.rot+Number(v)+360)%360;resetView();break;
- case 'ratio':p.crop.aspect=v;if(v==='custom'){if(p.crop.cw==null)p.crop.cw=100;if(p.crop.ch==null)p.crop.ch=100}else cropDrawMode=false;resetView();break;
- case 'cropDragToggle':{cropDrawMode=!cropDrawMode;if(cropDrawMode){if(p){p.crop.aspect='custom';p.crop.cw=100;p.crop.ch=100;p.crop.x=50;p.crop.y=50}redEyePickMode=false;maskDrawMode=false;adjDrawMode=false;compare=false;fileUI();say('사진 위를 드래그해 원하는 자유 비율 영역을 선택하세요. Esc로 취소합니다.',2800)}panelUI();paint();break}
- case 'resetCrop':if(p)p.crop=cropDefaults();cropDrawMode=false;cropDrag=null;resetView();break;
+ case 'ratio':{
+  if(!p)break;
+  if(v==='free'){
+   if(cropDrawMode){p.crop.aspect='free';cropDraft={x:0,y:0,w:1,h:1};panelUI();paint();break}
+   p.crop={...p.crop,aspect:'free',cw:100,ch:100,zoom:100,x:50,y:50};resetView();break;
+  }
+  if(v==='custom'||cropDrawMode){
+   startCropEdit(p,v);
+   if(v==='custom')say('사진 위를 드래그해 사각형 크롭 영역을 그린 뒤 위치·크기를 조절하세요. (Enter 적용 · Esc 취소)',2800);
+   break;
+  }
+  p.crop.aspect=v;resetView();break;
+ }
+ case 'quickRatio':{
+  if(!p)break;
+  if(v==='free'){
+   p.crop={...p.crop,aspect:'free',cw:100,ch:100,zoom:100,x:50,y:50};
+   cropDrawMode=false;cropDrag=null;cropDraft=null;cropEditOrig=null;
+   fileUI();panelUI();paint(true);say('원본 비율로 되돌렸습니다.',1500);break;
+  }
+  startCropEdit(p,v);
+  say('사진 위에서 크롭 영역을 조절한 뒤 적용을 누르세요. (Enter 적용 · Esc 취소)',2600);
+  break;
+ }
+ case 'cropDragToggle':{
+  if(!p)break;
+  if(cropDrawMode){cancelCropEdit();break}
+  if(p.crop.aspect==='free'&&!isPhotoCropped(p))startCropEdit(p,'custom');
+  else startCropEdit(p);
+  say('사진 위를 드래그해 영역을 그리거나 안쪽 이동·핸들로 세밀하게 조절하세요. (Enter 적용 · Esc 취소)',2800);
+  break;
+ }
+ case 'cropApply':commitCropEdit();return;
+ case 'cropCancel':cancelCropEdit();return;
+ case 'resetCrop':if(p){checkpoint();p.crop=cropDefaults()}cropDrawMode=false;cropDrag=null;cropDraft=null;cropEditOrig=null;const pv=$('preview');if(pv)pv.style.cursor='';resetView();break;
  case 'allRatio':S.photos.forEach(q=>{q.crop.aspect=p.crop.aspect;if(p.crop.aspect==='custom'){q.crop.cw=p.crop.cw??100;q.crop.ch=p.crop.ch??100}});say('전체 사진에 같은 비율을 적용했습니다.');break;
  case 'center':p.crop.x=p.crop.y=50;break;
  case 'markKind':S.w.kind=v;S.w.on=true;break;
@@ -5739,6 +5952,7 @@ document.addEventListener('keydown',e=>{
   if(PM.subMode==='gif2webp'){if(e.code==='KeyO'&&(e.ctrlKey||e.metaKey)){e.preventDefault();$('gwFileInput').click()}return}
   const code=e.code;
   if((e.ctrlKey||e.metaKey)&&code==='KeyO'){e.preventDefault();$('gifFileInput').click();return}
+  if(e.key==='Escape'&&G.vw){e.preventDefault();applyGifRatio('full');say('GIF 크롭을 취소(원본)했습니다.',1400);return}
   if(code==='Space'&&G.dur){e.preventDefault();action('gifPlayToggle');return}
   if(code==='KeyI'&&G.dur){e.preventDefault();action('gifSetStart');return}
   if(code==='KeyO'&&G.dur){e.preventDefault();action('gifSetEnd');return}
@@ -5785,7 +5999,8 @@ document.addEventListener('keydown',e=>{
   if(['z','o','s','y'].includes(key)){e.preventDefault();if(key==='z'||key==='y')undo(e.shiftKey||key==='y');else action(key==='o'?'add':'export')}return
  }
  if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();if(!e.repeat&&!S.co){held=true;compareHold=true;paint()}return}
- if(key==='escape'){if(compare){action('compare');return}if(redEyePickMode&&S.tab==='grade'){action('aiRedEyePick');return}if(maskDrawMode&&S.tab==='grade'){action('maskToggle');return}if(adjDrawMode&&S.tab==='grade'){adjDrawMode=null;adjDrag=null;panelUI();paint();return}if(cropDrawMode&&S.tab==='crop'){cropDrawMode=false;cropDrag=null;panelUI();paint();return}if(document.body.classList.contains('full'))action('expand');else if(compare)action('compare');else setZoom(1);return}
+ if(key==='enter'&&isCropEditing()){e.preventDefault();commitCropEdit();return}
+ if(key==='escape'){if(isCropEditing()){e.preventDefault();cancelCropEdit();return}if(compare){action('compare');return}if(redEyePickMode&&S.tab==='grade'){action('aiRedEyePick');return}if(maskDrawMode&&S.tab==='grade'){action('maskToggle');return}if(adjDrawMode&&S.tab==='grade'){adjDrawMode=null;adjDrag=null;panelUI();paint();return}if(document.body.classList.contains('full'))action('expand');else if(compare)action('compare');else setZoom(1);return}
  if(key==='delete'){removeAt(S.i);return}
  const cmd=({arrowleft:'prev',arrowright:'next',f:'expand','?':'help','+':'in','=':'in','-':'out','0':'fit'})[key];
  if(cmd){e.preventDefault();action(cmd)}
@@ -5831,7 +6046,7 @@ function hitCollageCell(l,x,y){
  return -1;
 }
 preview.addEventListener('pointerdown',e=>{
- if(!photo()||busy||e.button!==0||(!S.co&&(compare||S.tab==='grade'&&(redEyePickMode||maskDrawMode||!!adjDrawMode)||(S.tab==='crop'&&cropDrawMode))))return;
+ if(!photo()||busy||e.button!==0||(!S.co&&(compare||isCropEditing()||S.tab==='grade'&&(redEyePickMode||maskDrawMode||!!adjDrawMode))))return;
  const rect=preview.getBoundingClientRect();
  const coEditActive=S.co&&(S.c.editMode==='cut'||S.c.editMode==='shape'||S.c.editMode==='merge');
  if(zoom>1&&!coEditActive)drag={type:'pan',x:dx,y:dy};
@@ -8383,20 +8598,28 @@ function applyGifRatio(r){
  updateGifCropUI();
 }
 
-// Interactive Crop Box Drag & Resize
+// Interactive Crop Box Draw, Drag & 8-Handle Resize
 $('gifCropOverlay').addEventListener('pointerdown',e=>{
  if(!G.vw)return;
  const handle=e.target.closest('.gifHandle')?.dataset.h;
  const inBox=!!e.target.closest('#gifCropBox');
- if(!handle&&!inBox)return;
+ const fullFrame=G.crop.w>0.985&&G.crop.h>0.985;
+ const mode=handle||(inBox&&!fullFrame?'move':'draw');
  e.preventDefault();
  const rect=$('gifCropOverlay').getBoundingClientRect();
+ const rx=clamp((e.clientX-rect.left)/Math.max(1,rect.width),0,1);
+ const ry=clamp((e.clientY-rect.top)/Math.max(1,rect.height),0,1);
  G.dragCrop={
-  mode:handle||'move',
+  mode,
   sx:e.clientX,sy:e.clientY,
+  nx:rx,ny:ry,
   rect,
   orig:{...G.crop}
  };
+ if(mode==='draw'&&G.ratio==='full'){
+  G.ratio='free';
+  all('#gifRatioGrid button').forEach(b=>b.classList.toggle('active',b.dataset.v==='free'));
+ }
  $('gifCropOverlay').setPointerCapture(e.pointerId);
 });
 
@@ -8405,33 +8628,59 @@ $('gifCropOverlay').addEventListener('pointermove',e=>{
  const d=G.dragCrop,rw=d.rect.width||1,rh=d.rect.height||1;
  const dx=(e.clientX-d.sx)/rw,dy=(e.clientY-d.sy)/rh;
  const o=d.orig;
- const minS=0.08;
+ const minS=0.06;
+ const locked=G.ratio!=='free'&&G.ratio!=='full';
+ const normAspect=locked?(()=>{const [arw,arh]=G.ratio.split(':').map(Number);return (arw/arh)/(G.vw/G.vh)})():0;
  if(d.mode==='move'){
   G.crop.x=clamp(o.x+dx,0,1-o.w);
   G.crop.y=clamp(o.y+dy,0,1-o.h);
+ }else if(d.mode==='draw'){
+  const rx=clamp((e.clientX-d.rect.left)/rw,0,1);
+  const ry=clamp((e.clientY-d.rect.top)/rh,0,1);
+  let ddx=rx-d.nx,ddy=ry-d.ny;
+  if(normAspect){
+   let nw=Math.abs(ddx),nh=nw/normAspect;
+   if(nh>Math.abs(ddy)){nh=Math.abs(ddy);nw=nh*normAspect}
+   ddx=(ddx<0?-1:1)*nw;ddy=(ddy<0?-1:1)*nh;
+  }
+  const x1=clamp(Math.min(d.nx,d.nx+ddx),0,1),y1=clamp(Math.min(d.ny,d.ny+ddy),0,1);
+  const x2=clamp(Math.max(d.nx,d.nx+ddx),0,1),y2=clamp(Math.max(d.ny,d.ny+ddy),0,1);
+  G.crop={x:x1,y:y1,w:Math.max(0.01,x2-x1),h:Math.max(0.01,y2-y1)};
  }else{
   let x1=o.x,y1=o.y,x2=o.x+o.w,y2=o.y+o.h;
   if(d.mode.includes('w'))x1=clamp(o.x+dx,0,x2-minS);
   if(d.mode.includes('e'))x2=clamp(o.x+o.w+dx,x1+minS,1);
   if(d.mode.includes('n'))y1=clamp(o.y+dy,0,y2-minS);
   if(d.mode.includes('s'))y2=clamp(o.y+o.h+dy,y1+minS,1);
-  // Enforce aspect ratio if locked
-  if(G.ratio!=='free'&&G.ratio!=='full'){
-   const [arw,arh]=G.ratio.split(':').map(Number);
-   const normAspect=(arw/arh)/(G.vw/G.vh);
-   let nw=x2-x1,nh=nw/normAspect;
-   if(nh>y2-y1){nh=y2-y1;nw=nh*normAspect}
-   if(d.mode.includes('w'))x1=x2-nw;else x2=x1+nw;
-   if(d.mode.includes('n'))y1=y2-nh;else y2=y1+nh;
-   if(x1<0){x1=0}if(y1<0){y1=0}if(x2>1){x2=1}if(y2>1){y2=1}
+  if(normAspect){
+   let nw=x2-x1,nh=y2-y1;
+   if(d.mode==='n'||d.mode==='s'){
+    nw=Math.min(1,nh*normAspect);
+    const cx=(o.x+o.x+o.w)/2;x1=clamp(cx-nw/2,0,1-nw);x2=x1+nw;nh=nw/normAspect;
+    if(d.mode==='n')y1=clamp(y2-nh,0,y2-minS);else y2=clamp(y1+nh,y1+minS,1);
+   }else if(d.mode==='w'||d.mode==='e'){
+    nh=Math.min(1,nw/normAspect);
+    const cy=(o.y+o.y+o.h)/2;y1=clamp(cy-nh/2,0,1-nh);y2=y1+nh;nw=nh*normAspect;
+    if(d.mode==='w')x1=clamp(x2-nw,0,x2-minS);else x2=clamp(x1+nw,x1+minS,1);
+   }else{
+    let tw=nw,th=tw/normAspect;
+    if(th>nh){th=nh;tw=th*normAspect}
+    if(d.mode.includes('w'))x1=x2-tw;else x2=x1+tw;
+    if(d.mode.includes('n'))y1=y2-th;else y2=y1+th;
+   }
   }
-  G.crop={x:x1,y:y1,w:Math.max(minS,x2-x1),h:Math.max(minS,y2-y1)};
+  G.crop={x:clamp(x1,0,1-minS),y:clamp(y1,0,1-minS),w:clamp(x2-x1,minS,1),h:clamp(y2-y1,minS,1)};
  }
  updateGifCropUI();
 });
 
 for(const ev of ['pointerup','pointercancel','lostpointercapture']){
- $('gifCropOverlay').addEventListener(ev,()=>{G.dragCrop=null});
+ $('gifCropOverlay').addEventListener(ev,()=>{
+  if(G.dragCrop&&G.dragCrop.mode==='draw'&&(G.crop.w<0.04||G.crop.h<0.04)){
+   G.crop={...G.dragCrop.orig};updateGifCropUI();
+  }
+  G.dragCrop=null;
+ });
 }
 
 // Interactive Timeline Trim & Scrub
@@ -11001,7 +11250,20 @@ function quickPanel(){
    ?('<div class="field" style="margin-top:8px"><div class="row"><span>노이즈 제거 농도</span><b id="quickNrAmtVal">'+nrPct+'%</b></div><input type="range" id="quickNrAmtIn" min="0" max="100" step="1" value="'+nrPct+'" style="--fill:'+nrPct+'%"></div>'+
      hint('<b>'+QKNR.label+'</b>'+(QKNR.iso?' (ISO '+QKNR.iso+')':'')+(S.g.nrAiProtect?' · <b>AI 인물 보호 ON</b>':'')+'<br>색노이즈 <b>'+(S.g.nrCol||0)+'</b> · 휘도 <b>'+(S.g.nrLum||0)+'</b> · 선명도 <b>+'+(S.g.sharp||0)+'</b> (보정 탭 슬라이더와 연동)<br><small>※ 딥러닝 AI 디노이즈(AINR)와는 다른 AI 영역 분리 + 경계 보존 필터 방식입니다.</small>'))
    :hint('사진의 암부 색노이즈·입자 거칠기·EXIF ISO를 분석해 적정 필터값을 자동 추천합니다.<br>※ 딥러닝 기반 AI 디노이즈(AINR)와는 다른 <b>통계 분석 + 경계 보존 필터</b> 방식입니다.'))
- );
+ )+
+ (()=>{
+  const p=photo(),r=p?.crop;if(!r)return '';
+  const cropped=isPhotoCropped(p);
+  const qRatios=['free','custom','1:1','4:5','3:4','16:9'];
+  const statusLbl=r.aspect==='custom'?'자유 비율 ('+Math.round(r.cw??100)+'% × '+Math.round(r.ch??100)+'%)':r.aspect==='free'?(cropped?'확대 '+r.zoom+'%':'원본 그대로'):(r.aspect+(r.zoom>100?' · '+r.zoom+'%':''));
+  return block(title('딸깍 크롭',cropped||cropDrawMode?btn('resetCrop','크롭 초기화','RotateCcw','plain'):'')+
+   div('tags',qRatios.map(v=>btn('quickRatio',v==='free'?'원본':v==='custom'?'자유':v,'','tag '+(r.aspect===v?'active':''),v)).join(''))+
+   (cropDrawMode
+    ?(cols(btn('cropApply','크롭 적용','Check','btn primary'),btn('cropCancel','취소','X','btn'))+
+      hint('크롭 밖 영역이 어둡게 표시됩니다. 드래그해 영역을 그리거나 안쪽 이동·핸들로 미세 조절 후 <b>크롭 적용</b>을 누르세요. (Enter 적용 · Esc 취소)'))
+    :(btn('cropDragToggle','사진 위에서 크롭 영역 편집','Crop','btn')+
+      hint('현재: <b>'+statusLbl+'</b> · 크롭 탭과 실시간 연동됩니다.'))));
+ })();
 }
 let gHistMode='rgb',_fastDrag=false,_histTimer=0;
 const _dragProxyMap=new WeakMap();
@@ -13646,16 +13908,7 @@ function drawMaskEditorOverlay(g,p){
   }
   g.restore();
  }
- if(cropDrag){
-  const x0=Math.min(cropDrag.sx,cropDrag.ex),y0=Math.min(cropDrag.sy,cropDrag.ey);
-  const w0=Math.abs(cropDrag.ex-cropDrag.sx),h0=Math.abs(cropDrag.ey-cropDrag.sy);
-  g.save();
-  g.fillStyle='rgba(0,0,0,0.45)';
-  g.beginPath();g.rect(ox,oy,p.w,p.h);g.rect(ox+x0*p.w,oy+y0*p.h,w0*p.w,h0*p.h);g.fill('evenodd');
-  g.strokeStyle='#4da3ff';g.lineWidth=lw*1.4;g.setLineDash([lw*4,lw*2]);
-  g.strokeRect(ox+x0*p.w,oy+y0*p.h,w0*p.w,h0*p.h);
-  g.restore();
- }
+
  if(maskDrag){
   g.strokeStyle='#ff713c';g.lineWidth=lw*1.2;g.setLineDash([lw*3,lw*2]);
   if(maskDrag.shape==='free'&&maskDrag.pts.length>1){
@@ -13704,6 +13957,24 @@ function hitMaskControl(nx,ny,p){
  return null;
 }
 
+function hitCropHandle(rx,ry,box,rect){
+ const tx=14/Math.max(1,rect.width),ty=14/Math.max(1,rect.height);
+ const x1=box.x,y1=box.y,x2=box.x+box.w,y2=box.y+box.h,mx=(x1+x2)/2,my=(y1+y2)/2;
+ const near=(ax,ay)=>Math.abs(rx-ax)<=tx&&Math.abs(ry-ay)<=ty;
+ if(near(x1,y1))return 'nw';
+ if(near(x2,y1))return 'ne';
+ if(near(x1,y2))return 'sw';
+ if(near(x2,y2))return 'se';
+ if(Math.abs(ry-y1)<=ty&&rx>=x1-tx&&rx<=x2+tx)return 'n';
+ if(Math.abs(ry-y2)<=ty&&rx>=x1-tx&&rx<=x2+tx)return 's';
+ if(Math.abs(rx-x1)<=tx&&ry>=y1-ty&&ry<=y2+ty)return 'w';
+ if(Math.abs(rx-x2)<=tx&&ry>=y1-ty&&ry<=y2+ty)return 'e';
+ if((box.w<0.985||box.h<0.985)&&rx>=x1&&rx<=x2&&ry>=y1&&ry<=y2)return 'move';
+ return 'draw';
+}
+function cropModeCursor(mode){
+ return ({nw:'nwse-resize',se:'nwse-resize',ne:'nesw-resize',sw:'nesw-resize',n:'ns-resize',s:'ns-resize',w:'ew-resize',e:'ew-resize',move:'move',draw:'crosshair'})[mode]||'crosshair';
+}
 const prevEl=$('preview');
 prevEl.addEventListener('pointerdown',e=>{
  if(S.co||!photo()||busy||e.button!==0||e.isTrusted&&!e.isPrimary)return;
@@ -13715,9 +13986,19 @@ prevEl.addEventListener('pointerdown',e=>{
  if(redEyePickMode&&S.tab==='grade'){
   beginPick(e,previewToNorm(e));e.stopPropagation();return;
  }
- if(cropDrawMode&&S.tab==='crop'){
-  const p=photo(),{nx,ny,inside}=previewToNorm(e);if(!inside||!p)return;
-  cropDrag={sx:nx,sy:ny,ex:nx,ey:ny};
+ if(isCropEditing()){
+  const p=photo();if(!p)return;
+  const rect=prevEl.getBoundingClientRect();
+  const rx=clamp((e.clientX-rect.left)/Math.max(1,rect.width),0,1);
+  const ry=clamp((e.clientY-rect.top)/Math.max(1,rect.height),0,1);
+  if(e.clientX<rect.left-16||e.clientX>rect.right+16||e.clientY<rect.top-16||e.clientY>rect.bottom+16)return;
+  if(!cropDraft)cropDraft=cropBoxFromPhoto(p);
+  const mode=hitCropHandle(rx,ry,cropDraft,rect);
+  cropDrag={mode,sx:rx,sy:ry,orig:{...cropDraft}};
+  if(mode==='draw'){
+   if(p.crop.aspect==='free')p.crop.aspect='custom';
+   cropDraft={x:rx,y:ry,w:0.001,h:0.001};
+  }
   prevEl.setPointerCapture(e.pointerId);e.stopPropagation();paint();return;
  }
  if(adjDrawMode&&S.tab==='grade'){
@@ -13767,9 +14048,62 @@ prevEl.addEventListener('pointermove',e=>{
   comparePos=clamp((e.clientX-rect.left)/Math.max(1,rect.width),0.02,0.98);paint();return;
  }
  if(cropDrag&&photo()){
-  const {nx,ny}=previewToNorm(e);
-  cropDrag.ex=clamp(nx,0,1);cropDrag.ey=clamp(ny,0,1);
+  const p=photo(),d=cropDrag,o=d.orig,minS=0.05;
+  const rx=clamp((e.clientX-rect.left)/Math.max(1,rect.width),0,1);
+  const ry=clamp((e.clientY-rect.top)/Math.max(1,rect.height),0,1);
+  const rot=p.crop.rot||0,ow=rot%180?p.h:p.w,oh=rot%180?p.w:p.h;
+  const lockedAr=(p.crop.aspect!=='free'&&p.crop.aspect!=='custom')?ratio(p.crop.aspect):0;
+  const normAr=lockedAr?lockedAr/(ow/Math.max(1,oh)):0;
+  if(d.mode==='move'){
+   cropDraft={x:clamp(o.x+(rx-d.sx),0,1-o.w),y:clamp(o.y+(ry-d.sy),0,1-o.h),w:o.w,h:o.h};
+  }else if(d.mode==='draw'){
+   let dx=rx-d.sx,dy=ry-d.sy;
+   if(normAr){
+    const aw=Math.abs(dx),ah=Math.abs(dy);
+    let nw=aw,nh=nw/normAr;
+    if(nh>ah){nh=ah;nw=nh*normAr}
+    dx=(dx<0?-1:1)*nw;dy=(dy<0?-1:1)*nh;
+   }
+   const x1=clamp(Math.min(d.sx,d.sx+dx),0,1),y1=clamp(Math.min(d.sy,d.sy+dy),0,1);
+   const x2=clamp(Math.max(d.sx,d.sx+dx),0,1),y2=clamp(Math.max(d.sy,d.sy+dy),0,1);
+   cropDraft={x:x1,y:y1,w:Math.max(0.005,x2-x1),h:Math.max(0.005,y2-y1)};
+  }else{
+   let x1=o.x,y1=o.y,x2=o.x+o.w,y2=o.y+o.h;
+   const ddx=rx-d.sx,ddy=ry-d.sy;
+   if(d.mode.includes('w'))x1=clamp(o.x+ddx,0,x2-minS);
+   if(d.mode.includes('e'))x2=clamp(o.x+o.w+ddx,x1+minS,1);
+   if(d.mode.includes('n'))y1=clamp(o.y+ddy,0,y2-minS);
+   if(d.mode.includes('s'))y2=clamp(o.y+o.h+ddy,y1+minS,1);
+   if(normAr){
+    let nw=x2-x1,nh=y2-y1;
+    if(d.mode==='n'||d.mode==='s'){
+     nw=Math.min(1,nh*normAr);
+     const cx=(o.x+o.x+o.w)/2;
+     x1=clamp(cx-nw/2,0,1-nw);x2=x1+nw;
+     nh=nw/normAr;
+     if(d.mode==='n')y1=clamp(y2-nh,0,y2-minS);else y2=clamp(y1+nh,y1+minS,1);
+    }else if(d.mode==='w'||d.mode==='e'){
+     nh=Math.min(1,nw/normAr);
+     const cy=(o.y+o.y+o.h)/2;
+     y1=clamp(cy-nh/2,0,1-nh);y2=y1+nh;
+     nw=nh*normAr;
+     if(d.mode==='w')x1=clamp(x2-nw,0,x2-minS);else x2=clamp(x1+nw,x1+minS,1);
+    }else{
+     let tw=nw,th=tw/normAr;
+     if(th>nh){th=nh;tw=th*normAr}
+     if(d.mode.includes('w'))x1=x2-tw;else x2=x1+tw;
+     if(d.mode.includes('n'))y1=y2-th;else y2=y1+th;
+    }
+   }
+   cropDraft={x:clamp(x1,0,1-minS),y:clamp(y1,0,1-minS),w:clamp(x2-x1,minS,1),h:clamp(y2-y1,minS,1)};
+  }
+  prevEl.style.cursor=cropModeCursor(d.mode);
   paint();return;
+ }
+ if(isCropEditing()&&!cropDrag&&cropDraft){
+  const rx=clamp((e.clientX-rect.left)/Math.max(1,rect.width),0,1);
+  const ry=clamp((e.clientY-rect.top)/Math.max(1,rect.height),0,1);
+  prevEl.style.cursor=cropModeCursor(hitCropHandle(rx,ry,cropDraft,rect));
  }
  if(adjDrag&&photo()){
   const {nx,ny}=previewToNorm(e);
@@ -13815,22 +14149,13 @@ prevEl.addEventListener('pointermove',e=>{
 function finishPrevDrag(){
  if(compareDrag){compareDrag=false;return}
  if(cropDrag&&photo()){
-  const d=cropDrag;cropDrag=null;cropDrawMode=false;const p=photo();
-  const x0=Math.min(d.sx,d.ex),y0=Math.min(d.sy,d.ey);
-  const w0=Math.abs(d.ex-d.sx),h0=Math.abs(d.ey-d.sy);
-  if(w0>0.04&&h0>0.04){
-   checkpoint();
-   const rot=p.crop.rot||0;
-   let rx0=x0,ry0=y0,rx1=x0+w0,ry1=y0+h0;
-   if(rot===90){[rx0,ry0,rx1,ry1]=[1-ry1,rx0,1-ry0,rx1]}
-   else if(rot===180){[rx0,ry0,rx1,ry1]=[1-rx1,1-ry1,1-rx0,1-ry0]}
-   else if(rot===270){[rx0,ry0,rx1,ry1]=[ry0,1-rx1,ry1,1-rx0]}
-   const cw=clamp(Math.round((rx1-rx0)*100),10,100),ch=clamp(Math.round((ry1-ry0)*100),10,100);
-   const cxPct=cw>=100?50:clamp(Math.round((rx0/(1-cw/100))*100),0,100);
-   const cyPct=ch>=100?50:clamp(Math.round((ry0/(1-ch/100))*100),0,100);
-   p.crop.aspect='custom';p.crop.cw=cw;p.crop.ch=ch;p.crop.x=cxPct;p.crop.y=cyPct;
-   resetView();panelUI();paint(true);say('자유 비율 크롭('+cw+'% × '+ch+'%)을 적용했어요!',2400);
-  }else{panelUI();paint()}
+  const d=cropDrag;cropDrag=null;const p=photo();
+  if(d.mode==='draw'&&(!cropDraft||cropDraft.w<0.04||cropDraft.h<0.04)){
+   cropDraft={...d.orig};
+  }else if(cropDraft){
+   applyCropDraftToPhoto(p,cropDraft,p.crop.aspect);
+  }
+  panelUI();paint();
   return;
  }
  if(adjDrag&&photo()){
