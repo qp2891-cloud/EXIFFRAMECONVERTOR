@@ -4713,7 +4713,7 @@ all('[data-ico]').forEach(e=>e.outerHTML=ico(e.dataset.ico));
 const clone=v=>JSON.parse(JSON.stringify(v)),tick=()=>new Promise(ok=>setTimeout(ok,0));
 const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
 const put=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch{return false}};
-const gradeDefaults=()=>({exp:0,con:0,sat:0,temp:0,lutPreset:'none',lutAmt:85,stripGps:true,stripCamera:false,stripDate:false,stripExposure:false,stripArtist:false,stripAllExif:false,maskMode:'mosaic',maskShape:'rect',maskStrength:14,maskSticker:'😊'});
+const gradeDefaults=()=>({exp:0,con:0,high:0,shad:0,white:0,black:0,sat:0,vib:0,temp:0,tint:0,clarity:0,sharp:0,nrLum:0,nrCol:0,vig:0,lutPreset:'none',lutAmt:85,stripGps:true,stripCamera:false,stripDate:false,stripExposure:false,stripArtist:false,stripAllExif:false,maskMode:'mosaic',maskShape:'rect',maskStrength:14,maskSticker:'😊'});
 const S={photos:[],i:0,co:false,tab:'frame',f:frameDefaults(),w:markDefaults(),c:gridDefaults(),g:gradeDefaults(),lut:null,o:{format:'webp',quality:92,resize:'natural',size:2048,pattern:'{FILE}_frame',up:false,...read('efp3out',{}),exif:'none'},logo:null,logoName:''};
 let comparePos=.5,maskDrawMode=false,redEyePickMode=false,maskDrag=null,maskSelIdx=-1,maskEditAct=null,showMaskOverlay=false,compareDrag=false;
 const photo=()=>S.photos[S.i],style=()=>S.f.styles[S.f.id],slots=()=>(S.c.tpl&&S.c.tpl!=='grid'&&Array.isArray(S.c.cells)&&S.c.cells.length)?S.c.cells.length:S.c.rows*S.c.cols,pages=()=>Math.max(1,Math.ceil(S.photos.length/slots())),page=()=>S.co?Math.floor(S.i/slots()):S.i;
@@ -5466,7 +5466,8 @@ async function action(k,v,el=null){
  case 'irisDelete':{const p=photo();if(!p?.redEyes?.length)break;if(v==='batch'||v===''||v==null){const t=irisTargets(p);if(!t.length)break;const drop=new Set(t);const next=p.redEyes.filter((_,i)=>!drop.has(i));irisSelSet.clear();setRedSpots(p,next);say(t.length===1?(t[0]+1)+'번 눈 보정을 삭제했습니다.':'선택한 '+t.length+'곳의 보정을 삭제했습니다.',2000)}else{const idx=+v;if(p.redEyes[idx]){const next=p.redEyes.filter((_,i)=>i!==idx);const remapped=new Set();for(const i of irisSelSet){if(i<idx)remapped.add(i);else if(i>idx)remapped.add(i-1)}irisSelSet=remapped;setRedSpots(p,next);say((idx+1)+'번 눈 보정을 삭제했습니다.',2000)}}break}
  case 'irisNudge':{const p=photo(),t=irisTargets(p);if(p&&t.length){checkpoint('irisNudge'+p.id+'_'+t.join(','));const step=0.05;for(const i of t){const s=p.redEyes[i];if(!s)continue;if(v==='l')s.dx=clamp((s.dx??0)-step,-.35,.35);else if(v==='r')s.dx=clamp((s.dx??0)+step,-.35,.35);else if(v==='u')s.dy=clamp((s.dy??0)-step,-.35,.35);else if(v==='d')s.dy=clamp((s.dy??0)+step,-.35,.35);else if(v==='reset'){delete s.amt;delete s.glint;delete s.scale;delete s.dx;delete s.dy;delete s.clStyle;delete s.clAmt;delete s.clSize;delete s.clAng;delete s.clWarm}}p.redEyeId=++_redEyeSeq;gradeCache.clear();panelUI();drawIrisSamples();paint(true)}break}
  case 'aiRedEyeUndo':{const p=photo();if(p?.redEyes?.length){const next=p.redEyes.slice(0,-1);irisSelSet.delete(next.length);setRedSpots(p,next)}break}
- case 'gradeReset':checkpoint();Object.assign(S.g,{exp:0,con:0,sat:0,temp:0});S.lut=null;CM.active=false;gradeCache.clear();panelUI();paint(true);say('색감 보정과 LUT를 초기화했습니다.');break;
+ case 'gradeReset':checkpoint();Object.assign(S.g,{exp:0,con:0,high:0,shad:0,white:0,black:0,sat:0,vib:0,temp:0,tint:0,clarity:0,sharp:0,nrLum:0,nrCol:0,vig:0});S.lut=null;CM.active=false;gradeCache.clear();panelUI();paint(true);say('색감·디테일 보정과 LUT를 초기화했습니다.');break;
+ case 'detailReset':checkpoint();Object.assign(S.g,{clarity:0,sharp:0,nrLum:0,nrCol:0,vig:0});gradeCache.clear();panelUI();paint(true);say('디테일·노이즈·비네팅을 초기화했습니다.');break;
  case 'maskToggle':maskDrawMode=!maskDrawMode;if(maskDrawMode){redEyePickMode=false;cancelPick();compare=false;fileUI();const p=photo();if(p?.masks?.length&&maskSelIdx<0)maskSelIdx=p.masks.length-1}panelUI();paint();break;
  case 'maskShape':S.g.maskShape=v;maskDrawMode=true;redEyePickMode=false;cancelPick();compare=false;fileUI();panelUI();paint();break;
  case 'maskEmoji':S.g.maskSticker=v;panelUI();break;
@@ -10758,16 +10759,7 @@ function gradePanel(){
  const lutPresets={none:'없음 (원본)',teal:'시네마 틸 & 오렌지',warm:'필름 웜 톤',cool:'쿨 매트',bw:'흑백 콘트라스트'};
  const maskModes={mosaic:'모자이크',blur:'가우시안 블러',emoji:'스티커 가림'};
  const stickers=['😊','⭐','🤍','🐾','🖤'];
- return block(title('색감 보정',btn('gradeReset','초기화','RotateCcw','plain'))+
-  btn('aiAutoWb','얼굴 기준 자동 WB · 피부톤 보정 (실험적인 기능)','WandSparkles','btn')+
-  hint('레퍼런스 컬러 매칭을 적용한 직후 이 보정을 이어서 하면 피부톤과 노출 균형이 훨씬 자연스러워집니다.')+
-  range('g.exp','노출',-100,100,1,'')+
-  range('g.con','대비',-100,100,1,'')+
-  range('g.sat','채도',-100,100,1,'')+
-  range('g.temp','색온도',-100,100,1,'')+
-  hint('상단의 원본 비교 버튼(Space)을 누른 뒤 화면의 분할선을 좌우로 드래그해 전후를 비교할 수 있어요.'))+
- irisPanel(p)+
- block(title('레퍼런스 컬러 매칭 (실험적인 기능)',CM.ref?btn('cmClear','해제','X','plain'):'')+
+ return  block(title('레퍼런스 컬러 매칭 (실험적인 기능)',CM.ref?btn('cmClear','해제','X','plain'):'')+
   '<label class="row" style="gap:8px;cursor:pointer;font-size:.82rem;margin:2px 0 4px"><span>매칭 후 AI 색감 보정 이어서 적용</span><input type="checkbox" id="cmAutoWbIn"'+(CM.autoWbAfter?' checked':'')+'></label>'+
   (CM.ref
    ?('<div class="cmCard"><img class="cmThumb" src="'+CM.ref.thumb+'" alt=""><div class="cmInfo"><span class="cmName" title="'+esc(CM.ref.name)+'">'+esc(CM.ref.name)+'</span><div class="cmSwatches">'+CM.ref.swatches.map(c=>'<i style="background:'+c+'"></i>').join('')+'</div></div></div>'+
@@ -10780,6 +10772,28 @@ function gradePanel(){
    :(btn('cmOpen','레퍼런스 사진 불러오기','Image','btn')+
      hint('참고 사진을 올리면 인물 피부톤과 배경을 분리하고 8개 색상군(HSL)별로 색감을 매칭해 줍니다.<br><b>추천 조합:</b> 매칭 후 <b>얼굴 기준 자동 WB · 피부톤 보정</b>을 이어서 실행하면 노출과 피부톤이 훨씬 자연스러워집니다.')))
  )+
+block(title('색감 보정',btn('gradeReset','초기화','RotateCcw','plain'))+
+  btn('aiAutoWb','얼굴 기준 자동 WB · 피부톤 보정 (실험적인 기능)','WandSparkles','btn')+
+  hint('레퍼런스 컬러 매칭을 적용한 직후 이 보정을 이어서 하면 피부톤과 노출 균형이 훨씬 자연스러워집니다.')+
+  range('g.exp','노출',-100,100,1,'')+
+  range('g.con','대비',-100,100,1,'')+
+  range('g.high','하이라이트',-100,100,1,'')+
+  range('g.shad','섀도우',-100,100,1,'')+
+  range('g.white','흰색 계열',-100,100,1,'')+
+  range('g.black','검정 계열',-100,100,1,'')+
+  range('g.temp','색온도',-100,100,1,'')+
+  range('g.tint','틴트 (녹색↔자홍)',-100,100,1,'')+
+  range('g.vib','생동감',-100,100,1,'')+
+  range('g.sat','채도',-100,100,1,'')+
+  hint('상단의 원본 비교 버튼(Space)을 누른 뒤 화면의 분할선을 좌우로 드래그해 전후를 비교할 수 있어요.'))+
+ block(title('디테일 · 노이즈 · 비네팅',btn('detailReset','초기화','RotateCcw','plain'))+
+  range('g.nrCol','색노이즈 제거',0,100,1,'')+
+  range('g.nrLum','휘도 노이즈 완화',0,100,1,'')+
+  range('g.sharp','선명도 (샤프니스)',0,100,1,'')+
+  range('g.clarity','명료도',-100,100,1,'')+
+  range('g.vig','비네팅',-100,100,1,'')+
+  hint('색노이즈 제거는 어두운 곳의 울긋불긋한 점만 가볍게 정리하고, 휘도 노이즈 완화는 경계를 살려 입자를 부드럽게 눌러줍니다.'))+
+ irisPanel(p)+
  block(title('3D LUT (.cube)',S.lut?btn('lutClear','해제','X','plain'):'')+
   btn('lutOpen',S.lut?'LUT · '+esc(S.lut.name):'.cube LUT 파일 불러오기','Palette','btn')+
   select('g.lutPreset','내장 색감 프리셋',lutPresets,true)+
@@ -10851,16 +10865,142 @@ function sampleCubeLut(lut,r,g,b){
  return out;
 }
 
+function applyDetailDenoise(ctx,iw,ih,g){
+ const nrCol=(g.nrCol||0)/100,nrLum=(g.nrLum||0)/100,sharp=(g.sharp||0)/100,clarity=(g.clarity||0)/100,vig=(g.vig||0)/100;
+ if(nrCol>0||nrLum>0||sharp>0||clarity!==0){
+  const srcId=ctx.getImageData(0,0,iw,ih),sd=srcId.data;
+  const n=iw*ih;
+  // 1. Chroma (Color) Noise Reduction via fast downscaled YCbCr blur
+  if(nrCol>0){
+   const scale=Math.max(2,Math.round(2+nrCol*3));
+   const bw=Math.max(2,Math.round(iw/scale)),bh=Math.max(2,Math.round(ih/scale));
+   const tmp=cv(bw,bh),tg=tmp.getContext('2d');
+   tg.drawImage(ctx.canvas,0,0,bw,bh);
+   const up=cv(iw,ih),ug=up.getContext('2d');
+   ug.imageSmoothingEnabled=true;ug.drawImage(tmp,0,0,iw,ih);
+   const bd=ug.getImageData(0,0,iw,ih).data;
+   const mix=nrCol*0.88;
+   for(let i=0;i<sd.length;i+=4){
+    const y0=.299*sd[i]+.587*sd[i+1]+.114*sd[i+2];
+    const y1=.299*bd[i]+.587*bd[i+1]+.114*bd[i+2];
+    // Preserve sharp luminance edges slightly while fully smoothing flat chroma noise
+    const dy=Math.abs(y0-y1);
+    const w=mix*(dy<38?1:Math.max(0.28,1-(dy-38)/90));
+    const cb0=-.1687*sd[i]-.3313*sd[i+1]+.5*sd[i+2],cr0=.5*sd[i]-.4187*sd[i+1]-.0813*sd[i+2];
+    const cb1=-.1687*bd[i]-.3313*bd[i+1]+.5*bd[i+2],cr1=.5*bd[i]-.4187*bd[i+1]-.0813*bd[i+2];
+    const cb=cb0+(cb1-cb0)*w,cr=cr0+(cr1-cr0)*w;
+    sd[i]=clamp(Math.round(y0+1.402*cr),0,255);
+    sd[i+1]=clamp(Math.round(y0-.34414*cb-.71414*cr),0,255);
+    sd[i+2]=clamp(Math.round(y0+1.772*cb),0,255);
+   }
+   tmp.width=tmp.height=1;up.width=up.height=1;
+  }
+  // 2. Luminance Noise Reduction (edge-preserving 3x3 weighted filter)
+  if(nrLum>0){
+   const orig=new Uint8ClampedArray(sd);
+   const sigma=12+nrLum*34;
+   const invS2=1/(2*sigma*sigma);
+   const amt=nrLum*0.85;
+   for(let y=1;y<ih-1;y++){
+    const row=y*iw;
+    for(let x=1;x<iw-1;x++){
+     const z=(row+x)*4;
+     const y0=.299*orig[z]+.587*orig[z+1]+.114*orig[z+2];
+     let sum=y0,wSum=1;
+     const offs=[-iw-1,-iw,-iw+1,-1,1,iw-1,iw,iw+1];
+     for(let k=0;k<8;k++){
+      const zz=(row+x+offs[k])*4;
+      const yk=.299*orig[zz]+.587*orig[zz+1]+.114*orig[zz+2];
+      const diff=yk-y0;
+      const w=Math.exp(-(diff*diff)*invS2);
+      sum+=yk*w;wSum+=w;
+     }
+     const yNew=y0+(sum/wSum-y0)*amt;
+     const delta=yNew-y0;
+     sd[z]=clamp(Math.round(orig[z]+delta),0,255);
+     sd[z+1]=clamp(Math.round(orig[z+1]+delta),0,255);
+     sd[z+2]=clamp(Math.round(orig[z+2]+delta),0,255);
+    }
+   }
+  }
+  // 3. Clarity (midtone local contrast via soft low-pass)
+  if(clarity!==0){
+   const bw=Math.max(4,Math.round(iw/10)),bh=Math.max(4,Math.round(ih/10));
+   const tmp=cv(bw,bh),tg=tmp.getContext('2d');
+   tg.putImageData(srcId,0,0);
+   const sc=cv(iw,ih),sg=sc.getContext('2d');sg.putImageData(srcId,0,0);
+   tg.drawImage(sc,0,0,bw,bh);
+   const up=cv(iw,ih),ug=up.getContext('2d');
+   ug.imageSmoothingEnabled=true;ug.drawImage(tmp,0,0,iw,ih);
+   const bd=ug.getImageData(0,0,iw,ih).data;
+   const cAmt=clarity*0.58;
+   for(let i=0;i<sd.length;i+=4){
+    const y0=.299*sd[i]+.587*sd[i+1]+.114*sd[i+2];
+    const yb=.299*bd[i]+.587*bd[i+1]+.114*bd[i+2];
+    // Bell weight focused on midtones so shadows/highlights don't clip
+    const ln=y0/255,mt=4*ln*(1-ln);
+    const delta=(y0-yb)*cAmt*mt;
+    sd[i]=clamp(Math.round(sd[i]+delta),0,255);
+    sd[i+1]=clamp(Math.round(sd[i+1]+delta),0,255);
+    sd[i+2]=clamp(Math.round(sd[i+2]+delta),0,255);
+   }
+   tmp.width=tmp.height=1;sc.width=sc.height=1;up.width=up.height=1;
+  }
+  // 4. Luminance Unsharp Mask (Sharpening with noise threshold)
+  if(sharp>0){
+   const orig=new Uint8ClampedArray(sd);
+   const sAmt=sharp*1.35;
+   const thr=4;
+   for(let y=1;y<ih-1;y++){
+    const row=y*iw;
+    for(let x=1;x<iw-1;x++){
+     const z=(row+x)*4;
+     const y0=.299*orig[z]+.587*orig[z+1]+.114*orig[z+2];
+     const yL=.299*orig[(row+x-1)*4]+.587*orig[(row+x-1)*4+1]+.114*orig[(row+x-1)*4+2];
+     const yR=.299*orig[(row+x+1)*4]+.587*orig[(row+x+1)*4+1]+.114*orig[(row+x+1)*4+2];
+     const yU=.299*orig[(row-iw+x)*4]+.587*orig[(row-iw+x)*4+1]+.114*orig[(row-iw+x)*4+2];
+     const yD=.299*orig[(row+iw+x)*4]+.587*orig[(row+iw+x)*4+1]+.114*orig[(row+iw+x)*4+2];
+     const diff=y0-(yL+yR+yU+yD)*0.25;
+     if(Math.abs(diff)<thr)continue;
+     const delta=clamp(diff*sAmt,-45,45);
+     sd[z]=clamp(Math.round(orig[z]+delta),0,255);
+     sd[z+1]=clamp(Math.round(orig[z+1]+delta),0,255);
+     sd[z+2]=clamp(Math.round(orig[z+2]+delta),0,255);
+    }
+   }
+  }
+  ctx.putImageData(srcId,0,0);
+ }
+ // 5. Vignette (smooth radial darkening or brightening)
+ if(vig!==0){
+  const cx=iw*0.5,cy=ih*0.5,rOut=Math.hypot(cx,cy);
+  const grad=ctx.createRadialGradient(cx,cy,rOut*0.28,cx,cy,rOut*1.04);
+  if(vig<0){
+   const a=clamp(-vig*0.72,0,0.75);
+   grad.addColorStop(0,'rgba(0,0,0,0)');
+   grad.addColorStop(0.65,`rgba(0,0,0,${(a*0.32).toFixed(3)})`);
+   grad.addColorStop(1,`rgba(0,0,0,${a.toFixed(3)})`);
+  }else{
+   const a=clamp(vig*0.52,0,0.55);
+   grad.addColorStop(0,'rgba(255,255,255,0)');
+   grad.addColorStop(0.7,`rgba(255,255,255,${(a*0.28).toFixed(3)})`);
+   grad.addColorStop(1,`rgba(255,255,255,${a.toFixed(3)})`);
+  }
+  ctx.save();ctx.fillStyle=grad;ctx.fillRect(0,0,iw,ih);ctx.restore();
+ }
+}
 function getGradedImage(img,p){
  const g=S.g,masks=p?.masks||[];
- const hasColor=g.exp!==0||g.con!==0||g.sat!==0||g.temp!==0;
+ const hasTone=(g.exp||0)!==0||(g.con||0)!==0||(g.high||0)!==0||(g.shad||0)!==0||(g.white||0)!==0||(g.black||0)!==0||(g.sat||0)!==0||(g.vib||0)!==0||(g.temp||0)!==0||(g.tint||0)!==0;
+ const hasDetail=(g.clarity||0)!==0||(g.sharp||0)>0||(g.nrLum||0)>0||(g.nrCol||0)>0||(g.vig||0)!==0;
+ const hasColor=hasTone||hasDetail;
  const hasLut=(!!S.lut||g.lutPreset!=='none')&&g.lutAmt>0;
  const hasBokeh=!!(p?.segMask&&(p.bokehAmt??45)>0);
  const hasRedEye=!!(p?.redEyes?.some(s=>!s.off&&(((s.amt??p.redEyeAmt??100)>0)||((s.clAmt??p.clAmt??0)>0))));
  if(!hasColor&&!hasLut&&!masks.length&&!hasBokeh&&!hasRedEye)return img;
  const iw=img.width||img.naturalWidth,ih=img.height||img.naturalHeight;
  const eyeKey=hasRedEye?((p.redEyeId||1)+':'+(p.redEyeAmt??100)+':'+(p.irisLight??20)+':'+(p.clStyle??'natural')+','+(p.clAmt??0)+','+(p.clSize??100)+','+(p.clAng??315)+','+(p.clWarm??5)+':'+p.redEyes.map(s=>(s.off?0:1)+','+(s.amt??'')+','+(s.glint??'')+','+(s.scale??1)+','+(s.dx??0)+','+(s.dy??0)+','+(s.clStyle??'')+','+(s.clAmt??'')+','+(s.clSize??'')+','+(s.clAng??'')+','+(s.clWarm??'')).join('|')):'';
- const key=(p?.id||0)+':'+iw+'x'+ih+':'+g.exp+','+g.con+','+g.sat+','+g.temp+','+g.lutPreset+','+g.lutAmt+','+(S.lut?.name||'')+':'+(hasBokeh?(p.segMask.id+':'+(p.bokehAmt??45)):'')+':'+eyeKey+':'+JSON.stringify(masks);
+ const key=(p?.id||0)+':'+iw+'x'+ih+':'+[g.exp||0,g.con||0,g.high||0,g.shad||0,g.white||0,g.black||0,g.sat||0,g.vib||0,g.temp||0,g.tint||0,g.clarity||0,g.sharp||0,g.nrLum||0,g.nrCol||0,g.vig||0,g.lutPreset,g.lutAmt,S.lut?.name||''].join(',')+':'+(hasBokeh?(p.segMask.id+':'+(p.bokehAmt??45)):'')+':'+eyeKey+':'+JSON.stringify(masks);
  const hit=gradeCache.get(key);
  if(hit)return hit;
  const c=cv(iw,ih),ctx=c.getContext('2d',{willReadFrequently:true});
@@ -10884,18 +11024,48 @@ function getGradedImage(img,p){
    bgCv.width=bgCv.height=1;fgCv.width=fgCv.height=1;
   }catch{}
  }
- if(hasColor||hasLut){
+ if(hasTone||hasLut){
   const id=ctx.getImageData(0,0,iw,ih),d=id.data;
-  const expMul=Math.pow(2,g.exp/65),conMul=1+g.con/100,satMul=1+g.sat/100,tmp=g.temp/100;
+  const expMul=Math.pow(2,(g.exp||0)/65),conMul=1+(g.con||0)/100;
+  const hi=(g.high||0)/100,sh=(g.shad||0)/100,wh=(g.white||0)/100,bl=(g.black||0)/100;
+  const satMul=1+(g.sat||0)/100,vib=(g.vib||0)/100;
+  const tmp=(g.temp||0)/100,tnt=(g.tint||0)/100;
   const lutAmt=g.lutAmt/100,preset=g.lutPreset,lut=S.lut;
+  const wPt=1-wh*0.18,bPt=-bl*0.14,wbSpan=Math.max(0.25,wPt-bPt);
   for(let i=0;i<d.length;i+=4){
    let r=d[i]/255,gr=d[i+1]/255,b=d[i+2]/255;
-   if(hasColor){
+   if(hasTone){
     r*=expMul;gr*=expMul;b*=expMul;
+    // White / Black point stretch
+    if(wh!==0||bl!==0){
+     r=(r-bPt)/wbSpan;gr=(gr-bPt)/wbSpan;b=(b-bPt)/wbSpan;
+    }
+    // Highlights & Shadows smooth luminance masks
+    if(hi!==0||sh!==0){
+     const lum=clamp(r*.299+gr*.587+b*.114,0,1);
+     const shW=Math.pow(1-lum,1.75);
+     const hiW=Math.pow(lum,1.75);
+     const dL=sh*shW*0.36+hi*hiW*0.36;
+     r+=dL;gr+=dL;b+=dL;
+    }
     r=(r-.5)*conMul+.5;gr=(gr-.5)*conMul+.5;b=(b-.5)*conMul+.5;
-    r+=tmp*.11;b-=tmp*.11;
-    const l=r*.299+gr*.587+b*.114;
-    r=l+(r-l)*satMul;gr=l+(gr-l)*satMul;b=l+(b-l)*satMul;
+    // Temperature (blue-yellow) & Tint (green-magenta)
+    r+=tmp*.11+tnt*.06;
+    gr-=tnt*.07;
+    b-=tmp*.11-tnt*.06;
+    // Vibrance (smart saturation protecting high-chroma & skin tones)
+    if(vib!==0){
+     const mx=Math.max(r,gr,b),mn=Math.min(r,gr,b);
+     const cSat=mx-mn;
+     const l0=r*.299+gr*.587+b*.114;
+     const isSkin=(r>gr&&gr>b&&r-b>0.06&&r-b<0.45)?0.55:1;
+     const vMul=1+vib*(1-Math.min(1,cSat))*isSkin*0.78;
+     r=l0+(r-l0)*vMul;gr=l0+(gr-l0)*vMul;b=l0+(b-l0)*vMul;
+    }
+    if((g.sat||0)!==0){
+     const l=r*.299+gr*.587+b*.114;
+     r=l+(r-l)*satMul;gr=l+(gr-l)*satMul;b=l+(b-l)*satMul;
+    }
    }
    r=r<0?0:r>1?1:r;gr=gr<0?0:gr>1?1:gr;b=b<0?0:b>1?1:b;
    if(lut&&lutAmt>0){
@@ -10912,6 +11082,9 @@ function getGradedImage(img,p){
    d[i]=clamp(Math.round(r*255),0,255);d[i+1]=clamp(Math.round(gr*255),0,255);d[i+2]=clamp(Math.round(b*255),0,255);
   }
   ctx.putImageData(id,0,0);
+ }
+ if(hasDetail){
+  applyDetailDenoise(ctx,iw,ih,g);
  }
  for(const m of masks){
   const b=maskBounds(m,iw,ih);
