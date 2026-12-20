@@ -808,7 +808,7 @@ body.convmode .tools .add,body.convmode .tools [data-act="export"]{display:none}
 #convSideHead{display:flex;align-items:center;justify-content:space-between;height:54px;padding:0 var(--pad);border-bottom:1px solid var(--hair);flex:none;gap:8px}
 #convSideHead h3{font-size:.98rem;display:flex;align-items:center;gap:7px;margin:0}
 #convPanel{flex:1;overflow:auto;padding:var(--pad);display:flex;flex-direction:column;gap:14px}
-#convActions{padding:12px var(--pad);border-top:1px solid var(--hair);display:flex;flex-direction:column;gap:8px;flex:none}
+#convMain{height:calc(100% - var(--head));overflow:hidden}#convSide{height:100%;overflow:hidden}#convActions{padding:10px var(--pad) 18px;border-top:1px solid var(--hair);display:flex;flex-direction:column;gap:7px;flex:none}#convActions .btn{height:36px}
 .convPresets{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-top:6px}
 .convPresets button{height:28px;font-size:.75rem;border:1px solid var(--hair);border-radius:7px;background:var(--bg);color:var(--text);cursor:pointer;transition:border-color .15s,background .15s}
 .convPresets button:hover{border-color:var(--accent)}
@@ -1439,12 +1439,12 @@ body.convmode .tools .add,body.convmode .tools [data-act="export"]{display:none}
 
 </section>
 
-<section id="convMain" aria-label="WebP 컨버트">
+<section id="convMain" aria-label="이미지 컨버트">
  <div id="convWorkspace">
   <div id="convBar">
    <div class="group">
     <i data-ico="RefreshCw"></i>
-    <b>WebP 컨버트</b>
+    <b>이미지 컨버트</b>
     <span id="convCountBadge" class="cullBadge" hidden>0개</span>
     <span id="convSaveBadge" class="cullBadge pass" hidden></span>
    </div>
@@ -1457,8 +1457,8 @@ body.convmode .tools .add,body.convmode .tools [data-act="export"]{display:none}
   <div id="convStage">
    <div id="convEmpty">
     <i data-ico="RefreshCw"></i>
-    <h2>이미지와 GIF를 가벼운 WebP로 일괄 변환하세요</h2>
-    <p>JPG · PNG · AVIF · HEIC · 움직이는 GIF 파일을 한 번에 올려 화질과 크기를 조절하고 WebP로 변환할 수 있어요.</p>
+    <h2>이미지와 GIF를 WebP · JPG · PNG로 일괄 변환하세요</h2>
+    <p>JPG · PNG · AVIF · HEIC · GIF 파일을 한 번에 올려 포맷 변환, 목표 용량 맞춤 압축, 일괄 파일명 변경까지 바로 처리할 수 있어요.</p>
     <div class="row" style="gap:8px;flex-wrap:wrap;justify-content:center">
      <button class="btn primary" data-act="convAdd"><i data-ico="Plus"></i>파일 선택</button>
      <button class="btn" data-act="convAddFolder"><i data-ico="FolderOpen"></i>폴더 선택</button>
@@ -1475,21 +1475,44 @@ body.convmode .tools .add,body.convmode .tools [data-act="export"]{display:none}
    </div>
   </div>
  </div>
- <aside id="convSide" aria-label="WebP 변환 설정">
+ <aside id="convSide" aria-label="이미지 변환 설정">
   <div id="convSideHead">
-   <h3><i data-ico="RefreshCw"></i>WebP 변환 설정</h3>
+   <h3><i data-ico="RefreshCw"></i>변환 설정</h3>
    <span id="convStatusBadge" class="cullBadge">대기 중</span>
   </div>
   <div id="convPanel">
    <div class="block">
-    <h3>화질</h3>
-    <label class="slider"><span>WebP 품질</span><input type="range" id="convQuality" min="10" max="100" step="1" value="86"><span class="value" id="convQualVal">86%</span></label>
-    <div class="convPresets">
-     <button type="button" data-act="convPresetQ" data-v="70">70% 경량</button>
-     <button type="button" class="active" data-act="convPresetQ" data-v="86">86% 추천</button>
-     <button type="button" data-act="convPresetQ" data-v="94">94% 고화질</button>
-     <button type="button" data-act="convPresetQ" data-v="100">100% 최고</button>
+    <h3>출력 형식</h3>
+    <label class="field"><span>저장 포맷</span>
+     <select id="convFormat">
+      <option value="webp" selected>WebP (고압축 · GIF 애니 지원)</option>
+      <option value="jpg">JPG (커뮤니티 호환성 최고)</option>
+      <option value="png">PNG (무손실 · 투명 배경 유지)</option>
+     </select>
+    </label>
+   </div>
+   <div class="block">
+    <h3>화질 및 목표 용량</h3>
+    <div id="convQualWrap">
+     <label class="slider"><span id="convQualLabel">WebP 품질</span><input type="range" id="convQuality" min="10" max="100" step="1" value="86"><span class="value" id="convQualVal">86%</span></label>
+     <div class="convPresets">
+      <button type="button" data-act="convPresetQ" data-v="70">70% 경량</button>
+      <button type="button" class="active" data-act="convPresetQ" data-v="86">86% 추천</button>
+      <button type="button" data-act="convPresetQ" data-v="94">94% 고화질</button>
+      <button type="button" data-act="convPresetQ" data-v="100">100% 최고</button>
+     </div>
     </div>
+    <small class="hint" id="convPngHint" hidden>PNG는 무손실 포맷입니다. 목표 용량 제한을 켜면 크기를 자동 조절해 용량을 맞춥니다.</small>
+    <label class="field" style="margin-top:8px"><span>목표 용량 자동 맞추기</span>
+     <select id="convTargetMb">
+      <option value="0" selected>제한 없음 (화질 기준)</option>
+      <option value="2">2 MB 이하로 자동 맞추기</option>
+      <option value="5">5 MB 이하 (커뮤니티 추천)</option>
+      <option value="10">10 MB 이하</option>
+      <option value="custom">직접 입력 (MB)</option>
+     </select>
+    </label>
+    <label class="field" id="convCustomMbRow" hidden><span>최대 용량 (MB)</span><input type="number" id="convCustomMb" min="0.2" max="50" step="0.5" value="5"></label>
    </div>
    <div class="block">
     <h3>해상도</h3>
@@ -1503,7 +1526,7 @@ body.convmode .tools .add,body.convmode .tools [data-act="export"]{display:none}
     <label class="field" id="convMaxSizeRow" hidden><span>긴 변 최대 (px)</span><input type="number" id="convMaxSize" min="128" max="8000" step="10" value="1920"></label>
     <label class="field" id="convWidthRow" hidden><span>목표 가로 너비 (px)</span><input type="number" id="convTargetW" min="128" max="8000" step="10" value="1280"></label>
    </div>
-   <div class="block">
+   <div class="block" id="convGifBlock">
     <h3>GIF 애니메이션</h3>
     <label class="check"><span>움직이는 GIF 애니메이션 유지</span><input type="checkbox" id="convGifAnim" checked></label>
     <label class="field"><span>GIF 재생 속도</span>
@@ -1514,16 +1537,36 @@ body.convmode .tools .add,body.convmode .tools [data-act="export"]{display:none}
       <option value="2">2배속</option>
      </select>
     </label>
-    <small class="hint">GIF 파일은 애니메이션 WebP로, 일반 사진은 정지 WebP로 자동 변환돼요.</small>
+    <small class="hint">WebP 선택 시 GIF는 애니메이션 WebP로 자동 변환돼요.</small>
    </div>
    <div class="block">
     <h3>파일 이름</h3>
-    <label class="field"><span>접미사 (선택)</span><input type="text" id="convSuffix" maxlength="32" placeholder="예: _webp (비우면 원본명 유지)" autocomplete="off"></label>
+    <label class="field"><span>이름 방식</span>
+     <select id="convRenameMode">
+      <option value="keep" selected>원본 이름 유지</option>
+      <option value="batch">일괄 이름 변경 (날짜_행사명_001)</option>
+     </select>
+    </label>
+    <label class="field" id="convSuffixRow"><span>접미사 (선택)</span><input type="text" id="convSuffix" maxlength="32" placeholder="예: _edit (비우면 원본명 유지)" autocomplete="off"></label>
+    <div id="convBatchRenameWrap" hidden>
+     <label class="field"><span>기본 이름</span><input type="text" id="convRenameBase" maxlength="48" placeholder="예: 261220_행사명" autocomplete="off"></label>
+     <div class="row" style="gap:6px">
+      <label class="field" style="flex:1"><span>시작 번호</span><input type="number" id="convRenameStart" min="0" max="9999" value="1"></label>
+      <label class="field" style="flex:1"><span>자릿수</span>
+       <select id="convRenamePad">
+        <option value="2">2자리 (01)</option>
+        <option value="3" selected>3자리 (001)</option>
+        <option value="4">4자리 (0001)</option>
+       </select>
+      </label>
+     </div>
+     <small class="hint" id="convRenamePreview">미리보기: 261220_행사명_001.webp</small>
+    </div>
    </div>
   </div>
   <div id="convActions">
    <button class="btn primary" id="convRunBtn" data-act="convRun" disabled><i data-ico="RefreshCw"></i>전체 WebP로 변환</button>
-   <button class="btn" id="convSaveZipBtn" data-act="convSaveZip" disabled><i data-ico="Download"></i>WebP 일괄 저장</button>
+   <button class="btn" id="convSaveZipBtn" data-act="convSaveZip" disabled><i data-ico="Download"></i>일괄 저장</button>
   </div>
  </aside>
 </section>
@@ -1541,6 +1584,8 @@ body.convmode .tools .add,body.convmode .tools [data-act="export"]{display:none}
     <button data-act="pdfSubMode" data-v="edit">PDF 편집</button>
    </div>
    <div class="group">
+    <button class="ib" id="pdfUndoBtn" data-act="pdfUndo" title="되돌리기 (Ctrl+Z)" disabled><i data-ico="Undo2"></i></button>
+    <button class="ib" id="pdfRedoBtn" data-act="pdfRedo" title="다시 실행 (Ctrl+Shift+Z)" disabled><i data-ico="Redo2"></i></button>
     <button class="btn" data-act="pdfAddImg" style="height:32px;padding:0 10px;font-size:.82rem"><i data-ico="ImagePlus"></i>이미지 추가</button>
     <button class="btn primary" data-act="pdfAddFile" style="height:32px;padding:0 12px;font-size:.82rem"><i data-ico="Plus"></i>PDF 열기</button>
    </div>
@@ -5134,9 +5179,11 @@ async function action(k,v){
  case 'pdfSelNone':PDF.pages.forEach(p=>p.sel=false);pdfRender();break;
  case 'pdfDelSel':pdfDeleteSelected();break;
  case 'pdfClear':pdfClearAll();break;
- case 'pdfRotAll':PDF.pages.forEach(p=>p.rot=(p.rot+(+v)+360)%360);pdfRender();break;
- case 'pdfRotSel':{const sc=$('pdfEditScope').value;PDF.pages.forEach(p=>{if(sc==='all'||p.sel)p.rot=(p.rot+(+v)+360)%360});pdfRender();break}
- case 'pdfReverse':PDF.pages.reverse();pdfRender();break;
+ case 'pdfUndo':pdfUndo();break;
+ case 'pdfRedo':pdfRedo();break;
+ case 'pdfRotAll':if(PDF.pages.length){pdfPushUndo();PDF.pages.forEach(p=>p.rot=(p.rot+(+v)+360)%360);pdfRender()}break;
+ case 'pdfRotSel':{const sc=$('pdfEditScope').value;if(PDF.pages.some(p=>sc==='all'||p.sel)){pdfPushUndo();PDF.pages.forEach(p=>{if(sc==='all'||p.sel)p.rot=(p.rot+(+v)+360)%360});pdfRender()}break}
+ case 'pdfReverse':if(PDF.pages.length>1){pdfPushUndo();PDF.pages.reverse();pdfRender()}break;
  case 'pdfExport':await pdfExportCurrent();break;
  case 'convAdd':$('convFileInput').click();break;
  case 'convAddFolder':$('convFolderInput').click();break;
@@ -9318,13 +9365,48 @@ function setConvMode(on){
  }
 }
 
+function convFmtMeta(fmt){
+ if(fmt==='jpg')return {ext:'jpg',mime:'image/jpeg',label:'JPG',lossy:true};
+ if(fmt==='png')return {ext:'png',mime:'image/png',label:'PNG',lossy:false};
+ return {ext:'webp',mime:'image/webp',label:'WebP',lossy:true};
+}
+
+function convMakeOutName(item,idx,opts){
+ const ext=convFmtMeta(opts.format).ext;
+ if(opts.renameMode==='batch'){
+  const base=(opts.renameBase||'photo').replace(/[\\/:*?"<>|]/g,'').trim()||'photo';
+  const num=String(opts.renameStart+idx).padStart(opts.renamePad,'0');
+  return base+'_'+num+'.'+ext;
+ }
+ const origBase=(item.name.replace(/\.[^.]+$/,'')||'image')+(opts.suffix||'');
+ return origBase+'.'+ext;
+}
+
 function convSyncSettings(){
+ const fmt=$('convFormat').value||'webp';
+ const meta=convFmtMeta(fmt);
  const q=Math.max(10,Math.min(100,+$('convQuality').value||86));
+ $('convQualLabel').textContent=meta.label+' 품질';
  $('convQualVal').textContent=q+'%';
+ $('convQualWrap').hidden=!meta.lossy;
+ $('convPngHint').hidden=meta.lossy;
+ $('convGifBlock').hidden=fmt!=='webp';
  for(const b of all('[data-act=convPresetQ]'))b.classList.toggle('active',+b.dataset.v===q);
+ const mbMode=$('convTargetMb').value;
+ $('convCustomMbRow').hidden=mbMode!=='custom';
  const mode=$('convResize').value;
  $('convMaxSizeRow').hidden=mode!=='max';
  $('convWidthRow').hidden=mode!=='width';
+ const rMode=$('convRenameMode').value;
+ $('convSuffixRow').hidden=rMode==='batch';
+ $('convBatchRenameWrap').hidden=rMode!=='batch';
+ if(rMode==='batch'){
+  const base=($('convRenameBase').value||'261220_행사명').replace(/[\\/:*?"<>|]/g,'').trim()||'261220_행사명';
+  const start=Math.max(0,parseInt($('convRenameStart').value,10)||1);
+  const pad=parseInt($('convRenamePad').value,10)||3;
+  $('convRenamePreview').textContent='미리보기: '+base+'_'+String(start).padStart(pad,'0')+'.'+meta.ext;
+ }
+ if($('convRunBtn'))$('convRunBtn').innerHTML=ico('RefreshCw')+'전체 '+meta.label+'로 변환';
 }
 
 function convIsImageFile(f){
@@ -9397,10 +9479,53 @@ function convTargetDims(sw,sh,mode,maxSize,targetW){
  return {w:sw,h:sh};
 }
 
-async function convConvertOne(item,opts){
- const base=(item.name.replace(/\.[^.]+$/,'')||'image')+(opts.suffix||'');
- item.outName=base+'.webp';
- if(item.isGif&&opts.gifAnim&&typeof ImageDecoder==='function'){
+async function convEncodeFit(bmp,ow,oh,meta,quality,maxBytes){
+ let w=ow,h=oh;
+ const draw=(tw,th)=>{
+  const c=document.createElement('canvas');c.width=tw;c.height=th;
+  const ctx=c.getContext('2d');
+  ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+  if(meta.mime==='image/jpeg'){ctx.fillStyle='#ffffff';ctx.fillRect(0,0,tw,th)}
+  ctx.drawImage(bmp,0,0,tw,th);
+  return c;
+ };
+ const toBlob=(c,q)=>new Promise(ok=>c.toBlob(ok,meta.mime,meta.lossy?q:undefined));
+ let c=draw(w,h);
+ let blob=await toBlob(c,quality);
+ if(!blob){c.width=c.height=1;throw new Error(meta.label+' 인코딩 실패')}
+ if(maxBytes>0&&blob.size>maxBytes){
+  if(meta.lossy){
+   let lo=0.20,hi=quality,best=null;
+   for(let step=0;step<7;step++){
+    const mid=(lo+hi)/2;
+    const b=await toBlob(c,mid);
+    if(!b)break;
+    if(b.size<=maxBytes){best=b;lo=mid}else{hi=mid}
+   }
+   if(best){blob=best}
+   else{
+    blob=await toBlob(c,0.20)||blob;
+   }
+  }
+  let scaleStep=0;
+  while(blob.size>maxBytes&&scaleStep<6&&Math.max(w,h)>320){
+   scaleStep++;
+   c.width=c.height=1;
+   w=Math.max(2,Math.round(w*0.84));h=Math.max(2,Math.round(h*0.84));
+   c=draw(w,h);
+   const qTry=meta.lossy?Math.min(quality,0.82):undefined;
+   const b=await toBlob(c,qTry);
+   if(b)blob=b;else break;
+  }
+ }
+ c.width=c.height=1;
+ return {blob,w,h};
+}
+
+async function convConvertOne(item,idx,opts){
+ const meta=convFmtMeta(opts.format);
+ item.outName=convMakeOutName(item,idx,opts);
+ if(opts.format==='webp'&&item.isGif&&opts.gifAnim&&typeof ImageDecoder==='function'){
   let decoder=null;
   try{
    const ab=await item.file.arrayBuffer();
@@ -9438,27 +9563,31 @@ async function convConvertOne(item,opts){
   const sw=bmp.width,sh=bmp.height;
   item.w=sw;item.h=sh;
   const {w:ow,h:oh}=convTargetDims(sw,sh,opts.resize,opts.maxSize,opts.targetW);
-  const c=document.createElement('canvas');c.width=ow;c.height=oh;
-  const ctx=c.getContext('2d');
-  ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
-  ctx.drawImage(bmp,0,0,ow,oh);
-  const blob=await new Promise(ok=>c.toBlob(ok,'image/webp',opts.quality));
-  c.width=c.height=1;
-  if(!blob)throw new Error('WebP 인코딩 실패');
-  return {blob,w:ow,h:oh,frames:1};
+  const res=await convEncodeFit(bmp,ow,oh,meta,opts.quality,opts.maxBytes);
+  return {blob:res.blob,w:res.w,h:res.h,frames:1};
  }finally{bmp.close?.()}
 }
 
 async function convRunAll(){
  if(!CV.items.length||busy)return;
+ const fmt=$('convFormat').value||'webp';
+ const meta=convFmtMeta(fmt);
+ const mbSel=$('convTargetMb').value;
+ const maxMb=mbSel==='custom'?(parseFloat($('convCustomMb').value)||0):(parseFloat(mbSel)||0);
  const opts={
+  format:fmt,
   quality:Math.max(0.1,Math.min(1,(+$('convQuality').value||86)/100)),
+  maxBytes:maxMb>0?Math.round(maxMb*1024*1024):0,
   resize:$('convResize').value,
   maxSize:+$('convMaxSize').value||1920,
   targetW:+$('convTargetW').value||1280,
   gifAnim:$('convGifAnim').checked,
   gifSpeed:parseFloat($('convGifSpeed').value)||1,
-  suffix:($('convSuffix').value||'').replace(/[\/:*?"<>|]/g,'').trim()
+  suffix:($('convSuffix').value||'').replace(/[\/:*?"<>|]/g,'').trim(),
+  renameMode:$('convRenameMode').value,
+  renameBase:($('convRenameBase').value||'').replace(/[\/:*?"<>|]/g,'').trim(),
+  renameStart:Math.max(0,parseInt($('convRenameStart').value,10)||1),
+  renamePad:parseInt($('convRenamePad').value,10)||3
  };
  task(true);
  let okCount=0;
@@ -9468,10 +9597,10 @@ async function convRunAll(){
    const it=CV.items[i];
    it.status='busy';it.err='';
    convRender();
-   progress('WebP 변환 중  '+(i+1)+' / '+CV.items.length,i/CV.items.length);
+   progress(meta.label+' 변환 중  '+(i+1)+' / '+CV.items.length,i/CV.items.length);
    await tick();
    try{
-    const res=await convConvertOne(it,opts);
+    const res=await convConvertOne(it,i,opts);
     if(it.outUrl)URL.revokeObjectURL(it.outUrl);
     it.outBlob=res.blob;it.outUrl=URL.createObjectURL(res.blob);
     it.outW=res.w;it.outH=res.h;it.frames=res.frames;it.status='done';
@@ -9483,7 +9612,7 @@ async function convRunAll(){
    convRender();
   }
   if(cancelled)say('변환을 취소했어요.');
-  else say(okCount+'개 파일을 WebP로 변환했어요.');
+  else say(okCount+'개 파일을 '+meta.label+'로 변환했어요.');
  }finally{
   task(false);
   convRender();
@@ -9513,8 +9642,9 @@ async function convSaveAll(){
    entry.push(new Uint8Array(await it.outBlob.arrayBuffer()),true);
   }
   zip.end();
-  download(new Blob(chunks,{type:'application/zip'}),'ApertureWorld_WebP_Converted.zip');
-  say(done.length+'개 WebP 파일을 ZIP으로 저장했어요.');
+  const fmtLbl=convFmtMeta($('convFormat').value||'webp').label;
+  download(new Blob(chunks,{type:'application/zip'}),'ApertureWorld_'+fmtLbl+'_Converted.zip');
+  say(done.length+'개 '+fmtLbl+' 파일을 ZIP으로 저장했어요.');
  }catch(e){say(e.message||'ZIP 저장에 실패했어요.')}
  finally{task(false)}
 }
@@ -9527,7 +9657,7 @@ function convRender(){
  $('convCountBadge').textContent=n+'개';
  $('convRunBtn').disabled=n===0;
  $('convSaveZipBtn').disabled=done.length===0;
- $('convSaveZipBtn').innerHTML=ico('Download')+(done.length>1?'ZIP 일괄 저장 ('+done.length+'개)':'WebP 저장하기');
+ $('convSaveZipBtn').innerHTML=ico('Download')+(done.length>1?'ZIP 일괄 저장 ('+done.length+'개)':convFmtMeta($('convFormat').value||'webp').label+' 저장하기');
  const origSum=done.reduce((s,x)=>s+x.origSize,0),outSum=done.reduce((s,x)=>s+x.outBlob.size,0);
  if(done.length&&origSum>0){
   const diff=origSum-outSum,pct=Math.round((diff/origSum)*100);
@@ -9566,8 +9696,16 @@ function convRender(){
  }).join('');
 }
 
+$('convFormat').addEventListener('change',convSyncSettings);
 $('convQuality').addEventListener('input',convSyncSettings);
+$('convTargetMb').addEventListener('change',convSyncSettings);
+$('convCustomMb').addEventListener('input',convSyncSettings);
 $('convResize').addEventListener('change',convSyncSettings);
+$('convRenameMode').addEventListener('change',convSyncSettings);
+$('convRenameBase').addEventListener('input',convSyncSettings);
+$('convRenameStart').addEventListener('input',convSyncSettings);
+$('convRenamePad').addEventListener('change',convSyncSettings);
+convSyncSettings();
 $('convFileInput').addEventListener('change',e=>{if(e.target.files?.length)convAddFiles(e.target.files);e.target.value=''});
 $('convFolderInput').addEventListener('change',e=>{if(e.target.files?.length)convAddFiles(e.target.files);e.target.value=''});
 const convStageEl=$('convStage');
@@ -10057,7 +10195,11 @@ async function analyzeAllCullSharpness(){
 }
 
 // === Dedicated PDF Studio (Merge / Split / Edit) ===
-const PDF={active:false,subMode:'merge',docs:[],pages:[],nextId:1,dragIdx:null,stamp:null};
+const PDF={active:false,subMode:'merge',docs:[],pages:[],nextId:1,dragIdx:null,stamp:null,undo:[],redo:[]};
+function pdfSnap(){return PDF.pages.map(p=>({...p}))}
+function pdfPushUndo(){PDF.undo.push(pdfSnap());if(PDF.undo.length>40)PDF.undo.shift();PDF.redo=[]}
+function pdfUndo(){if(!PDF.undo.length)return;PDF.redo.push(pdfSnap());PDF.pages=PDF.undo.pop();pdfRender();say('PDF 작업을 되돌렸어요.')}
+function pdfRedo(){if(!PDF.redo.length)return;PDF.undo.push(pdfSnap());PDF.pages=PDF.redo.pop();pdfRender();say('PDF 작업을 다시 실행했어요.')}
 if(typeof pdfjsLib!=='undefined'&&pdfjsLib.GlobalWorkerOptions){
  pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 }
@@ -10177,12 +10319,16 @@ async function pdfHandleDrop(files){
 
 function pdfDeleteSelected(){
  const before=PDF.pages.length;
+ if(!PDF.pages.some(p=>p.sel))return;
+ pdfPushUndo();
  PDF.pages=PDF.pages.filter(p=>!p.sel);
- if(PDF.pages.length<before){pdfRender();say((before-PDF.pages.length)+'페이지를 삭제했어요.')}
+ if(PDF.pages.length<before){pdfRender();say((before-PDF.pages.length)+'페이지를 삭제했어요. (Ctrl+Z로 되돌리기)')}
 }
 
 function pdfClearAll(){
- PDF.docs=[];PDF.pages=[];pdfRender();
+ if(!PDF.pages.length)return;
+ pdfPushUndo();
+ PDF.pages=[];pdfRender();say('모든 페이지를 비웠어요. (Ctrl+Z로 되돌리기)');
 }
 
 function pdfRender(){
@@ -10192,6 +10338,8 @@ function pdfRender(){
  $('pdfPageBadge').hidden=n===0;
  $('pdfPageBadge').textContent=n+'쪽';
  $('pdfExportBtn').disabled=n===0;
+ if($('pdfUndoBtn'))$('pdfUndoBtn').disabled=PDF.undo.length===0;
+ if($('pdfRedoBtn'))$('pdfRedoBtn').disabled=PDF.redo.length===0;
  $('pdfStatusBadge').textContent=n?(selCount?selCount+'쪽 선택':'총 '+n+'쪽'):'대기 중';
  $('pdfSummaryText').textContent='총 '+n+'페이지'+(selCount?' · '+selCount+'페이지 선택됨':'');
  $('pdfGrid').innerHTML=PDF.pages.map((p,i)=>{
@@ -10381,11 +10529,11 @@ pdfGridEl.addEventListener('click',e=>{
  const actName=btnEl.dataset.pdfact,i=+btnEl.dataset.pidx;
  if(!PDF.pages[i])return;
  if(actName==='toggle'){PDF.pages[i].sel=!PDF.pages[i].sel}
- else if(actName==='rot'){PDF.pages[i].rot=(PDF.pages[i].rot+90)%360}
- else if(actName==='dup'){PDF.pages.splice(i+1,0,{...PDF.pages[i],id:PDF.nextId++,sel:false})}
- else if(actName==='del'){PDF.pages.splice(i,1)}
- else if(actName==='left'&&i>0){[PDF.pages[i-1],PDF.pages[i]]=[PDF.pages[i],PDF.pages[i-1]]}
- else if(actName==='right'&&i<PDF.pages.length-1){[PDF.pages[i+1],PDF.pages[i]]=[PDF.pages[i],PDF.pages[i+1]]}
+ else if(actName==='rot'){pdfPushUndo();PDF.pages[i].rot=(PDF.pages[i].rot+90)%360}
+ else if(actName==='dup'){pdfPushUndo();PDF.pages.splice(i+1,0,{...PDF.pages[i],id:PDF.nextId++,sel:false})}
+ else if(actName==='del'){pdfPushUndo();PDF.pages.splice(i,1);say('페이지를 삭제했어요. (Ctrl+Z로 되돌리기)')}
+ else if(actName==='left'&&i>0){pdfPushUndo();[PDF.pages[i-1],PDF.pages[i]]=[PDF.pages[i],PDF.pages[i-1]]}
+ else if(actName==='right'&&i<PDF.pages.length-1){pdfPushUndo();[PDF.pages[i+1],PDF.pages[i]]=[PDF.pages[i],PDF.pages[i+1]]}
  pdfRender();
 });
 pdfGridEl.addEventListener('dragstart',e=>{
@@ -10403,7 +10551,7 @@ pdfGridEl.addEventListener('drop',e=>{
  all('.pdfCard.over').forEach(x=>x.classList.remove('over'));
  if(card){
   const to=+card.dataset.pidx;
-  if(to!==PDF.dragIdx){const [moved]=PDF.pages.splice(PDF.dragIdx,1);PDF.pages.splice(to,0,moved);pdfRender()}
+  if(to!==PDF.dragIdx){pdfPushUndo();const [moved]=PDF.pages.splice(PDF.dragIdx,1);PDF.pages.splice(to,0,moved);pdfRender()}
  }
  PDF.dragIdx=null;
 });
@@ -10432,5 +10580,18 @@ document.addEventListener('keydown',e=>{
   const m=$('brandEggMenu');if(m&&!m.hidden){m.hidden=true;const b=$('brandBtn');if(b)b.setAttribute('aria-expanded','false');}
  }
 });
+
+window.addEventListener('keydown',e=>{
+ if(!PDF.active)return;
+ const tag=(e.target?.tagName||'').toLowerCase();
+ if(tag==='input'||tag==='textarea'||tag==='select')return;
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){
+  e.preventDefault();e.stopImmediatePropagation();
+  if(e.shiftKey)pdfRedo();else pdfUndo();
+ }else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='y'){
+  e.preventDefault();e.stopImmediatePropagation();
+  pdfRedo();
+ }
+},true);
 </script>
 </body></html>
