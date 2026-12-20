@@ -26,7 +26,7 @@ h1{font-size:1.33rem;line-height:1.15;font-weight:735;letter-spacing:-.043em}
 .seg button{font-size:.89rem;padding:7px 10px;color:var(--muted);border-radius:7px;line-height:1.35;flex:1}
 .seg button.active{background:var(--hover);color:var(--ink);box-shadow:0 1px 4px #0002}
 .seg button:hover,.plain:hover:not(:disabled){color:var(--ink)}
-#modes{position:absolute;left:50%;transform:translateX(-50%)}#modes button{min-width:105px}
+#modes{position:absolute;left:50%;transform:translateX(-50%)}#modes button{min-width:96px}
 #modes .active .ico{color:var(--accent)}
 .tools{gap:9px}.tools .vline{margin:0 9px 0 5px}
 .btn,.ib,.plain{font-size:.89rem;line-height:1.2}
@@ -954,6 +954,10 @@ body.convmode .tools .add,body.convmode .tools [data-act="export"]{display:none}
 .adjMaskRow.sel{border-color:var(--active);background:var(--tint)}
 .adjMaskRow .group{display:flex;align-items:center;gap:4px}
 .adjMaskRow .plain{font-size:.72rem;padding:2px 6px}
+.gHistBox{display:flex;flex-direction:column;gap:5px}
+.gHistBox canvas{display:block;width:100%;height:78px;border-radius:8px;background:rgba(8,10,14,.88);border:1px solid var(--hair)}
+.gHistMeta{display:flex;align-items:center;justify-content:space-between;font-size:.72rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.gHistMeta .warn{color:#ff6b6b;font-weight:700}
 .irisHdr{font-size:.71rem;font-weight:600;color:var(--muted);text-align:center;padding-block:0}
 .irisPair{background:var(--well);border:1.5px solid var(--hair);border-radius:9px;color:var(--muted);height:auto;min-height:52px;cursor:pointer;position:relative}
 .irisPair:hover,.irisPair:focus-visible{border-color:var(--edge)}
@@ -985,7 +989,7 @@ body.convmode .tools .add,body.convmode .tools [data-act="export"]{display:none}
 <header>
  <div class="brand" id="brandBtn" data-act="brandMenu" role="button" tabindex="0" aria-haspopup="menu" aria-expanded="false"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4IiByb2xlPSJpbWciIGFyaWEtbGFiZWxsZWRieT0iYXBwbmFtZSI+Cjx0aXRsZSBpZD0iYXBwbmFtZSI+QXBlcnR1cmUgV29ybGQgwrcg7Y+s7YagIOyLnOuurOugiOydtO2EsDwvdGl0bGU+CjxkZWZzPgogIDxsaW5lYXJHcmFkaWVudCBpZD0iaW5rIiB4MT0iMC4xIiB5MT0iMCIgeDI9IjAuODUiIHkyPSIxIj4KICAgIDxzdG9wIG9mZnNldD0iMCUiIHN0b3AtY29sb3I9IiM2MGE1ZmEiLz48c3RvcCBvZmZzZXQ9IjU1JSIgc3RvcC1jb2xvcj0iIzNiODJmNiIvPjxzdG9wIG9mZnNldD0iMTAwJSIgc3RvcC1jb2xvcj0iIzFkNGVkOCIvPgogIDwvbGluZWFyR3JhZGllbnQ+CiAgPHBhdGggaWQ9ImJsYWRlIiBkPSJNNDMuMiA2LjlBNjAuOCA2MC44IDAgMCAxIDEwNS4zIDE5LjRRMTA1LjEgMzYgOTguNiA0OS4yQTM3LjYgMzcuNiAwIDAgMCA3My40IDI3LjZRNjEgMTQgNDMuMiA2LjlaIi8+CjwvZGVmcz4KPGcgZmlsbD0idXJsKCNpbmspIj4KICA8dXNlIGhyZWY9IiNibGFkZSIvPjx1c2UgaHJlZj0iI2JsYWRlIiB0cmFuc2Zvcm09InJvdGF0ZSg3MiA2NCA2NCkiLz48dXNlIGhyZWY9IiNibGFkZSIgdHJhbnNmb3JtPSJyb3RhdGUoMTQ0IDY0IDY0KSIvPjx1c2UgaHJlZj0iI2JsYWRlIiB0cmFuc2Zvcm09InJvdGF0ZSgyMTYgNjQgNjQpIi8+PHVzZSBocmVmPSIjYmxhZGUiIHRyYW5zZm9ybT0icm90YXRlKDI4OCA2NCA2NCkiLz4KPC9nPgo8Y2lyY2xlIGN4PSI2NCIgY3k9IjY0IiByPSIzNC41IiBmaWxsPSJub25lIiBzdHJva2U9IiM2MGE1ZmEiIHN0cm9rZS13aWR0aD0iMS41IiBzdHJva2Utb3BhY2l0eT0iMC4zOCIvPgo8ZyBmaWxsPSIjNjBhNWZhIiB0cmFuc2Zvcm09InRyYW5zbGF0ZSg2NCA2NCkgc2tld1goLTEwKSB0cmFuc2xhdGUoLTY0IC02NCkiPgogIDxwYXRoIGZpbGwtcnVsZT0iZXZlbm9kZCIgZD0iTTU5LjIgNDRINjguOEw4MS41IDg0SDcxLjZMNjkuMSA3NS40SDU4LjlMNTYuNCA4NEg0Ni41Wk02MS4xIDY3LjhINjYuOUw2NCA1NS44WiIvPgo8L2c+Cjwvc3ZnPgo=" alt="A"><div><h1>Aperture World</h1><small>포토 시뮬레이터</small></div></div>
  <div id="brandEggMenu" class="brandEggMenu" hidden role="menu"><button type="button" data-act="studio" role="menuitem"><i data-ico="Film"></i><span><b>로고 무비</b><small>3D 시네마틱 타이틀 제작</small></span></button><button type="button" data-act="pdf" role="menuitem"><i data-ico="FileText"></i><span><b>PDF 스튜디오</b><small>병합 · 분할 · 워터마크 편집</small></span></button></div>
- <nav id="modes" class="seg"><button data-act="cull"><i data-ico="CheckSquare"></i>선별</button><button data-act="single" class="active"><i data-ico="Image"></i>프레임/보정</button><button data-act="collage"><i data-ico="Grid2X2"></i>콜라주</button><button data-act="gif"><i data-ico="Film"></i>GIF</button><button data-act="convert"><i data-ico="RefreshCw"></i>컨버트</button></nav>
+ <nav id="modes" class="seg"><button data-act="cull"><i data-ico="CheckSquare"></i>선별</button><button data-act="quickMode"><i data-ico="WandSparkles"></i>딸깍 보정</button><button data-act="single" class="active"><i data-ico="Image"></i>프레임/보정</button><button data-act="collage"><i data-ico="Grid2X2"></i>콜라주</button><button data-act="gif"><i data-ico="Film"></i>GIF</button><button data-act="convert"><i data-ico="RefreshCw"></i>컨버트</button></nav>
  <div class="tools"><button class="ib help" data-act="help" title="사용법 및 단축키 (?)"><i data-ico="CircleHelp"></i></button><button class="ib" id="light" title="화면 모드 변경" data-act="light"><i data-ico="Sun"></i></button><span class="vline"></span>
  <button class="btn add" data-act="addFolder" title="폴더째로 사진 추가" aria-label="폴더 선택"><i data-ico="FolderOpen"></i>폴더</button>
  <button class="btn add" data-act="add" title="사진 추가 (Ctrl+O)" aria-label="사진 추가"><i data-ico="Plus"></i>사진 추가</button>
@@ -4886,7 +4890,7 @@ function fit(){
  $('zoomcaption').textContent=Math.round(100*w/(+out.dataset.width||out.width))+'%'
 }
 function setZoom(z){zoom=clamp(z,.32,8);if(Math.abs(zoom-1)<.03)zoom=1;if(zoom<=1)dx=dy=0;fit()}
-function paint(minis=false){refresh||=minis;if(!queued)queued=requestAnimationFrame(()=>{queued=0;paintNow();if(refresh)paintMinis();refresh=false})}
+function paint(minis=false){refresh||=minis;if(!queued)queued=requestAnimationFrame(()=>{queued=0;paintNow();drawGradeHist();if(refresh)paintMinis();refresh=false})}
 function startGrid(out,l,w,h){
  const g=prepare(out,w,h);g.scale(w/l.width,h/l.height);g.fillStyle=S.c.bg;g.fillRect(0,0,l.width,l.height);return g
 }
@@ -5133,9 +5137,18 @@ function gridPanel(){
  range('p.cx','가로 위치',0,100)+range('p.cy','세로 위치',0,100)+
  cols(btn('coPhotoReset','크기·위치 초기화','','btn',''),btn('add','사진 추가','Plus'))):'')
 }
-const tabs={frame:['프레임','Frame',framePanel],grade:['보정','SlidersHorizontal',gradePanel],meta:['EXIF','Camera',metaPanel],crop:['크롭','Crop',cropPanel],mark:['워터마크','Stamp',markPanel],grid:['콜라주','Grid2X2',gridPanel]};
+const tabs={frame:['프레임','Frame',framePanel],quick:['딸깍 보정','WandSparkles',quickPanel],grade:['보정','SlidersHorizontal',gradePanel],meta:['EXIF','Camera',metaPanel],crop:['크롭','Crop',cropPanel],mark:['워터마크','Stamp',markPanel],grid:['콜라주','Grid2X2',gridPanel]};
 function panelUI(top=false){
  const target=$('panel'),scroll=top?0:target.scrollTop,opened=Object.fromEntries(all('details',target).map(d=>[d.id,d.open]));
+ if(S.quickMode&&!S.co){
+  $('tabs').hidden=true;
+  all('#modes button').forEach(b=>b.classList.toggle('active',b.dataset.act==='quickMode'));
+  target.innerHTML=quickPanel();
+  target.scrollTop=scroll;
+  return;
+ }
+ $('tabs').hidden=false;
+ if(!C.active&&!G.active&&!CV.active&&!PDF.active){all('#modes button').forEach(b=>b.classList.toggle('active',b.dataset.act===(S.co?'collage':'single')))}
  const list=S.co?['grid','frame','mark']:['frame','grade','meta','crop','mark'];if(!list.includes(S.tab))S.tab=list[0];
  $('tabs').innerHTML=list.map(k=>'<button data-act="tab" data-v="'+k+'" role="tab" aria-selected="'+(S.tab===k)+'" class="'+(S.tab===k?'active':'')+'">'+ico(tabs[k][1])+tabs[k][0]+'</button>').join('');
  target.innerHTML=tabs[S.tab][2]()+'<div id="smallTools" class="block">'+cols(btn('saved','프리셋 관리','Bookmark'),btn('reset','초기화','RotateCcw'))+btn('help','사용법 및 단축키','CircleHelp')+'</div>';
@@ -5378,8 +5391,9 @@ async function action(k,v,el=null){
  switch(k){
  case 'add':$('photos').click();break;
  case 'sample':await addSamples();break;
- case 'single':case 'collage':if(C.active)setCullMode(false);if(G.active)setGifMode(false);if(CV.active)setConvMode(false);if(PDF.active)setPdfMode(false);S.co=k==='collage';S.tab=S.co?'grid':'frame';resetView();sync(true);break;
- case 'gif':setGifMode(true);setGifSubMode('video');break;
+ case 'quickMode':if(C.active)setCullMode(false);if(G.active)setGifMode(false);if(CV.active)setConvMode(false);if(PDF.active)setPdfMode(false);S.co=false;S.quickMode=true;resetView();sync(true);break;
+ case 'single':case 'collage':if(C.active)setCullMode(false);if(G.active)setGifMode(false);if(CV.active)setConvMode(false);if(PDF.active)setPdfMode(false);S.quickMode=false;S.co=k==='collage';S.tab=S.co?'grid':'frame';resetView();sync(true);break;
+ case 'gif':S.quickMode=false;setGifMode(true);setGifSubMode('video');break;
  case 'brandMenu':{const m=$('brandEggMenu');if(m){const open=m.hidden;m.hidden=!open;const b=$('brandBtn');if(b)b.setAttribute('aria-expanded',String(open));}break;}
  case 'studio':{const m=$('brandEggMenu');if(m)m.hidden=true;const b=$('brandBtn');if(b)b.setAttribute('aria-expanded','false');setGifMode(true);setGifSubMode('motion');break;}
  case 'convert':setConvMode(true);break;
@@ -5461,10 +5475,13 @@ async function action(k,v,el=null){
  case 'lutOpen':$('lutFileInput').click();break;
  case 'lutClear':checkpoint();S.lut=null;if(CM.ref)CM.active=false;gradeCache.clear();panelUI();paint(true);say('적용된 3D LUT를 해제했습니다.');break;
  case 'cmOpen':$('cmRefInput').click();break;
- case 'cmClear':checkpoint();clearColorMatch();break;
+ case 'cmClear':checkpoint();QK.applied=false;QK.baseG=QK.wbG=null;clearColorMatch();break;
  case 'cmReapply':checkpoint();await applyColorMatch(true);break;
  case 'cmExportCube':exportColorMatchCube();break;
  case 'aiAutoWb':await runAiFaceAutoWb();break;
+ case 'quickRun':await runQuickClick();break;
+ case 'gHistToggle':{gHistMode=gHistMode==='rgb'?'luma':'rgb';drawGradeHist();break}
+ case 'quickClear':{checkpoint();if(QK.baseG)Object.assign(S.g,QK.baseG);QK.applied=false;QK.strength=100;QK.baseG=QK.wbG=null;clearColorMatch();gradeCache.clear();panelUI();paint(true);say('딸깍 보정을 해제했습니다.');break}
  case 'aiAutoMaskFaces':await runAiAutoMaskFaces();break;
  case 'aiSmartCrop':await runAiSmartCrop();break;
  case 'aiSegBokeh':await runAiSegBokeh();break;
@@ -8044,7 +8061,7 @@ async function sendPassedToConverter(){
  await addFiles(outFiles);
 }
 
-function setCullMode(on){
+function setCullMode(on){if(on)S.quickMode=false;
  C.active=!!on;
  document.body.classList.toggle('culling',C.active);
  document.body.classList.toggle('cull-grid',C.active&&C.viewMode==='grid');
@@ -8185,7 +8202,7 @@ const G={
 
 const gifVid=$('gifVideo');
 
-function setGifMode(on){
+function setGifMode(on){if(on)S.quickMode=false;
  G.active=!!on;
  document.body.classList.toggle('gifmode',G.active);
  act('gif').classList.toggle('active',G.active);
@@ -10397,7 +10414,7 @@ async function pmExport(){
 // === Dedicated WebP Convert Mode ===
 const CV={active:false,items:[],nextId:1};
 
-function setConvMode(on){
+function setConvMode(on){if(on)S.quickMode=false;
  CV.active=!!on;
  document.body.classList.toggle('convmode',CV.active);
  const b=act('convert');
@@ -10808,12 +10825,115 @@ function adjMaskPanel(p){
    rEl('sharp','선명도',sel.sharp||0,0,100)
   ):hint('<b>원형 추가</b>나 <b>브러시 칠하기</b>를 눌러 사진 위를 드래그하면 원하는 부위만 따로 밝기·색감·선명도를 조절할 수 있어요.')));
 }
+const QK={applied:false,strength:100,baseLutAmt:100,baseG:null,wbG:null};
+function applyQuickStrength(pct){
+ QK.strength=clamp(Math.round(pct),0,100);
+ const k=QK.strength/100;
+ if(QK.applied){
+  S.g.lutAmt=Math.round((QK.baseLutAmt??100)*k);
+  if(QK.baseG&&QK.wbG){
+   for(const key of ['exp','con','sat','temp','tint']){
+    const b=QK.baseG[key]||0,w=QK.wbG[key]||0;
+    S.g[key]=Math.round(b+(w-b)*k);
+   }
+  }
+  gradeCache.clear();paint(true);
+ }
+}
+async function runQuickClick(){
+ const p=photo();
+ if(!p){say('먼저 보정할 사진을 불러와 주세요.');return}
+ if(!CM.ref){$('cmRefInput').click();return}
+ checkpoint();
+ const prevAutoWb=CM.autoWbAfter;
+ CM.autoWbAfter=false;
+ try{
+  // Snapshot before auto-WB so strength slider cleanly blends BOTH color match & auto-WB
+  const baseG={exp:S.g.exp||0,con:S.g.con||0,sat:S.g.sat||0,temp:S.g.temp||0,tint:S.g.tint||0};
+  S.g.gradeScope='all';
+  await applyColorMatch(true);
+  const baseLutAmt=S.g.lutAmt>0?S.g.lutAmt:85;
+  await runAiFaceAutoWb(true);
+  const wbG={exp:S.g.exp||0,con:S.g.con||0,sat:S.g.sat||0,temp:S.g.temp||0,tint:S.g.tint||0};
+  QK.applied=true;QK.strength=100;QK.baseLutAmt=baseLutAmt;QK.baseG=baseG;QK.wbG=wbG;
+  S.g.lutAmt=baseLutAmt;
+  gradeCache.clear();panelUI();paint(true);
+  say('딸깍 보정 완료! 농도 슬라이더로 강도만 가볍게 조절해 보세요.',2800);
+ }catch(e){
+  say('딸깍 보정 실패 · '+(e.message||'오류가 발생했습니다.'),3200);
+ }finally{
+  CM.autoWbAfter=prevAutoWb;
+ }
+}
+function quickPanel(){
+ const pct=QK.strength;
+ return gradeHistBox()+block(title('딸깍 보정',QK.applied?btn('quickClear','초기화','RotateCcw','plain'):'')+
+  (CM.ref
+   ?('<div class="cmCard"><img class="cmThumb" src="'+CM.ref.thumb+'" alt=""><div class="cmInfo"><span class="cmName" title="'+esc(CM.ref.name)+'">'+esc(CM.ref.name)+'</span><div class="cmSwatches">'+CM.ref.swatches.map(c=>'<i style="background:'+c+'"></i>').join('')+'</div></div></div>'+
+     cols(btn('cmOpen','다른 레퍼런스','Image','btn'),btn('quickRun',QK.applied?'다시 딸깍!':'딸깍 보정 실행','WandSparkles','btn primary')))
+   :(btn('cmOpen','레퍼런스 사진 올리기','Image','btn primary')+
+     hint('원하는 색감의 레퍼런스 사진 1장을 올리면 준비 완료예요.')))+
+  (QK.applied
+   ?('<div class="field" style="margin-top:8px"><div class="row"><span>보정 농도</span><b id="quickAmtVal">'+pct+'%</b></div><input type="range" id="quickAmtIn" min="0" max="100" step="1" value="'+pct+'" style="--fill:'+pct+'%"></div>'+
+     hint('<b>레퍼런스 컬러 매칭 + 얼굴 기준 자동 WB·피부톤</b>이 한 번에 적용됐어요. Space로 전/후를 비교해 보세요.'))
+   :hint('레퍼런스 사진을 올린 뒤 버튼 한 번이면 <b>컬러 매칭</b>과 <b>얼굴 기준 자동 WB·피부톤 보정</b>이 순서대로 자동 실행됩니다.'))
+ );
+}
+let gHistMode='rgb';
+function gradeHistBox(){
+ return block(title('히스토그램 (HIST)','<button type="button" class="plain" data-act="gHistToggle" id="gHistModeBtn">'+(gHistMode==='luma'?'LUMA':'RGB')+'</button>')+
+  '<div class="gHistBox"><canvas id="gHistCanvas" width="256" height="84"></canvas><div class="gHistMeta" id="gHistMeta"><span>암부 0.0%</span><span>명부 0.0%</span></div></div>');
+}
+function drawGradeHist(){
+ if(S.co||(!S.quickMode&&S.tab!=='grade'))return;
+ const cvEl=$('gHistCanvas');if(!cvEl)return;
+ const p=photo();if(!p)return;
+ const rawImg=previewFor(p,true);if(!rawImg)return;
+ let graded=rawImg;
+ try{graded=getGradedImage(rawImg,p)}catch{}
+ let hist=null;
+ try{hist=computeCullHistogram(graded)}catch{return}
+ const modeBtn=$('gHistModeBtn');if(modeBtn)modeBtn.textContent=gHistMode==='luma'?'LUMA':'RGB';
+ const meta=$('gHistMeta');
+ if(meta){
+  const dc=hist.darkPct>=2?'warn':'',bc=hist.brightPct>=2?'warn':'';
+  meta.innerHTML='<span class="'+dc+'">암부 '+hist.darkPct.toFixed(1)+'%</span><span class="'+bc+'">명부 '+hist.brightPct.toFixed(1)+'%</span>';
+ }
+ const ctx=cvEl.getContext('2d');
+ const W=cvEl.width,H=cvEl.height,bins=64,bw=W/bins;
+ ctx.clearRect(0,0,W,H);
+ ctx.strokeStyle='rgba(255,255,255,0.08)';ctx.lineWidth=1;
+ for(let k=1;k<4;k++){const x=Math.round(W*k/4)+.5;ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke()}
+ const drawCurve=(arr,maxV,stroke,fill)=>{
+  if(!arr||!maxV)return;
+  ctx.beginPath();ctx.moveTo(0,H);
+  for(let i=0;i<bins;i++){
+   const v=arr[i]/maxV;
+   const x=(i+0.5)*bw,y=H-Math.pow(clamp(v,0,1),0.82)*(H-6)-2;
+   ctx.lineTo(x,y);
+  }
+  ctx.lineTo(W,H);ctx.closePath();
+  ctx.fillStyle=fill;ctx.fill();
+  ctx.strokeStyle=stroke;ctx.lineWidth=1.2;ctx.stroke();
+ };
+ if(gHistMode==='luma'){
+  const maxL=Math.max(1,...hist.l);
+  drawCurve(hist.l,maxL,'rgba(240,244,250,0.92)','rgba(220,228,240,0.36)');
+ }else{
+  const maxRGB=Math.max(1,...hist.r,...hist.g,...hist.b);
+  ctx.globalCompositeOperation='screen';
+  drawCurve(hist.r,maxRGB,'rgba(255,90,95,0.85)','rgba(255,80,85,0.34)');
+  drawCurve(hist.g,maxRGB,'rgba(78,220,130,0.85)','rgba(70,210,120,0.32)');
+  drawCurve(hist.b,maxRGB,'rgba(85,155,255,0.88)','rgba(75,145,255,0.34)');
+  ctx.globalCompositeOperation='source-over';
+ }
+}
 function gradePanel(){
  const p=photo(),mCount=p?.masks?.length||0;
  const lutPresets={none:'없음 (원본)',teal:'시네마 틸 & 오렌지',warm:'필름 웜 톤',cool:'쿨 매트',bw:'흑백 콘트라스트'};
  const maskModes={mosaic:'모자이크',blur:'가우시안 블러',emoji:'스티커 가림'};
  const stickers=['😊','⭐','🤍','🐾','🖤'];
- return  block(title('레퍼런스 컬러 매칭 (실험적인 기능)',CM.ref?btn('cmClear','해제','X','plain'):'')+
+ return gradeHistBox()+ block(title('레퍼런스 컬러 매칭 (실험적인 기능)',CM.ref?btn('cmClear','해제','X','plain'):'')+
   '<label class="row" style="gap:8px;cursor:pointer;font-size:.82rem;margin:2px 0 4px"><span>매칭 후 AI 색감 보정 이어서 적용</span><input type="checkbox" id="cmAutoWbIn"'+(CM.autoWbAfter?' checked':'')+'></label>'+
   (CM.ref
    ?('<div class="cmCard"><img class="cmThumb" src="'+CM.ref.thumb+'" alt=""><div class="cmInfo"><span class="cmName" title="'+esc(CM.ref.name)+'">'+esc(CM.ref.name)+'</span><div class="cmSwatches">'+CM.ref.swatches.map(c=>'<i style="background:'+c+'"></i>').join('')+'</div></div></div>'+
@@ -11659,6 +11779,10 @@ document.addEventListener('input',e=>{
   e.target.style.setProperty('--fill',((val-min)/(max-min)*100)+'%');
   const p=photo(),m=p?.adjMasks?.[adjSelIdx];
   if(m){checkpoint('adj_'+p.id+'_'+adjSelIdx+'_'+prop);m[prop]=val;const lbl=$('adj_'+prop+'Val');if(lbl)lbl.textContent=(val>0&&min<0?'+':'')+val+(prop==='feather'?'%':'');gradeCache.clear();paint(true)}
+ }else if(e.target?.id==='quickAmtIn'){
+  const val=+e.target.value;e.target.style.setProperty('--fill',val+'%');
+  const lbl=$('quickAmtVal');if(lbl)lbl.textContent=val+'%';
+  checkpoint('quickAmt');applyQuickStrength(val);
  }else if(e.target?.id==='irisDeep'){
   const p=photo();if(p)p.irisDeep=e.target.checked;
  }else if(e.target?.id==='aiRedEyeIn'){
@@ -14066,7 +14190,7 @@ if(typeof pdfjsLib!=='undefined'&&pdfjsLib.GlobalWorkerOptions){
  pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 }
 
-function setPdfMode(on){
+function setPdfMode(on){if(on)S.quickMode=false;
  PDF.active=!!on;
  document.body.classList.toggle('pdfmode',PDF.active);
  const b=act('pdf');
