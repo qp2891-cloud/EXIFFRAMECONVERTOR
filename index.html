@@ -935,7 +935,11 @@ body.convmode .tools .add,body.convmode .tools [data-act="export"]{display:none}
 .irisRange input{width:100%;margin:0}
 .irisRange span,.irisSummary{justify-content:space-between;font-size:.82rem}
 .irisRange b{color:var(--accent);font-variant-numeric:tabular-nums}
-.irisPair,.irisHdr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 54px;align-items:center;padding:4px;gap:5px;width:100%}
+.irisPair,.irisHdr{display:grid;grid-template-columns:22px minmax(0,1fr) minmax(0,1fr) 54px;align-items:center;padding:4px;gap:5px;width:100%}
+.irisPickBox{width:20px;height:20px;border-radius:6px;border:1.5px solid var(--edge);background:var(--raised);color:var(--muted);font-size:.68rem;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none;transition:background .12s,border-color .12s,color .12s}
+.irisPair.sel .irisPickBox{background:var(--active);border-color:var(--active);color:#fff}
+.irisPickBox .ico{width:12px;height:12px}
+.irisSumActs{display:flex;align-items:center;gap:6px}
 .irisHdr{font-size:.71rem;font-weight:600;color:var(--muted);text-align:center;padding-block:0}
 .irisPair{background:var(--well);border:1.5px solid var(--hair);border-radius:9px;color:var(--muted);height:auto;min-height:52px;cursor:pointer;position:relative}
 .irisPair:hover,.irisPair:focus-visible{border-color:var(--edge)}
@@ -5445,14 +5449,15 @@ async function action(k,v,el=null){
  case 'aiSegClear':{const p=photo();if(p){checkpoint();p.segMask=null;gradeCache.clear();panelUI();paint(true);say('배경 아웃포커싱을 해제했습니다.')}break}
  case 'aiRedEye':await runAiRedEye();break;
  case 'aiRedEyePick':{redEyePickMode=!redEyePickMode;cancelPick();if(redEyePickMode){maskDrawMode=false;compare=false;fileUI();say('붉은 동공을 클릭하거나 동공 중심에서 가장자리까지 드래그하세요.',3200)}panelUI();paint();break}
- case 'aiRedEyeClear':{const p=photo();redEyePickMode=false;irisSelIdx=-1;cancelPick();if(p?.redEyes?.length){setRedSpots(p,[]);say('적목 보정을 해제했습니다.')}break}
- case 'irisSelect':{const p=photo(),j=+v;if(p?.redEyes?.[j]){irisSelIdx=(irisSelIdx===j)?-1:j;panelUI();drawIrisSamples()}break}
- case 'irisGlobal':{irisSelIdx=-1;panelUI();drawIrisSamples();break}
+ case 'aiRedEyeClear':{const p=photo();redEyePickMode=false;irisSelSet.clear();cancelPick();if(p?.redEyes?.length){setRedSpots(p,[]);say('적목 보정을 해제했습니다.')}break}
+ case 'irisSelect':{const p=photo(),j=+v;if(p?.redEyes?.[j]){if(irisSelSet.has(j))irisSelSet.delete(j);else irisSelSet.add(j);panelUI();drawIrisSamples()}break}
+ case 'irisSelectAll':{const p=photo(),n=p?.redEyes?.length||0;if(n){const cur=irisTargets(p);if(cur.length===n)irisSelSet.clear();else{for(let i=0;i<n;i++)irisSelSet.add(i)}panelUI();drawIrisSamples()}break}
+ case 'irisGlobal':{irisSelSet.clear();panelUI();drawIrisSamples();break}
  case 'irisToggle':{const p=photo(),j=+v;if(p?.redEyes?.[j]){setRedSpots(p,p.redEyes.map((s,i)=>i===j?{...s,off:!s.off}:s))}break}
- case 'irisRefit':{const idx=(v!==''&&v!=null)?+v:irisSelIdx;if(idx>=0){irisSelIdx=idx;await refitRedSpot(idx)}break}
- case 'irisDelete':{const p=photo(),idx=(v!==''&&v!=null)?+v:irisSelIdx;if(p?.redEyes?.[idx]){const next=p.redEyes.filter((_,i)=>i!==idx);if(irisSelIdx===idx)irisSelIdx=next.length?Math.min(idx,next.length-1):-1;else if(irisSelIdx>idx)irisSelIdx--;setRedSpots(p,next);say((idx+1)+'번 눈 보정을 삭제했습니다.',2000)}break}
- case 'irisNudge':{const p=photo(),s=(irisSelIdx>=0&&p?.redEyes?.[irisSelIdx])?p.redEyes[irisSelIdx]:null;if(s){checkpoint('irisNudge'+p.id+'_'+irisSelIdx);const step=0.05;if(v==='l')s.dx=clamp((s.dx??0)-step,-.35,.35);else if(v==='r')s.dx=clamp((s.dx??0)+step,-.35,.35);else if(v==='u')s.dy=clamp((s.dy??0)-step,-.35,.35);else if(v==='d')s.dy=clamp((s.dy??0)+step,-.35,.35);else if(v==='reset'){delete s.amt;delete s.glint;delete s.scale;delete s.dx;delete s.dy}p.redEyeId=++_redEyeSeq;gradeCache.clear();panelUI();drawIrisSamples();paint(true)}break}
- case 'aiRedEyeUndo':{const p=photo();if(p?.redEyes?.length){const next=p.redEyes.slice(0,-1);if(irisSelIdx>=next.length)irisSelIdx=next.length-1;setRedSpots(p,next)}break}
+ case 'irisRefit':{const p=photo();if(!p?.redEyes?.length)break;if(v==='batch'||v===''||v==null){const t=irisTargets(p);const idxs=t.length?t:p.redEyes.map((_,i)=>i);await refitRedSpots(idxs)}else{const idx=+v;if(idx>=0&&p.redEyes[idx])await refitRedSpots([idx])}break}
+ case 'irisDelete':{const p=photo();if(!p?.redEyes?.length)break;if(v==='batch'||v===''||v==null){const t=irisTargets(p);if(!t.length)break;const drop=new Set(t);const next=p.redEyes.filter((_,i)=>!drop.has(i));irisSelSet.clear();setRedSpots(p,next);say(t.length===1?(t[0]+1)+'번 눈 보정을 삭제했습니다.':'선택한 '+t.length+'곳의 보정을 삭제했습니다.',2000)}else{const idx=+v;if(p.redEyes[idx]){const next=p.redEyes.filter((_,i)=>i!==idx);const remapped=new Set();for(const i of irisSelSet){if(i<idx)remapped.add(i);else if(i>idx)remapped.add(i-1)}irisSelSet=remapped;setRedSpots(p,next);say((idx+1)+'번 눈 보정을 삭제했습니다.',2000)}}break}
+ case 'irisNudge':{const p=photo(),t=irisTargets(p);if(p&&t.length){checkpoint('irisNudge'+p.id+'_'+t.join(','));const step=0.05;for(const i of t){const s=p.redEyes[i];if(!s)continue;if(v==='l')s.dx=clamp((s.dx??0)-step,-.35,.35);else if(v==='r')s.dx=clamp((s.dx??0)+step,-.35,.35);else if(v==='u')s.dy=clamp((s.dy??0)-step,-.35,.35);else if(v==='d')s.dy=clamp((s.dy??0)+step,-.35,.35);else if(v==='reset'){delete s.amt;delete s.glint;delete s.scale;delete s.dx;delete s.dy}}p.redEyeId=++_redEyeSeq;gradeCache.clear();panelUI();drawIrisSamples();paint(true)}break}
+ case 'aiRedEyeUndo':{const p=photo();if(p?.redEyes?.length){const next=p.redEyes.slice(0,-1);irisSelSet.delete(next.length);setRedSpots(p,next)}break}
  case 'gradeReset':checkpoint();Object.assign(S.g,{exp:0,con:0,sat:0,temp:0});S.lut=null;CM.active=false;gradeCache.clear();panelUI();paint(true);say('색감 보정과 LUT를 초기화했습니다.');break;
  case 'maskToggle':maskDrawMode=!maskDrawMode;if(maskDrawMode){redEyePickMode=false;cancelPick();compare=false;fileUI();const p=photo();if(p?.masks?.length&&maskSelIdx<0)maskSelIdx=p.masks.length-1}panelUI();paint();break;
  case 'maskShape':S.g.maskShape=v;maskDrawMode=true;redEyePickMode=false;cancelPick();compare=false;fileUI();panelUI();paint();break;
@@ -11326,19 +11331,19 @@ document.addEventListener('input',e=>{
   const p=photo();if(p){checkpoint('bokeh'+p.id);p.bokehAmt=+e.target.value;const lbl=$('aiBokehVal');if(lbl)lbl.textContent=p.bokehAmt+'%';gradeCache.clear();paint(true)}
  }else if(e.target?.id==='irisLightIn'){
   e.target.style.setProperty('--fill',e.target.value+'%');
-  const p=photo();if(p){const val=+e.target.value;const s=(irisSelIdx>=0&&p.redEyes?.[irisSelIdx])?p.redEyes[irisSelIdx]:null;checkpoint('irisLight'+p.id+'_'+irisSelIdx);if(s)s.glint=val;else p.irisLight=val;p.redEyeId=++_redEyeSeq;const lbl=$('irisLightVal');if(lbl)lbl.textContent=val+'%';gradeCache.clear();drawIrisSamples();paint(true)}
+  const p=photo();if(p){const val=+e.target.value,t=irisTargets(p);checkpoint('irisLight'+p.id+'_'+(t.length?t.join(','):'all'));if(t.length){for(const i of t)p.redEyes[i].glint=val}else p.irisLight=val;p.redEyeId=++_redEyeSeq;const lbl=$('irisLightVal');if(lbl)lbl.textContent=val+'%';gradeCache.clear();drawIrisSamples();paint(true)}
  }else if(e.target?.id==='irisDeep'){
   const p=photo();if(p)p.irisDeep=e.target.checked;
  }else if(e.target?.id==='aiRedEyeIn'){
   e.target.style.setProperty('--fill',e.target.value+'%');
-  const p=photo();if(p){const val=+e.target.value;const s=(irisSelIdx>=0&&p.redEyes?.[irisSelIdx])?p.redEyes[irisSelIdx]:null;checkpoint('eyeAmt'+p.id+'_'+irisSelIdx);if(s)s.amt=val;else p.redEyeAmt=val;p.redEyeId=++_redEyeSeq;const lbl=$('aiRedEyeVal');if(lbl)lbl.textContent=val+'%';gradeCache.clear();drawIrisSamples();paint(true)}
+  const p=photo();if(p){const val=+e.target.value,t=irisTargets(p);checkpoint('eyeAmt'+p.id+'_'+(t.length?t.join(','):'all'));if(t.length){for(const i of t)p.redEyes[i].amt=val}else p.redEyeAmt=val;p.redEyeId=++_redEyeSeq;const lbl=$('aiRedEyeVal');if(lbl)lbl.textContent=val+'%';gradeCache.clear();drawIrisSamples();paint(true)}
  }else if(e.target?.id==='irisScaleIn'){
   const val=+e.target.value;e.target.style.setProperty('--fill',((val-50)/130*100)+'%');
-  const p=photo();if(p){checkpoint('irisScale'+p.id+'_'+irisSelIdx);const sc=val/100;if(irisSelIdx>=0&&p.redEyes?.[irisSelIdx])p.redEyes[irisSelIdx].scale=sc;else if(p.redEyes)for(const s of p.redEyes)s.scale=sc;p.redEyeId=++_redEyeSeq;const lbl=$('irisScaleVal');if(lbl)lbl.textContent=val+'%';gradeCache.clear();drawIrisSamples();paint(true)}
+  const p=photo();if(p){const t=irisTargets(p);checkpoint('irisScale'+p.id+'_'+(t.length?t.join(','):'all'));const sc=val/100;if(t.length){for(const i of t)p.redEyes[i].scale=sc}else if(p.redEyes)for(const s of p.redEyes)s.scale=sc;p.redEyeId=++_redEyeSeq;const lbl=$('irisScaleVal');if(lbl)lbl.textContent=val+'%';gradeCache.clear();drawIrisSamples();paint(true)}
  }else if(e.target?.id==='irisDxIn'||e.target?.id==='irisDyIn'){
   const isX=e.target.id==='irisDxIn',val=+e.target.value;e.target.style.setProperty('--fill',((val+30)/60*100)+'%');
-  const p=photo();const s=(irisSelIdx>=0&&p?.redEyes?.[irisSelIdx])?p.redEyes[irisSelIdx]:null;
-  if(s){checkpoint('irisPos'+p.id+'_'+irisSelIdx);if(isX)s.dx=val/100;else s.dy=val/100;p.redEyeId=++_redEyeSeq;const lbl=$(isX?'irisDxVal':'irisDyVal');if(lbl)lbl.textContent=(val>0?'+':'')+val+'%';gradeCache.clear();drawIrisSamples();paint(true)}
+  const p=photo(),t=irisTargets(p);
+  if(p&&t.length){checkpoint('irisPos'+p.id+'_'+t.join(','));for(const i of t){if(isX)p.redEyes[i].dx=val/100;else p.redEyes[i].dy=val/100}p.redEyeId=++_redEyeSeq;const lbl=$(isX?'irisDxVal':'irisDyVal');if(lbl)lbl.textContent=(val>0?'+':'')+val+'%';gradeCache.clear();drawIrisSamples();paint(true)}
  }
 });
 
@@ -11355,7 +11360,8 @@ document.addEventListener('change',async e=>{
 });
 
 // === Experimental AI Tools in Frame Tab (Auto-WB, Auto Face Mosaic, Smart Crop, Selfie Segmenter Bokeh/Cutout) ===
-let _aiSegmenter=null,_segIdSeq=1,_redEyeSeq=1,irisSelIdx=-1;
+let _aiSegmenter=null,_segIdSeq=1,_redEyeSeq=1,irisSelSet=new Set();
+function irisTargets(p){const n=p?.redEyes?.length||0;for(const i of [...irisSelSet])if(i<0||i>=n)irisSelSet.delete(i);return [...irisSelSet].sort((a,b)=>a-b)}
 async function detectEyesMultiScale(fl,srcImg,deep=true){
  const iw=srcImg.naturalWidth||srcImg.width,ih=srcImg.naturalHeight||srcImg.height;
  const allEyes=[],allBoxes=[];
@@ -11785,11 +11791,11 @@ function buildFlash(q,m,manual=false){
   const haloW=haloRed*haloReach*focus*lid*(1-coreW*.55)*.98;
   const totalW=clamp(coreW+haloW,0,1);
   if(totalW<.003)continue;
-  const base=Math.max(8,Math.min(56,dark*.52));
+  const base=Math.max(20,Math.min(62,dark*.78));
   const local=(at(px+1,py)+at(px-1,py)+at(px,py+1)+at(px,py-1))*.25;
-  const pupilTone=clamp(base+.035*(v-m.mid)+clamp((v-local)*.08,-4,4),7,72);
+  const pupilTone=clamp(base+.045*(v-m.mid)+clamp((v-local)*.08,-4,4),18,78);
   const gb=.54*gC+.46*bC;
-  const irisTone=clamp(Math.min(gb*.58,dark*1.08)*.55+base*.45,7,70);
+  const irisTone=clamp(Math.max(base*1.12,Math.min(gb*.76,dark*1.12)),22,86);
   const mixCore=coreW/Math.max(1e-4,coreW+haloW);
   const tone=pupilTone*mixCore+irisTone*(1-mixCore);
   const target=[tone*1.01,tone*.99,tone*.98];
@@ -11923,25 +11929,35 @@ function findRedSpot(img,eye){
 
 function irisPanel(p){
  const spots=p?.redEyes||[],total=spots.length,on=spots.filter(s=>!s.off).length;
- if(irisSelIdx>=total)irisSelIdx=total?total-1:-1;
- const sel=(irisSelIdx>=0&&spots[irisSelIdx])?spots[irisSelIdx]:null;
+ const selIdxs=irisTargets(p),selCnt=selIdxs.length,allSel=total>0&&selCnt===total;
+ const sel=selCnt?spots[selIdxs[0]]:null;
  const amtVal=sel?(sel.amt??p.redEyeAmt??100):(p.redEyeAmt??100);
- const glintVal=sel?(sel.glint??p.irisLight??90):(p.irisLight??20);
+ const glintVal=sel?(sel.glint??p.irisLight??20):(p.irisLight??20);
  const scaleVal=sel?Math.round((sel.scale??1)*100):(total?Math.round((spots[0].scale??1)*100):100);
  const dxVal=sel?Math.round((sel.dx??0)*100):0;
  const dyVal=sel?Math.round((sel.dy??0)*100):0;
- const showFlash=sel?!!sel.delta:spots.some(s=>s.delta);
+ const showFlash=selCnt?selIdxs.some(i=>!!spots[i]?.delta):spots.some(s=>s.delta);
  const rangeEl=(id,label,val,min,max,step=1,signed=false)=>{
   const pct=clamp((val-min)/(max-min)*100,0,100);
   const txt=(signed&&val>0?'+':'')+val+'%';
   return '<label class="irisRange"><span>'+label+'<b id="'+id+'Val">'+txt+'</b></span><input aria-label="'+label+'" type="range" min="'+min+'" max="'+max+'" step="'+step+'" id="'+id+'In" value="'+val+'" style="--fill:'+pct+'%"></label>';
  };
- const curPass=sel?(sel.pass||1):1,nextPass=curPass+1;
- const toolHead=sel
-  ?'<div class="irisToolHead"><span><b>'+(irisSelIdx+1)+'번 눈</b>'+(curPass>1?' <small style="color:var(--accent)">('+curPass+'차 완료)</small>':' 개별 조절')+'</span><div class="group">'+btn('irisGlobal','전체로','','plain')+'<button class="plain" type="button" data-act="irisNudge" data-v="reset" title="이 눈의 강도·크기·위치 초기화">초기화</button></div></div>'
-  :'<div class="irisToolHead"><span>전체 눈 일괄 조절</span><small style="color:var(--muted)">눈 클릭 시 개별 조절</small></div>';
- const nudgeRow=sel
-  ?('<div class="irisNudge"><span>위치 미세 이동</span><div class="group">'+
+ const activeSpots=selCnt?selIdxs.map(i=>spots[i]):spots;
+ const minPass=activeSpots.length?Math.min(...activeSpots.map(s=>s.pass||1)):1;
+ const maxPass=activeSpots.length?Math.max(...activeSpots.map(s=>s.pass||1)):1;
+ const nextPass=minPass+1;
+ const refitLbl=selCnt===1
+  ?(nextPass+'차 '+(nextPass===2?'정밀 재분석':'추가 분석'))
+  :(selCnt>1
+   ?(minPass===maxPass?'선택 '+selCnt+'곳 '+nextPass+'차 분석':'선택 '+selCnt+'곳 다음 차수 분석')
+   :(minPass===maxPass?'전체 '+nextPass+'차 정밀 분석':'전체 다음 차수 분석'));
+ const toolHead=selCnt===1
+  ?'<div class="irisToolHead"><span><b>'+(selIdxs[0]+1)+'번 눈</b>'+(minPass>1?' <small style="color:var(--accent)">('+minPass+'차 완료)</small>':' 개별 조절')+'</span><div class="group">'+btn('irisGlobal','선택 해제','','plain')+'<button class="plain" type="button" data-act="irisNudge" data-v="reset" title="이 눈의 강도·크기·위치 초기화">초기화</button></div></div>'
+  :(selCnt>1
+   ?'<div class="irisToolHead"><span><b>'+selCnt+'곳 동시 선택</b> <small style="color:var(--accent)">('+selIdxs.map(i=>i+1).join(', ')+'번)</small></span><div class="group">'+btn('irisGlobal','선택 해제','','plain')+'<button class="plain" type="button" data-act="irisNudge" data-v="reset" title="선택한 눈의 강도·크기·위치 초기화">초기화</button></div></div>'
+   :'<div class="irisToolHead"><span>전체 눈 일괄 조절</span><small style="color:var(--muted)">체크박스로 개별·동시 선택</small></div>');
+ const nudgeRow=selCnt
+  ?('<div class="irisNudge"><span>위치 미세 이동'+(selCnt>1?' (동시)':'')+'</span><div class="group">'+
     '<button type="button" data-act="irisNudge" data-v="l" title="왼쪽">←</button>'+
     '<button type="button" data-act="irisNudge" data-v="u" title="위">↑</button>'+
     '<button type="button" data-act="irisNudge" data-v="d" title="아래">↓</button>'+
@@ -11950,10 +11966,10 @@ function irisPanel(p){
    rangeEl('irisDx','가로 위치 (X)',dxVal,-30,30,1,true)+
    rangeEl('irisDy','세로 위치 (Y)',dyVal,-30,30,1,true)+
    '<div class="irisActBar">'+
-    '<button class="btn primary" type="button" data-act="irisRefit" data-v="'+irisSelIdx+'" title="현재 보정 위에 위치·크기를 반영해 '+nextPass+'차 누적 정밀 분석 실행 (Ctrl+Z로 직전 차수 복구)">'+ico('WandSparkles')+'<span>'+nextPass+'차 '+(nextPass===2?'정밀 재분석':'추가 분석')+'</span></button>'+
-    '<button class="btn danger" type="button" data-act="irisDelete" data-v="'+irisSelIdx+'" title="이 눈 보정만 목록에서 삭제">'+ico('Trash2')+'<span>이 눈 삭제</span></button>'+
+    '<button class="btn primary" type="button" data-act="irisRefit" data-v="batch" title="선택한 눈에 현재 위치·크기를 반영해 다음 차수 정밀 분석을 실행합니다 (Ctrl+Z로 복구)">'+ico('WandSparkles')+'<span>'+refitLbl+'</span></button>'+
+    '<button class="btn danger" type="button" data-act="irisDelete" data-v="batch" title="선택한 눈 보정 삭제">'+ico('Trash2')+'<span>'+(selCnt>1?'선택 '+selCnt+'곳 삭제':'이 눈 삭제')+'</span></button>'+
    '</div>')
-  :'';
+  :('<div class="irisActBar"><button class="btn primary" style="grid-column:1/-1" type="button" data-act="irisRefit" data-v="batch" title="감지된 모든 눈에 다음 차수 정밀 분석을 동시 실행합니다">'+ico('WandSparkles')+'<span>'+refitLbl+'</span></button></div>');
  return '<div class="block irisBlock" id="irisPanel">'+title('적목 보정',total?btn('aiRedEyeClear','모두 해제','X','plain'):'')+
  cols(btn('aiRedEye',total?'다시 감지':'자동 감지','Eye','btn primary'),btn('aiRedEyePick',redEyePickMode?'지정 종료':'직접 지정','Crosshair',redEyePickMode?'btn active':'btn'))+
  '<label class="check irisDeep"><span>단체 사진 정밀 탐색</span><input type="checkbox" id="irisDeep"'+(p?.irisDeep===false?'':' checked')+'></label>'+
@@ -11964,10 +11980,10 @@ function irisPanel(p){
   rangeEl('irisScale','크기 배율',scaleVal,50,180,5)+
   nudgeRow+
   '</div>'+
- '<div class="irisShelf"><div class="irisSummary"><b>적용 '+on+' / '+total+'곳</b>'+btn('aiRedEyeUndo','마지막 취소','Undo2','plain')+'</div>'+
- '<div class="irisHdr"><span>원본</span><span>보정</span><span>관리</span></div>'+
- spots.map((s,i)=>'<div class="irisPair'+(irisSelIdx===i?' sel':'')+'" role="button" tabindex="0" data-act="irisSelect" data-v="'+i+'" title="클릭해 이 눈만 개별 조절"><canvas class="irisBefore"></canvas><canvas class="irisAfter"></canvas><div class="irisCardActs"><button class="irisChk" type="button" data-act="irisToggle" data-v="'+i+'" aria-label="'+(i+1)+'번 눈 켜기/끄기" aria-pressed="'+(!s.off)+'" title="보정 켜기/끄기">'+(s.off?'끔':ico('Check'))+'</button><button class="irisMini" type="button" data-act="irisRefit" data-v="'+i+'" aria-label="'+(i+1)+'번 눈 재인식" title="이 눈만 재인식 (2차 정밀 재분석)">'+ico('RotateCcw')+'</button><button class="irisMini del" type="button" data-act="irisDelete" data-v="'+i+'" aria-label="'+(i+1)+'번 눈 삭제" title="이 눈 삭제">'+ico('Trash2')+'</button></div></div>').join('')+'</div>'+
- hint('눈 카드를 눌러 <b>개별 조절</b>하고, 우측 버튼으로 <b>켜기·재인식·삭제</b>를 바로 실행할 수 있어요. 누락된 측면 눈은 <b>직접 지정</b>으로 추가하세요.'):
+ '<div class="irisShelf"><div class="irisSummary"><b>적용 '+on+' / '+total+'곳</b><div class="irisSumActs">'+btn('irisSelectAll',allSel?'선택 해제':'전체 선택','','plain')+btn('aiRedEyeUndo','마지막 취소','Undo2','plain')+'</div></div>'+
+ '<div class="irisHdr"><span>선택</span><span>원본</span><span>보정</span><span>관리</span></div>'+
+ spots.map((s,i)=>{const picked=irisSelSet.has(i);return '<div class="irisPair'+(picked?' sel':'')+'" role="checkbox" aria-checked="'+picked+'" tabindex="0" data-act="irisSelect" data-v="'+i+'" title="클릭해 동시 조절할 눈 선택/해제"><span class="irisPickBox" aria-hidden="true">'+(picked?ico('Check'):(i+1))+'</span><canvas class="irisBefore"></canvas><canvas class="irisAfter"></canvas><div class="irisCardActs"><button class="irisChk" type="button" data-act="irisToggle" data-v="'+i+'" aria-label="'+(i+1)+'번 눈 켜기/끄기" aria-pressed="'+(!s.off)+'" title="보정 켜기/끄기">'+(s.off?'끔':ico('Check'))+'</button><button class="irisMini" type="button" data-act="irisRefit" data-v="'+i+'" aria-label="'+(i+1)+'번 눈 재인식" title="이 눈만 '+(s.pass?s.pass+1:2)+'차 정밀 분석">'+ico('RotateCcw')+'</button><button class="irisMini del" type="button" data-act="irisDelete" data-v="'+i+'" aria-label="'+(i+1)+'번 눈 삭제" title="이 눈 삭제">'+ico('Trash2')+'</button></div></div>'}).join('')+'</div>'+
+ hint('왼쪽 <b>선택 박스</b>로 여러 눈을 체크하면 슬라이더와 <b>N차 정밀 분석</b>을 한꺼번에 적용할 수 있어요.'):
  hint('붉은 동공과 밝게 번진 플래시 반사를 찾습니다. 자동 감지에는 모델 연결이 필요하고, 직접 지정은 오프라인에서도 가능해요.'))+'</div>';
 }
 function drawIrisSamples(){
@@ -12075,13 +12091,13 @@ async function pickRedSpot(p,nx,ny,radius){
   const old=p.redEyes||[];
   if(!radius&&old.some(a=>a.manual&&!a.off&&sameRedSpot(a,spot))){say('이미 보정한 눈이에요. 강도 슬라이더로 조절해 주세요.');return}
   const next=[...old.filter(a=>!sameRedSpot(a,spot)),spot];
-  irisSelIdx=next.length-1;
+  irisSelSet.clear();irisSelSet.add(next.length-1);
   setRedSpots(p,next);
   say(p.redEyeAmt===0?'동공을 선택했어요. 강도를 올리면 적용됩니다.':'적목 보정 '+p.redEyes.length+'곳 · 원본 비교로 확인하세요.',2300);
  }catch(e){say('원본을 확인할 수 없습니다. '+e.message)}
  finally{if(ref?.owned)ref.img?.close?.();if(!p.img)task(false)}
 }
-function smartRefitSpot(img,p,nx,ny,radX,radY,poly){
+function smartRefitSpot(img,p,nx,ny,radX,radY,poly,origDark=null,residualOnly=false){
  // 2nd-pass in-region analysis: analyze ONLY inside the user-covered ellipse,
  // automatically trimming overhanging eyelids (skin) and white sclera via radial boundary tracing + connected flash/iris segmentation.
  const iw=img.naturalWidth||img.width,ih=img.naturalHeight||img.height;
@@ -12136,7 +12152,8 @@ function smartRefitSpot(img,p,nx,ny,radX,radY,poly){
  }
  if(!inLums.length||bestSeed<0)return null;
  inLums.sort((a,b)=>a-b);ringLums.sort((a,b)=>a-b);
- const dark=ringLums.length?Math.min(ringLums[Math.floor((ringLums.length-1)*.20)],inLums[Math.floor((inLums.length-1)*.18)]):inLums[Math.floor((inLums.length-1)*.18)];
+ const measuredDark=ringLums.length?Math.min(ringLums[Math.floor((ringLums.length-1)*.20)],inLums[Math.floor((inLums.length-1)*.18)]):inLums[Math.floor((inLums.length-1)*.18)];
+ const dark=origDark!=null?Math.max(origDark,measuredDark):measuredDark;
  const mid=inLums[Math.floor((inLums.length-1)*.5)],peak=inLums.at(-1);
  // 2. Ray-based eye-interior segmentation from (sx, sy) inside the user-covered ellipse:
  // Automatically stops at eyelid skin (vertical) and white sclera (horizontal) so overhanging circle edges are trimmed off!
@@ -12210,7 +12227,8 @@ function smartRefitSpot(img,p,nx,ny,radX,radY,poly){
  if(mw<2||mh<2)return null;
  const delta=new Int16Array(mw*mh*3),light=new Uint8ClampedArray(mw*mh*3);
  const sRadius=Math.max(.42,R*.12);
- const base=Math.max(8,Math.min(54,dark*.52));
+ // Anchor pupil & iris tone to the photo's real shadow level (never pitch-black ink buttons!)
+ const base=Math.max(20,Math.min(62,dark*.78));
  let count=0;
  for(let py=u;py<u+mh;py++)for(let px=l;px<l+mw;px++){
   const k=py*w+px,i=4*k,j=((py-u)*mw+px-l)*3;
@@ -12218,21 +12236,26 @@ function smartRefitSpot(img,p,nx,ny,radX,radY,poly){
   const maskW=trimMask[k];
   if(maskW<.003)continue;
   const rC=data[i],gC=data[i+1],bC=data[i+2],v=lum[k];
-  const dist=Math.hypot((px-sx)/Math.max(1,Rx*.62),(py-sy)/Math.max(1,Ry*.62));
-  // Core darkening + full red/orange iris neutralization strictly inside trimmed mask
-  const coreW=maskW*(1-irisEase(.78,1.48,dist));
+  const dist=Math.hypot((px-sx)/Math.max(1,Rx*.55),(py-sy)/Math.max(1,Ry*.55));
   const notWhite=irisEase(208,155,Math.min(gC,bC));
-  const haloW=maskW*irisEase(.07,.20,redRat[k])*irisEase(7,20,redEx[k])*notWhite*(1-coreW*.55)*.98;
+  const isRedGlow=irisEase(.08,.22,redRat[k])*irisEase(8,22,redEx[k])*notWhite;
+  const isBrightCore=irisEase(base+14,base+48,v);
+  // In 3차/4차+ residual mode, ONLY touch pixels that are STILL reddish or brighter than natural pupil (never re-darken already-dark pixels!)
+  const needFix=residualOnly?Math.max(isRedGlow,isBrightCore*(1-irisEase(.65,1.25,dist))):1;
+  if(needFix<.02)continue;
+  const coreW=maskW*(1-irisEase(.68,1.35,dist))*needFix;
+  const haloW=maskW*isRedGlow*(1-coreW*.55)*.92;
   const totalW=clamp(coreW+haloW,0,1);
   if(totalW<.003)continue;
   const local=(at(px+1,py)+at(px-1,py)+at(px,py+1)+at(px,py-1))*.25;
-  const pupilTone=clamp(base+.035*(v-mid)+clamp((v-local)*.08,-4,4),7,70);
+  const pupilTone=clamp(base+.045*(v-mid)+clamp((v-local)*.08,-4,4),18,78);
   const gb=.54*gC+.46*bC;
-  const irisTone=clamp(Math.min(gb*.56,dark*1.06)*.55+base*.45,7,68);
+  // Preserve natural dark-brown iris luminance instead of crushing the outer iris black
+  const irisTone=clamp(Math.max(base*1.12,Math.min(gb*.76,dark*1.12)),22,86);
   const mixCore=coreW/Math.max(1e-4,coreW+haloW);
   const tone=pupilTone*mixCore+irisTone*(1-mixCore);
-  const target=[tone*1.01,tone*.99,tone*.98];
-  const sparkle=Math.exp(-((px-sx)**2+(py-sy)**2)/(2*sRadius*sRadius))*.75;
+  const target=[tone*1.02,tone*.99,tone*.97];
+  const sparkle=Math.exp(-((px-sx)**2+(py-sy)**2)/(2*sRadius*sRadius))*.72;
   for(let b=0;b<3;b++){
    const src=data[i+b],to=Math.min(src,target[b]);
    const d=(to-src)*totalW;
@@ -12283,7 +12306,8 @@ function stackFlashPass(img,p,prevSpot,nx,ny,radX,radY,nextPass){
  // 2. Run smartRefitSpot on the ALREADY-corrected workCv to catch residual orange/bright flash
  const localPoly=prevSpot.poly?prevSpot.poly.map(([px,py])=>[(px-tx)/tw,(py-ty)/th]):null;
  const localNx=clamp((nx-tx)/tw,0,1),localNy=clamp((ny-ty)/th,0,1);
- const resSpot=smartRefitSpot(workCv,{w,h},localNx,localNy,radX*sc,radY*sc,localPoly);
+ const origDarkRef=prevSpot.meta?.dark??null;
+ const resSpot=smartRefitSpot(workCv,{w,h},localNx,localNy,radX*sc,radY*sc,localPoly,origDarkRef,true);
  if(!resSpot){origCv.width=origCv.height=workCv.width=workCv.height=1;return null}
  // Apply the new residual pass onto workCv
  applyRedSpots(wCtx,[resSpot],w,h,1,0);
@@ -12315,43 +12339,56 @@ function stackFlashPass(img,p,prevSpot,nx,ny,radX,radY,nextPass){
   meta:{
    rx:(resSpot.meta?.rx||radX*sc/w)*tw,ry:(resSpot.meta?.ry||radY*sc/h)*th,
    irx:radX/iw,iry:radY/ih,
-   dark:resSpot.meta?.dark??prevSpot.meta?.dark??28,
+   dark:origDarkRef??resSpot.meta?.dark??32,
    mid:resSpot.meta?.mid??prevSpot.meta?.mid??80,
    peak:resSpot.meta?.peak??prevSpot.meta?.peak??160,
    hlx:0,hly:0
   }
  });
 }
-async function refitRedSpot(idx){
- const p=photo();if(busy||!p||idx<0||!p.redEyes?.[idx])return;
- const s=p.redEyes[idx];
- const curPass=s.pass||1,nextPass=curPass+1;
+async function refitRedSpots(indices){
+ const p=photo();if(busy||!p||!p.redEyes?.length)return;
+ const targets=[...new Set(indices)].filter(i=>i>=0&&i<p.redEyes.length).sort((a,b)=>a-b);
+ if(!targets.length)return;
  let ref=null;
  try{
-  if(!p.img){task(true);progress(nextPass+'차 정밀 재분석 중…',.5);ref=await resolvePhotoSrc(p,true)}
+  if(!p.img){task(true);progress('정밀 분석 준비 중…',.35);ref=await resolvePhotoSrc(p,true)}
   if((ref&&cancelled)||photo()!==p)return;
-  const img=p.img||ref.img,sc=clamp(s.scale??1,0.4,2.2);
-  const nx=clamp(s.cx+(s.dx??0)*s.w,0,1),ny=clamp(s.cy+(s.dy??0)*s.h,0,1);
-  const radX=Math.max(3,((s.meta?.irx?s.meta.irx*p.w:s.radius*p.w)||Math.min(p.w,p.h)*.009)*sc);
-  const radY=Math.max(3,((s.meta?.iry?s.meta.iry*p.h:s.radius*p.h)||Math.min(p.w,p.h)*.009)*sc);
-  let fresh=null;
-  if(curPass>=2){
-   // 3차, 4차, N차: cumulative multi-pass refinement stacked on top of previous pass
-   fresh=stackFlashPass(img,p,s,nx,ny,radX,radY,nextPass);
-  }else{
-   // 2차: clean in-region eyelid/sclera-trimmed refit from original
-   fresh=smartRefitSpot(img,p,nx,ny,radX,radY,s.poly||null)||manualSpot(img,p,nx,ny,Math.max(radX,radY));
-   if(fresh)fresh.pass=2;
+  const img=p.img||ref.img;
+  const next=p.redEyes.slice();
+  let updated=0,lastPass=2;
+  for(let k=0;k<targets.length;k++){
+   const idx=targets[k],s=next[idx];if(!s)continue;
+   const curPass=s.pass||1,nextPass=curPass+1;
+   lastPass=nextPass;
+   const sc=clamp(s.scale??1,0.4,2.2);
+   const nx=clamp(s.cx+(s.dx??0)*s.w,0,1),ny=clamp(s.cy+(s.dy??0)*s.h,0,1);
+   const radX=Math.max(3,((s.meta?.irx?s.meta.irx*p.w:s.radius*p.w)||Math.min(p.w,p.h)*.009)*sc);
+   const radY=Math.max(3,((s.meta?.iry?s.meta.iry*p.h:s.radius*p.h)||Math.min(p.w,p.h)*.009)*sc);
+   let fresh=null;
+   if(curPass>=2){
+    fresh=stackFlashPass(img,p,s,nx,ny,radX,radY,nextPass);
+   }else{
+    fresh=smartRefitSpot(img,p,nx,ny,radX,radY,s.poly||null)||manualSpot(img,p,nx,ny,Math.max(radX,radY));
+    if(fresh)fresh.pass=2;
+   }
+   if(fresh){
+    fresh.amt=curPass>=2?undefined:s.amt;
+    fresh.glint=s.glint;fresh.off=s.off;
+    next[idx]=fresh;updated++;
+   }
   }
-  if(!fresh){say(nextPass+'차 분석에서 추가로 제거할 잔여 반사가 없습니다.');return}
-  fresh.amt=curPass>=2?undefined:s.amt;
-  fresh.glint=s.glint;fresh.off=s.off;
-  const next=p.redEyes.map((it,i)=>i===idx?fresh:it);
+  if(!updated){say('추가로 제거할 잔여 반사가 없습니다.');return}
   setRedSpots(p,next);
-  say((idx+1)+'번 눈 '+nextPass+'차 정밀 보정 완료! (부족하면 위치·크기 조정 후 '+(nextPass+1)+'차 반복 가능)',3000);
- }catch(e){say(nextPass+'차 재분석 실패: '+e.message)}
+  if(targets.length===1){
+   say((targets[0]+1)+'번 눈 '+lastPass+'차 정밀 보정 완료! (잔여 반사만 선별 제거)',3000);
+  }else{
+   say(updated+'곳 정밀 분석 완료! (잔여 반사만 선별 제거)',3000);
+  }
+ }catch(e){say('정밀 분석 실패: '+e.message)}
  finally{if(ref?.owned)ref.img?.close?.();if(!p.img)task(false)}
 }
+function refitRedSpot(idx){return refitRedSpots([idx])}
 let eyeDrag=null;
 function cancelPick(){eyeDrag?.ring.remove();eyeDrag=null}
 function beginPick(e,pt){
