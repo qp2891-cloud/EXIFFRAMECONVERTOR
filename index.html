@@ -739,6 +739,7 @@ body.pdfmode .tools .add,body.pdfmode .tools [data-act="export"]{display:none}
 #cullGuideOverlay.thirds::before,#cullGuideOverlay.thirds::after{content:'';position:absolute;inset:0}
 #cullGuideOverlay.thirds::before{background:linear-gradient(to right,transparent 33.2%,rgba(255,255,255,.45) 33.3%,rgba(255,255,255,.45) 33.4%,transparent 33.5%,transparent 66.5%,rgba(255,255,255,.45) 66.6%,rgba(255,255,255,.45) 66.7%,transparent 66.8%)}
 #cullGuideOverlay.thirds::after{background:linear-gradient(to bottom,transparent 33.2%,rgba(255,255,255,.45) 33.3%,rgba(255,255,255,.45) 33.4%,transparent 33.5%,transparent 66.5%,rgba(255,255,255,.45) 66.6%,rgba(255,255,255,.45) 66.7%,transparent 66.8%)}
+#cullGuideOverlay.cross{background:linear-gradient(to right,transparent calc(50% - 1px),rgba(0,0,0,.28) calc(50% - 1px),rgba(255,255,255,.78) 50%,rgba(0,0,0,.28) calc(50% + 1px),transparent calc(50% + 1px)),linear-gradient(to bottom,transparent calc(50% - 1px),rgba(0,0,0,.28) calc(50% - 1px),rgba(255,255,255,.78) 50%,rgba(0,0,0,.28) calc(50% + 1px),transparent calc(50% + 1px))}
 #cullGuideOverlay.square{display:flex;align-items:center;justify-content:center}
 #cullGuideOverlay.square::before{content:'';height:100%;aspect-ratio:1/1;max-width:100%;border-left:1.5px solid rgba(255,255,255,.72);border-right:1.5px solid rgba(255,255,255,.72);box-shadow:inset 0 0 0 1px rgba(0,0,0,.22)}
 body.culling.cull-grid #cullFilmstrip{display:none}
@@ -758,10 +759,17 @@ body.culling.cull-grid #cullWorkspace{grid-template-rows:minmax(0,1fr)}
 .cullAttrPopList{overflow:auto;padding:5px;display:flex;flex-direction:column;gap:2px}
 .cullAttrOpt{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:7px;cursor:pointer;font-size:.79rem;color:var(--text)}
 .cullAttrOpt:hover{background:var(--ctrl)}
-.cullAttrOpt input{accent-color:var(--accent);width:14px;height:14px;margin:0;cursor:pointer}
+.cullAttrOpt input{appearance:auto;-webkit-appearance:auto;width:15px;height:15px;min-width:15px;border-radius:4px;background:transparent;border:none;position:static;margin:0;accent-color:var(--accent);cursor:pointer;flex:0 0 auto}
+.cullAttrOpt input::after,.asortChip input::after{display:none!important;content:none!important}
 .cullAttrOpt .optLbl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cullAttrOpt .optNum{color:var(--muted);font-size:.73rem;font-variant-numeric:tabular-nums}
 .cullAttrScanHint{padding:7px 10px;border-top:1px solid var(--hair);background:color-mix(in srgb,var(--accent) 10%,var(--bg));display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.73rem;color:var(--muted)}
+#cullHistOverlay{position:absolute;right:18px;bottom:16px;z-index:3;padding:8px 10px 7px;border-radius:10px;background:rgba(10,12,18,.78);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.1);pointer-events:auto;cursor:pointer;user-select:none;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+#cullHistOverlay[hidden]{display:none}
+.cullHistHead{display:flex;align-items:center;justify-content:space-between;margin-bottom:5px;font-size:.69rem;font-weight:700;color:rgba(226,232,240,.8);letter-spacing:.03em}
+.cullHistClip{display:inline-flex;align-items:center;gap:6px;font-size:.65rem;font-variant-numeric:tabular-nums;color:rgba(148,163,184,.85)}
+.cullHistClip .warn{color:#f87171;font-weight:700}
+#cullHistCanvas{display:block;width:224px;height:78px;border-radius:4px}
 #cullGridWrap{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--bg);z-index:4;overflow:hidden}
 #cullGridWrap[hidden]{display:none}
 #cullGridBar{display:flex;align-items:center;gap:10px;padding:8px 16px;border-bottom:1px solid var(--hair);background:var(--panel);flex-wrap:wrap;font-size:.8rem}
@@ -784,7 +792,7 @@ body.culling.cull-grid #cullWorkspace{grid-template-rows:minmax(0,1fr)}
 .asortLbl{font-size:.78rem;color:var(--muted);font-weight:600}
 .asortChips{display:flex;flex-wrap:wrap;gap:6px}
 .asortChip{display:inline-flex;align-items:center;gap:6px;padding:7px 11px;border-radius:9px;border:1px solid var(--hair);background:var(--ctrl);color:var(--text);font-size:.82rem;font-weight:600;cursor:pointer;user-select:none}
-.asortChip input{accent-color:var(--accent);width:15px;height:15px;margin:0;cursor:pointer}
+.asortChip input{appearance:auto;-webkit-appearance:auto;width:15px;height:15px;min-width:15px;border-radius:4px;background:transparent;border:none;position:static;margin:0;accent-color:var(--accent);cursor:pointer;flex:0 0 auto}
 .asortChip.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 18%,var(--ctrl))}
 .asortSeg{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px}
 .asortSegBtn{padding:9px 10px;border-radius:9px;border:1px solid var(--hair);background:var(--ctrl);color:var(--text);text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:2px}
@@ -794,6 +802,23 @@ body.culling.cull-grid #cullWorkspace{grid-template-rows:minmax(0,1fr)}
 .asortDirRow{display:flex;align-items:center;gap:8px}
 .asortDirPath{flex:1;min-width:0;padding:8px 11px;border-radius:8px;border:1px solid var(--hair);background:var(--bg);font-size:.82rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .asortPreview{padding:8px 11px;border-radius:8px;background:var(--bg);border:1px dashed var(--hair);font-size:.76rem;color:var(--muted);font-family:ui-monospace,SFMono-Regular,Consolas,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.asortPresets{display:flex;flex-wrap:wrap;gap:6px}
+.asortPreset{height:28px;padding:0 10px;border-radius:7px;border:1px solid var(--hair);background:var(--bg);color:var(--text);font-size:.76rem;font-weight:600;cursor:pointer;transition:border-color .12s,background .12s}
+.asortPreset:hover{border-color:var(--accent)}
+.asortPreset.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 18%,var(--ctrl));color:var(--accent)}
+.asortPlan{max-height:110px;overflow:auto;padding:7px 10px;border-radius:8px;background:var(--bg);border:1px solid var(--hair);display:flex;flex-wrap:wrap;gap:6px}
+.asortPlanItem{padding:3px 8px;border-radius:6px;background:var(--ctrl);border:1px solid var(--hair);font-size:.74rem;color:var(--text);font-variant-numeric:tabular-nums}
+.asortPlanItem b{color:var(--accent);margin-left:3px}
+.aiAdvBox{border:1px solid var(--hair);border-radius:9px;background:var(--bg);overflow:hidden}
+.aiAdvBox summary{padding:9px 12px;font-size:.8rem;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:space-between;color:var(--text);user-select:none}
+.aiAdvGrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:10px 12px 12px;border-top:1px solid var(--hair);font-size:.77rem}
+.aiAdvGrid label{display:flex;flex-direction:column;gap:4px;color:var(--muted)}
+.aiAdvGrid input[type=range]{width:100%;accent-color:var(--accent)}
+.aiTagRow{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;width:100%}
+.aiTag{padding:2px 6px;border-radius:5px;font-size:.69rem;font-weight:600;background:var(--ctrl);border:1px solid var(--hair);color:var(--muted)}
+.aiTag.ok{color:#4ade80;border-color:color-mix(in srgb,#22c55e 40%,var(--hair))}
+.aiTag.warn{color:#fbbf24;border-color:color-mix(in srgb,#f59e0b 40%,var(--hair))}
+.aiTag.bad{color:#f87171;border-color:color-mix(in srgb,#ef4444 40%,var(--hair))}
 .cgridCard{position:relative;display:flex;flex-direction:column;background:var(--panel);border:2px solid var(--hair);border-radius:10px;overflow:hidden;cursor:pointer;text-align:left;padding:0;color:var(--text);transition:border-color .12s,transform .12s}
 .cgridCard:hover{border-color:color-mix(in srgb,var(--accent) 55%,var(--hair))}
 .cgridCard.sel{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 30%,transparent)}
@@ -948,7 +973,8 @@ body.convmode .tools .add,body.convmode .tools [data-act="export"]{display:none}
      <button class="cullToolBtn" id="cullViewBtn" data-act="cullToggleView" title="싱글 / 격자 보기 전환 (T / G)">격자 보기 (T)</button>
      <button class="cullToolBtn active" id="cullAttrToggleBtn" data-act="cullToggleAttrBar" title="속성 필터 바 켜기/끄기">속성 필터</button>
      <button class="cullToolBtn active" id="cullExifBtn" data-act="cullToggleExif" title="EXIF 오버레이 켜기/끄기 (I)">EXIF (I)</button>
-     <button class="cullToolBtn" id="cullGridGuideBtn" data-act="cullCycleGuide" title="격자 가이드 전환 (J: 없음 → 3분할 → 정방형)">격자 (J)</button>
+     <button class="cullToolBtn active" id="cullHistBtn" data-act="cullToggleHist" title="RGB 히스토그램 켜기/끄기 (H)">Hist (H)</button>
+     <button class="cullToolBtn" id="cullGridGuideBtn" data-act="cullCycleGuide" title="격자 가이드 전환 (J: 없음 → 3분할 → 중앙 십자 → 정방형)">격자 (J)</button>
      <button class="btn" data-act="cullOpen" title="폴더 열기 (Ctrl+O)" style="height:32px;padding:0 11px;font-size:.83rem"><i data-ico="FolderOpen"></i>폴더 열기</button>
      <button class="ib" data-act="cullZoomToggle" title="100% 초점 확대 / 맞춤 (Space)"><i data-ico="ZoomIn"></i></button>
      <button class="ib" data-act="expand" title="크게 보기 (F)"><i data-ico="Maximize"></i></button>
@@ -970,6 +996,7 @@ body.convmode .tools .add,body.convmode .tools [data-act="export"]{display:none}
     <div id="cullImgWrap" hidden><canvas id="cullCanvas" role="img" aria-label="선별 중인 사진"></canvas><div id="cullGuideOverlay"></div></div>
     <div id="cullBigCount" hidden></div>
     <div id="cullExifOverlay" hidden></div>
+    <div id="cullHistOverlay" title="클릭하여 RGB / 휘도 모드 전환 (H로 숨김)" hidden><div class="cullHistHead"><span id="cullHistMode">RGB</span><span class="cullHistClip" id="cullHistClip"></span></div><canvas id="cullHistCanvas" width="224" height="78"></canvas></div>
     <div id="cullGridWrap" hidden>
      <div id="cullGridBar">
       <span class="gbCount" id="cullGridCount">0장</span>
@@ -998,6 +1025,7 @@ body.convmode .tools .add,body.convmode .tools [data-act="export"]{display:none}
      <p><b>간이형 고속 미리보기</b>로 RAW(ARW · CR2 · CR3 · NEF · DNG · RAF · ORF · RW2)와 대용량 JPG를 끊김 없이 넘기며 <b>Q(합격) · W(보류) · E(불합격)</b>으로 선별할 수 있어요.</p>
      <div class="row" style="gap:10px;flex-wrap:wrap;justify-content:center">
       <button class="btn primary" data-act="cullOpen"><i data-ico="FolderOpen"></i>폴더 선택</button>
+      <button class="btn" id="cullRecentBtn" data-act="cullOpenRecent" hidden><i data-ico="FolderOpen"></i>최근 폴더 열기</button>
       <button class="btn" data-act="cullSample"><i data-ico="Image"></i>샘플로 체험</button>
      </div>
      <small>확대(Space / 클릭)할 때만 고화질로 자동 전환되어 초점 확인도 정확합니다.</small>
@@ -1090,9 +1118,9 @@ body.convmode .tools .add,body.convmode .tools [data-act="export"]{display:none}
     </div>
    </div>
    <div class="block">
-    <div class="row"><h3>초점 선명도 · 베스트 컷</h3><button class="plain accent" id="cullBestFilterBtn" data-act="cullBestFilter" style="font-size:.77rem">베스트만 보기</button></div>
+    <div class="row"><h3>AI 분석 · 베스트 컷</h3><button class="plain accent" id="cullBestFilterBtn" data-act="cullBestFilter" style="font-size:.77rem">베스트만 보기</button></div>
     <div class="cullSharpRow" id="cullSharpBox"><span style="color:var(--muted)">사진을 열면 선명도를 분석해요.</span></div>
-    <button class="btn" id="cullAnalyzeBtn" data-act="cullAnalyzeAll" style="margin-top:7px"><i data-ico="WandSparkles"></i>전체 선명도 · 베스트 컷 분석</button>
+    <button class="btn primary" id="cullAiBtn" data-act="cullAiModal" style="margin-top:7px" disabled><i data-ico="WandSparkles"></i>AI 자동 컬링</button>
    </div>
    <div class="block">
     <h3>간이 미리보기 속도</h3>
@@ -1117,9 +1145,9 @@ body.convmode .tools .add,body.convmode .tools [data-act="export"]{display:none}
      <div><kbd>Q / W / E</kbd><span>합격 · 보류 · 불합격</span></div>
      <div><kbd>R / X</kbd><span>현재 판정 해제</span></div>
      <div><kbd>1~5 / 0</kbd><span>별점 지정 · 해제</span></div>
-     <div><kbd>I</kbd><span>EXIF 오버레이</span></div>
+     <div><kbd>I / H</kbd><span>EXIF · 히스토그램</span></div>
      <div><kbd>T</kbd><span>싱글 / 그리드 전환</span></div>
-     <div><kbd>J</kbd><span>격자 가이드 (3분할·정방형)</span></div>
+     <div><kbd>J</kbd><span>가이드 (3분할·중앙십자·정방형)</span></div>
      <div><kbd>Space</kbd><span>고화질 초점 확대</span></div>
      <div><kbd>← / →</kbd><span>이전 / 다음 · Z 취소</span></div>
     </div>
@@ -1127,7 +1155,7 @@ body.convmode .tools .add,body.convmode .tools [data-act="export"]{display:none}
   </div>
   <div id="cullActions">
    <button class="btn danger" id="cullDelBtn" data-act="cullDeleteModal" disabled><i data-ico="Trash2"></i>불합격 일괄 삭제 (0)</button>
-   <button class="btn" id="cullAutoSortBtn" data-act="cullAutoSortModal" disabled><i data-ico="FolderOpen"></i>폴더 자동 분류</button>
+   <button class="btn" id="cullAutoSortBtn" data-act="cullAutoSortModal" disabled><i data-ico="FolderOpen"></i>선별 · 폴더 자동 분류</button>
    <button class="btn primary" id="cullSendBtn" data-act="cullSendToConverter" disabled><i data-ico="Send"></i>합격 사진 프레임으로 보내기 (0)</button>
   </div>
  </aside>
@@ -5334,6 +5362,7 @@ async function action(k,v){
  case 'cullStar':setCurrentCullStar(+v);break;
  case 'cullStarFilter':C.starFilter=+v;renderCullAll(true);break;
  case 'cullToggleExif':C.showExif=!C.showExif;put('efc_cull_exif',C.showExif);renderCullOverlays();break;
+ case 'cullToggleHist':C.showHist=!C.showHist;put('efc_cull_hist',C.showHist);renderCullOverlays();if(C.showHist&&C.curDraw)renderCullHistogram(C.curDraw.bmp,C.curDraw.id);break;
  case 'cullToggleView':setCullViewMode(C.viewMode==='grid'?'single':'grid');break;
  case 'cullToggleAttrBar':C.attrBarOpen=!C.attrBarOpen;put('efc_cull_attrbar',C.attrBarOpen);closeCullAttrPop();renderCullAttrBar();break;
  case 'cullAttrMenu':toggleCullAttrPop(v,el);break;
@@ -5341,7 +5370,10 @@ async function action(k,v){
  case 'cullScanMeta':await scanAllCullMeta();break;
  case 'cullAutoSortModal':openCullAutoSortModal();break;
  case 'cullAutoSortRun':await runCullAutoSort();break;
- case 'cullCycleGuide':{const m=['none','thirds','square'];C.guideMode=m[(m.indexOf(C.guideMode)+1)%m.length];put('efc_cull_guide',C.guideMode);renderCullOverlays();break}
+ case 'cullAiModal':openCullAiModal();break;
+ case 'cullAiRun':await runCullAi();break;
+ case 'cullOpenRecent':await openRecentCullFolder();break;
+ case 'cullCycleGuide':{const m=['none','thirds','cross','square'];C.guideMode=m[(m.indexOf(C.guideMode)+1)%m.length];put('efc_cull_guide',C.guideMode);renderCullOverlays();break}
  case 'cullAnalyzeAll':await analyzeAllCullSharpness();break;
  case 'cullBestFilter':C.bestOnly=!C.bestOnly;renderCullAll(true);break;
  case 'lutOpen':$('lutFileInput').click();break;
@@ -5551,6 +5583,7 @@ document.addEventListener('keydown',e=>{
   if(C.viewMode==='grid'&&code==='Enter'&&getCurrentCullItem()){e.preventDefault();setCullViewMode('single');return}
   if(code==='Space'){e.preventDefault();if(C.viewMode==='single')setCullZoom(C.zoom>1?1:2);return}
   if(code==='KeyI'){e.preventDefault();action('cullToggleExif');return}
+  if(code==='KeyH'){e.preventDefault();action('cullToggleHist');return}
   if(code==='KeyT'||code==='KeyG'){e.preventDefault();action('cullToggleView');return}
   if(code==='KeyJ'){e.preventDefault();action('cullCycleGuide');return}
   if(code==='Digit0'||code==='Backquote'){e.preventDefault();setCurrentCullStar(0);return}
@@ -5978,6 +6011,8 @@ const C={
  starFilter:0,
  bestOnly:false,
  showExif:read('efc_cull_exif',true),
+ showHist:read('efc_cull_hist',true),
+ histMode:read('efc_cull_histmode','rgb'),
  viewMode:'single',
  guideMode:read('efc_cull_guide','none'),
  curId:null,
@@ -6004,7 +6039,11 @@ const C={
  attr:{date:new Set(),camera:new Set(),lens:new Set(),focal:new Set(),fmt:new Set(),orient:new Set(),query:''},
  openAttrMenu:null,
  gridObserver:null,
- autoSort:{keys:['date'],scope:'all',op:'copy',conflict:'rename',targetHandle:null}
+ autoSort:{keys:['rating'],scope:'all',op:'copy',conflict:'rename',targetHandle:null,skipUnrated:false},
+ aiCull:{focus:true,exposure:true,tilt:true,burst:true,faceAi:false,mode:'rating',scope:'all',sharpMin:35,clipMax:12,tiltMax:3.5,burstDist:8,blinkMax:0.55},
+ faceLandmarker:null,
+ lastDirHandle:null,
+ lastSortHandle:null
 };
 
 function getExt(name){const m=String(name||'').match(/\.([^.]+)$/);return m?m[1].toLowerCase():''}
@@ -6271,10 +6310,85 @@ async function decodeFastBitmap(blob,maxWidth){
 }
 
 // --- Folder Reading (Instant lazy handle scan + webkitdirectory fallback) ---
+// --- Persist Last Opened Folder Handle in IndexedDB (File System Access API) ---
+function awFsDb(){
+ return new Promise((res,rej)=>{
+  if(typeof indexedDB==='undefined')return rej(new Error('no idb'));
+  const req=indexedDB.open('aperture_world_fs',1);
+  req.onupgradeneeded=()=>{if(!req.result.objectStoreNames.contains('handles'))req.result.createObjectStore('handles')};
+  req.onsuccess=()=>res(req.result);
+  req.onerror=()=>rej(req.error);
+ });
+}
+async function awFsPut(key,val){
+ try{
+  const db=await awFsDb();
+  await new Promise((res,rej)=>{
+   const tx=db.transaction('handles','readwrite');
+   tx.objectStore('handles').put(val,key);
+   tx.oncomplete=()=>res();tx.onerror=()=>rej(tx.error);
+  });
+ }catch{}
+}
+async function awFsGet(key){
+ try{
+  const db=await awFsDb();
+  return await new Promise((res,rej)=>{
+   const tx=db.transaction('handles','readonly');
+   const r=tx.objectStore('handles').get(key);
+   r.onsuccess=()=>res(r.result||null);r.onerror=()=>rej(r.error);
+  });
+ }catch{return null}
+}
+async function pickDirRemembered(id,preferredHandle){
+ const opts={id,mode:'readwrite'};
+ if(preferredHandle)opts.startIn=preferredHandle;
+ else opts.startIn='pictures';
+ try{
+  return await window.showDirectoryPicker(opts);
+ }catch(e){
+  if(e?.name==='AbortError')throw e;
+  // Fallback if saved handle was deleted/moved or startIn rejected
+  return await window.showDirectoryPicker({id,mode:'readwrite',startIn:'pictures'});
+ }
+}
+function syncRecentCullBtn(){
+ const btn=$('cullRecentBtn');
+ if(!btn)return;
+ if(C.lastDirHandle?.name){
+  btn.hidden=false;
+  btn.innerHTML=ico('FolderOpen')+'최근: '+esc(C.lastDirHandle.name);
+ }else{
+  btn.hidden=true;
+ }
+}
+async function initRememberedDirs(){
+ const h1=await awFsGet('lastCullDir');
+ if(h1){C.lastDirHandle=h1;syncRecentCullBtn()}
+ const h2=await awFsGet('lastSortDir');
+ if(h2)C.lastSortHandle=h2;
+}
+async function openRecentCullFolder(){
+ const h=C.lastDirHandle||await awFsGet('lastCullDir');
+ if(!h){await openCullFolder();return}
+ try{
+  if(typeof h.queryPermission==='function'){
+   let perm=await h.queryPermission({mode:'readwrite'});
+   if(perm!=='granted'&&typeof h.requestPermission==='function')perm=await h.requestPermission({mode:'readwrite'});
+   if(perm!=='granted'){await openCullFolder();return}
+  }
+  await loadFromDirHandle(h);
+ }catch(e){
+  say('이전 폴더에 접근할 수 없어 폴더 선택창을 엽니다.',2400);
+  await openCullFolder();
+ }
+}
+
 async function openCullFolder(){
  if(typeof window.showDirectoryPicker==='function'){
   try{
-   const handle=await window.showDirectoryPicker({mode:'readwrite'});
+   const startHandle=C.dirHandle||C.lastDirHandle||await awFsGet('lastCullDir');
+   const handle=await pickDirRemembered('aw-cull-folder',startHandle);
    await loadFromDirHandle(handle);
    return;
   }catch(e){
@@ -6312,6 +6426,9 @@ async function loadFromDirHandle(rootHandle){
  if(cancelled)return;
  if(!collected.length){say('지원하는 사진 파일(RAW/JPG/PNG 등)을 찾지 못했습니다.');return}
  C.dirHandle=rootHandle;
+ C.lastDirHandle=rootHandle;
+ awFsPut('lastCullDir',rootHandle);
+ syncRecentCullBtn();
  C.canDirectDelete=true;
  C.folderName=rootHandle.name||'선택한 폴더';
  C.rawEntries=collected;
@@ -6737,6 +6854,81 @@ function drawCullCanvas(entry){
  applyCullZoom();
  const curIt=C.items.find(x=>x.id===entry.id);
  if(curIt){if(!curIt.analysis)curIt.analysis=computeCullSharpness(entry.bmp);renderCullSharpBox(curIt)}
+ if(C.showHist&&C.viewMode==='single')renderCullHistogram(entry.bmp,entry.id);
+}
+
+let _histTmpCv=null;
+function computeCullHistogram(bmp){
+ const bins=64;
+ const r=new Uint32Array(bins),g=new Uint32Array(bins),b=new Uint32Array(bins),l=new Uint32Array(bins);
+ if(!_histTmpCv){_histTmpCv=document.createElement('canvas');_histTmpCv.width=192;_histTmpCv.height=128}
+ const ctx=_histTmpCv.getContext('2d',{willReadFrequently:true});
+ const w=_histTmpCv.width,h=_histTmpCv.height;
+ ctx.clearRect(0,0,w,h);
+ ctx.drawImage(bmp,0,0,w,h);
+ const data=ctx.getImageData(0,0,w,h).data;
+ let dark=0,bright=0,total=w*h;
+ for(let i=0;i<data.length;i+=4){
+  const rv=data[i],gv=data[i+1],bv=data[i+2];
+  r[rv>>2]++;g[gv>>2]++;b[bv>>2]++;
+  const lv=(rv*77+gv*150+bv*29)>>8;
+  l[lv>>2]++;
+  if(rv<=3&&gv<=3&&bv<=3)dark++;
+  if(rv>=252&&gv>=252&&bv>=252)bright++;
+ }
+ return {r,g,b,l,darkPct:(dark*100/total),brightPct:(bright*100/total)};
+}
+
+function renderCullHistogram(bmp,id){
+ const ov=$('cullHistOverlay'),cv=$('cullHistCanvas');
+ if(!ov||!cv||!C.showHist||C.viewMode!=='single'||!bmp){if(ov)ov.hidden=true;return}
+ const it=C.items.find(x=>x.id===id);
+ let hist=it?._hist;
+ if(!hist){
+  try{hist=computeCullHistogram(bmp);if(it)it._hist=hist}catch{return}
+ }
+ ov.hidden=false;
+ const modeEl=$('cullHistMode');
+ if(modeEl)modeEl.textContent=C.histMode==='luma'?'LUMA':'RGB';
+ const clipEl=$('cullHistClip');
+ if(clipEl){
+  const dCls=hist.darkPct>=2?'warn':'';
+  const bCls=hist.brightPct>=2?'warn':'';
+  clipEl.innerHTML='<span class="'+dCls+'">암부 '+hist.darkPct.toFixed(1)+'%</span><span class="'+bCls+'">명부 '+hist.brightPct.toFixed(1)+'%</span>';
+ }
+ const ctx=cv.getContext('2d');
+ const W=cv.width,H=cv.height,bins=64,bw=W/bins;
+ ctx.clearRect(0,0,W,H);
+ // Subtle vertical guide grid (quarters)
+ ctx.strokeStyle='rgba(255,255,255,.08)';
+ ctx.lineWidth=1;
+ for(let q=1;q<4;q++){ctx.beginPath();ctx.moveTo(W*q/4,0);ctx.lineTo(W*q/4,H);ctx.stroke()}
+ // Robust max (ignore extreme single-bin spikes at 0 or 63 if >2.5x 2nd max)
+ let maxV=1;
+ const arrs=C.histMode==='luma'?[hist.l]:[hist.r,hist.g,hist.b];
+ for(const a of arrs){
+  for(let i=1;i<bins-1;i++)if(a[i]>maxV)maxV=a[i];
+ }
+ const edgeMax=Math.max(maxV*1.6,1);
+ const drawBars=(arr,color)=>{
+  ctx.fillStyle=color;
+  for(let i=0;i<bins;i++){
+   const v=Math.min(arr[i],edgeMax);
+   const bh=Math.max(v>0?1:0,Math.round((v/maxV)*(H-3)));
+   const clampedH=Math.min(bh,H-1);
+   ctx.fillRect(Math.floor(i*bw),H-clampedH,Math.max(1,Math.ceil(bw)-0.5),clampedH);
+  }
+ };
+ if(C.histMode==='luma'){
+  ctx.globalCompositeOperation='source-over';
+  drawBars(hist.l,'rgba(190,225,255,.85)');
+ }else{
+  ctx.globalCompositeOperation='lighter';
+  drawBars(hist.r,'rgba(220,68,68,.78)');
+  drawBars(hist.g,'rgba(56,189,110,.78)');
+  drawBars(hist.b,'rgba(78,158,245,.85)');
+  ctx.globalCompositeOperation='source-over';
+ }
 }
 
 // --- UI Rendering (O(1) strip updates on Q/W/E!) ---
@@ -6782,6 +6974,8 @@ function updateCullStatsAndFilters(){
  const delBtn=$('cullDelBtn');
  delBtn.disabled=nRej===0;
  delBtn.innerHTML=ico('Trash2')+'불합격 일괄 삭제 ('+nRej+')';
+ const aiBtn=$('cullAiBtn');
+ if(aiBtn)aiBtn.disabled=nAll===0;
  const sortBtn=$('cullAutoSortBtn');
  if(sortBtn)sortBtn.disabled=nAll===0;
  const sendBtn=$('cullSendBtn');
@@ -7004,8 +7198,12 @@ function renderCullOverlays(){
  if(vb){vb.textContent=C.viewMode==='grid'?'싱글 보기 (T)':'격자 보기 (T)';vb.classList.toggle('active',C.viewMode==='grid')}
  const eb=$('cullExifBtn');
  if(eb)eb.classList.toggle('active',C.showExif);
+ const hb=$('cullHistBtn');
+ if(hb)hb.classList.toggle('active',C.showHist);
+ const ho=$('cullHistOverlay');
+ if(ho&&(!hasItem||!C.showHist))ho.hidden=true;
  const gb=$('cullGridGuideBtn');
- const gLabels={none:'격자 (J)',thirds:'3분할 (J)',square:'정방형 (J)'};
+ const gLabels={none:'격자 (J)',thirds:'3분할 (J)',cross:'중앙 십자 (J)',square:'정방형 (J)'};
  if(gb){gb.textContent=gLabels[C.guideMode]||'격자 (J)';gb.classList.toggle('active',C.guideMode!=='none')}
  const guide=$('cullGuideOverlay');
  if(guide)guide.className=C.guideMode==='none'?'':C.guideMode;
@@ -7246,21 +7444,29 @@ function sanitizeFolderSeg(s){
 function cullAutoSortItemFolder(it,keys){
  const segs=[];
  for(const k of keys){
-  if(k==='date')segs.push(sanitizeFolderSeg(cullItemDate(it)));
+  if(k==='rating'){
+   const map={pass:'합격',hold:'보류',reject:'불합격',none:'미분류'};
+   segs.push(map[it.rating]||'미분류');
+  }else if(k==='stars'){
+   const s=it.stars||0;
+   segs.push(s>0?(s+'점'):'별점없음');
+  }else if(k==='best'){
+   segs.push(it.best?'BEST':'일반');
+  }else if(k==='date')segs.push(sanitizeFolderSeg(cullItemDate(it)));
   else if(k==='camera')segs.push(sanitizeFolderSeg(cullItemCamera(it)));
   else if(k==='lens')segs.push(sanitizeFolderSeg(cullItemLens(it)));
   else if(k==='focal')segs.push(sanitizeFolderSeg(cullItemFocal(it)));
   else if(k==='ext')segs.push(sanitizeFolderSeg((it.isPaired?'RAW+JPG':it.fmtLabel).toUpperCase()));
-  else if(k==='rating'){
-   const map={pass:'합격',hold:'보류',reject:'불합격',none:'미분류'};
-   segs.push(map[it.rating]||'미분류');
-  }
  }
  return segs.length?segs:['정리됨'];
 }
 
 function getAutoSortTargetItems(){
- return C.autoSort.scope==='filtered'?getFilteredCullItems():C.items;
+ let list=C.autoSort.scope==='filtered'?getFilteredCullItems():C.items;
+ if(C.autoSort.skipUnrated){
+  list=list.filter(it=>it.rating!=='none'||(it.stars||0)>0||it.best);
+ }
+ return list;
 }
 
 function openCullAutoSortModal(){
@@ -7269,29 +7475,48 @@ function openCullAutoSortModal(){
  if(!st.targetHandle&&C.dirHandle)st.targetHandle=C.dirHandle;
  if(!C.canDirectDelete&&st.op==='move')st.op='zip';
  if(!C.canDirectDelete&&!st.targetHandle&&typeof window.showDirectoryPicker!=='function')st.op='zip';
+ const presets=[
+  ['합격·보류·불합격',['rating']],
+  ['별점(1~5점)별',['stars']],
+  ['선별 + 별점',['rating','stars']],
+  ['촬영일별',['date']],
+  ['촬영일 + 렌즈',['date','lens']]
+ ];
  const critDefs=[
+  ['rating','합격·보류·불합격'],['stars','별점(점수)'],['best','BEST 추천'],
   ['date','촬영일'],['camera','카메라'],['lens','렌즈'],
-  ['focal','초점거리'],['ext','확장자'],['rating','선별 상태']
+  ['focal','초점거리'],['ext','확장자']
  ];
  const renderBody=()=>{
   const items=getAutoSortTargetItems();
   const fileCount=items.reduce((s,it)=>s+it.files.length,0);
-  const sampleIt=items[0]||C.items[0];
-  const sampleSegs=sampleIt?cullAutoSortItemFolder(sampleIt,st.keys):['2026-12-20'];
+  const planMap=new Map();
+  for(const it of items){
+   const folder=cullAutoSortItemFolder(it,st.keys).join('/');
+   planMap.set(folder,(planMap.get(folder)||0)+1);
+  }
+  const planEntries=[...planMap.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'ko',{numeric:true}));
   const baseName=st.op==='zip'?'ApertureWorld_정리.zip':(st.targetHandle?.name||C.folderName||'대상 폴더 선택 필요');
-  const previewPath=baseName+' / '+sampleSegs.join(' / ')+' / '+(sampleIt?.shortName||'IMG_0001.JPG');
   const canFs=typeof window.showDirectoryPicker==='function'||!!st.targetHandle;
+  const keySig=st.keys.join(',');
   const html=
-   '<div class="stack" style="gap:14px">'+
-    '<small style="color:var(--muted);margin-top:-6px">폴더 안 사진을 기준별 하위폴더로 정리 · 셀렉 전송과 별개</small>'+
-    '<div class="asortSec"><span class="asortLbl">분류 기준 (복수 선택 시 순서대로 하위폴더 생성)</span>'+
+   '<div class="stack" style="gap:12px">'+
+    '<small style="color:var(--muted);margin-top:-6px">합격·보류·불합격, 별점(점수), 촬영일·렌즈 등으로 하위폴더를 자동 생성해 나눠 정리합니다.</small>'+
+    '<div class="asortSec"><span class="asortLbl">빠른 프리셋</span>'+
+     '<div class="asortPresets">'+presets.map(([lbl,ks],i)=>'<button type="button" class="asortPreset'+(keySig===ks.join(',')?' on':'')+'" data-asort-preset="'+i+'">'+lbl+'</button>').join('')+'</div>'+
+    '</div>'+
+    '<div class="asortSec"><span class="asortLbl">분류 기준 (복수 선택 시 순서대로 중첩 폴더 생성)</span>'+
      '<div class="asortChips">'+critDefs.map(([k,lbl])=>'<label class="asortChip'+(st.keys.includes(k)?' on':'')+'"><input type="checkbox" data-asort-key="'+k+'"'+(st.keys.includes(k)?' checked':'')+'><span>'+lbl+'</span></label>').join('')+'</div>'+
+    '</div>'+
+    '<div class="asortSec"><span class="asortLbl">생성될 폴더 미리보기 ('+planEntries.length+'개 폴더)</span>'+
+     '<div class="asortPlan">'+(planEntries.length?planEntries.slice(0,24).map(([f,n])=>'<span class="asortPlanItem">📁 '+esc(f)+'<b>'+n+'장</b></span>').join('')+(planEntries.length>24?'<span class="asortPlanItem">외 '+(planEntries.length-24)+'개…</span>':''):'<small style="color:var(--muted)">정리 대상 사진이 없습니다.</small>')+'</div>'+
     '</div>'+
     '<div class="asortSec"><span class="asortLbl">정리 범위</span>'+
      '<div class="asortSeg">'+
       '<button type="button" class="asortSegBtn'+(st.scope==='all'?' on':'')+'" data-asort-scope="all"><b>전체 사진</b><small>'+C.items.length+'장</small></button>'+
       '<button type="button" class="asortSegBtn'+(st.scope==='filtered'?' on':'')+'" data-asort-scope="filtered"><b>현재 필터 결과</b><small>'+getFilteredCullItems().length+'장</small></button>'+
      '</div>'+
+     '<label class="asortChip'+(st.skipUnrated?' on':'')+'" style="align-self:flex-start;margin-top:2px"><input type="checkbox" id="asortSkipUnrated"'+(st.skipUnrated?' checked':'')+'><span>미분류·별점 없는 사진 제외</span></label>'+
     '</div>'+
     '<div class="asortSec"><span class="asortLbl">동작 방식</span>'+
      '<div class="asortSeg">'+
@@ -7300,32 +7525,36 @@ function openCullAutoSortModal(){
       '<button type="button" class="asortSegBtn'+(st.op==='zip'?' on':'')+'" data-asort-op="zip"><b>ZIP 구조 저장</b><small>하위폴더 포함 ZIP 다운로드</small></button>'+
      '</div>'+
     '</div>'+
-    (st.op!=='zip'?'<div class="asortSec"><span class="asortLbl">대상 폴더</span><div class="asortDirRow"><div class="asortDirPath" title="'+esc(baseName)+'">'+esc(baseName)+'</div><button type="button" class="btn" id="asortPickDirBtn" style="height:34px;padding:0 12px;font-size:.8rem">찾아보기…</button></div><small style="color:var(--muted);font-size:.73rem">대상 폴더 안에 기준별 하위폴더가 생성됩니다.</small></div>':'')+
+    (st.op!=='zip'?'<div class="asortSec"><span class="asortLbl">대상 폴더</span><div class="asortDirRow"><div class="asortDirPath" title="'+esc(baseName)+'">'+esc(baseName)+'</div><button type="button" class="btn" id="asortPickDirBtn" style="height:34px;padding:0 12px;font-size:.8rem">찾아보기…</button></div></div>':'')+
     '<div class="asortSec"><span class="asortLbl">이름 충돌 시</span>'+
      '<div class="asortSeg">'+
       '<button type="button" class="asortSegBtn'+(st.conflict==='rename'?' on':'')+'" data-asort-conflict="rename"><b>자동 일련번호</b><small>_001 접미</small></button>'+
       '<button type="button" class="asortSegBtn'+(st.conflict==='skip'?' on':'')+'" data-asort-conflict="skip"><b>건너뛰기</b><small>기존 파일 유지</small></button>'+
      '</div>'+
     '</div>'+
-    '<div class="asortPreview" title="'+esc(previewPath)+'">예시: '+esc(previewPath)+'</div>'+
-    '<small style="color:var(--muted);font-size:.74rem;line-height:1.45">촬영일·카메라·렌즈·초점거리 기준은 실행하며 EXIF를 읽어 분류합니다. RAW+JPG 페어는 같은 폴더로 유지됩니다.</small>'+
-    '<div class="row" style="padding-top:4px;border-top:1px solid var(--hair)">'+
-     '<span style="font-size:.82rem;color:var(--muted)">정리 대상 <b style="color:var(--accent)">'+items.length+'장</b> ('+fileCount+'개 파일)</span>'+
+    '<div class="row" style="padding-top:6px;border-top:1px solid var(--hair)">'+
+     '<span style="font-size:.82rem;color:var(--muted)">정리 대상 <b style="color:var(--accent)">'+items.length+'장</b> ('+fileCount+'개 파일 · RAW+JPG 페어 유지)</span>'+
      '<div class="group" style="gap:8px">'+
       btn('close','취소','','btn')+
       btn('cullAutoSortRun','정리 시작','FolderOpen','btn primary')+
      '</div>'+
     '</div>'+
    '</div>';
-  show('autosort','폴더 자동 분류',block(html));
-  const mb=$('mbody');
+  show('autosort','선별 · 폴더 자동 분류',block(html));
+  const mb=$('modbody');
   if(!mb)return;
+  mb.querySelectorAll('[data-asort-preset]').forEach(b=>b.addEventListener('click',()=>{
+   st.keys=[...presets[+b.dataset.asortPreset][1]];
+   renderBody();
+  }));
   mb.querySelectorAll('[data-asort-key]').forEach(cb=>cb.addEventListener('change',()=>{
    const k=cb.dataset.asortKey;
    if(cb.checked){if(!st.keys.includes(k))st.keys.push(k)}
-   else{st.keys=st.keys.filter(x=>x!==k);if(!st.keys.length)st.keys=['date']}
+   else{st.keys=st.keys.filter(x=>x!==k);if(!st.keys.length)st.keys=['rating']}
    renderBody();
   }));
+  const su=$('asortSkipUnrated');
+  if(su)su.addEventListener('change',()=>{st.skipUnrated=su.checked;renderBody()});
   mb.querySelectorAll('[data-asort-scope]').forEach(b=>b.addEventListener('click',()=>{st.scope=b.dataset.asortScope;renderBody()}));
   mb.querySelectorAll('[data-asort-op]').forEach(b=>b.addEventListener('click',()=>{if(b.disabled)return;st.op=b.dataset.asortOp;renderBody()}));
   mb.querySelectorAll('[data-asort-conflict]').forEach(b=>b.addEventListener('click',()=>{st.conflict=b.dataset.asortConflict;renderBody()}));
@@ -7333,8 +7562,8 @@ function openCullAutoSortModal(){
   if(pick)pick.addEventListener('click',async()=>{
    if(typeof window.showDirectoryPicker!=='function'){say('이 브라우저에서는 폴더 선택을 지원하지 않습니다. ZIP 구조 저장을 사용해 주세요.');return}
    try{
-    const h=await window.showDirectoryPicker({mode:'readwrite'});
-    if(h){st.targetHandle=h;renderBody()}
+    const h=await pickDirRemembered('aw-autosort-dir',st.targetHandle||C.dirHandle||C.lastSortHandle||C.lastDirHandle);
+    if(h){st.targetHandle=h;C.lastSortHandle=h;awFsPut('lastSortDir',h);renderBody()}
    }catch(e){if(e?.name!=='AbortError')say('폴더 선택 실패: '+(e.message||''))}
   });
  };
@@ -7372,7 +7601,7 @@ async function runCullAutoSort(){
  if(!st.keys.length){say('분류 기준을 하나 이상 선택해 주세요.');return}
  if(st.op!=='zip'&&!st.targetHandle){
   if(typeof window.showDirectoryPicker==='function'){
-   try{st.targetHandle=await window.showDirectoryPicker({mode:'readwrite'})}
+   try{st.targetHandle=await pickDirRemembered('aw-autosort-dir',C.dirHandle||C.lastSortHandle||C.lastDirHandle);if(st.targetHandle){C.lastSortHandle=st.targetHandle;awFsPut('lastSortDir',st.targetHandle)}}
    catch{return}
   }else{
    say('대상 폴더 접근 권한이 없어 ZIP 구조 저장으로 전환해 주세요.');return;
@@ -7744,6 +7973,7 @@ $('cullSortSel').addEventListener('change',e=>{
  if(C.sortBy==='date'&&C.items.some(x=>!x.metaLoaded))say('정확한 촬영일순 정렬을 위해 상단 "EXIF 스캔"을 실행해 보세요.',2600);
  renderCullAll(true);
 });
+$('cullHistOverlay')?.addEventListener('click',()=>{C.histMode=C.histMode==='rgb'?'luma':'rgb';put('efc_cull_histmode',C.histMode);if(C.curDraw)renderCullHistogram(C.curDraw.bmp,C.curDraw.id)});
 $('cullSearchIn').addEventListener('input',e=>{
  C.attr.query=e.target.value||'';
  renderCullAll(true);
@@ -10840,13 +11070,403 @@ function computeCullSharpness(bmp){
 
 function renderCullSharpBox(item){
  const box=$('cullSharpBox'),bf=$('cullBestFilterBtn');
- if(bf)bf.textContent=C.bestOnly?'전체 보기':'베스트만 보기';
+ if(bf)bf.textContent=C.bestOnly?'베스트만 보는 중 ✓':'베스트만 보기';
  if(!box)return;
  if(!item||!item.analysis){box.innerHTML='<span style="color:var(--muted)">사진을 열면 선명도를 분석해요.</span>';return}
  const {score,clipPct}=item.analysis;
  const warn=clipPct>=8?'<span class="cullBadge fail">노출 과다 '+clipPct+'%</span>':'<span style="color:var(--muted)">하이라이트 '+clipPct+'%</span>';
  const best=item.best?'<span class="cullBadge pass">BEST</span>':'';
- box.innerHTML='<span>선명도 <b>'+score+'점</b> '+best+'</span>'+warn;
+ let tagsHtml='';
+ if(item.aiInfo?.tags?.length){
+  tagsHtml='<div class="aiTagRow">'+item.aiInfo.tags.map(t=>'<span class="aiTag '+(t.cls||'')+'">'+esc(t.text)+'</span>').join('')+'</div>';
+ }
+ box.style.flexWrap='wrap';
+ box.innerHTML='<span>선명도 <b>'+score+'점</b> '+best+'</span>'+warn+tagsHtml;
+}
+
+// === AI Auto-Culling Engine (Sharpness + Exposure + Tilt + Burst dHash + MediaPipe Face/Blink AI) ===
+let _aiDhashCv=null,_aiTiltCv=null,_aiFaceCv=null,_aiRoiCv=null;
+
+function computeDHash64(bmp){
+ if(!_aiDhashCv){_aiDhashCv=document.createElement('canvas');_aiDhashCv.width=9;_aiDhashCv.height=8}
+ const ctx=_aiDhashCv.getContext('2d',{willReadFrequently:true});
+ ctx.drawImage(bmp,0,0,9,8);
+ const d=ctx.getImageData(0,0,9,8).data;
+ let hi=0,lo=0,bit=0;
+ for(let y=0;y<8;y++){
+  for(let x=0;x<8;x++){
+   const i0=(y*9+x)*4,i1=(y*9+x+1)*4;
+   const g0=d[i0]*77+d[i0+1]*150+d[i0+2]*29;
+   const g1=d[i1]*77+d[i1+1]*150+d[i1+2]*29;
+   if(g0>g1){
+    if(bit<32)hi|=(1<<bit);
+    else lo|=(1<<(bit-32));
+   }
+   bit++;
+  }
+ }
+ return [hi>>>0,lo>>>0];
+}
+
+function popcnt32(x){
+ x=x-((x>>>1)&0x55555555);
+ x=(x&0x33333333)+((x>>>2)&0x33333333);
+ return (((x+(x>>>4))&0x0F0F0F0F)*0x01010101)>>>24;
+}
+
+function dHashDist(a,b){
+ if(!a||!b)return 64;
+ return popcnt32((a[0]^b[0])>>>0)+popcnt32((a[1]^b[1])>>>0);
+}
+
+function computeHorizonTilt(bmp){
+ if(!_aiTiltCv){_aiTiltCv=document.createElement('canvas');_aiTiltCv.width=128;_aiTiltCv.height=96}
+ const w=128,h=96;
+ const ctx=_aiTiltCv.getContext('2d',{willReadFrequently:true});
+ ctx.drawImage(bmp,0,0,w,h);
+ const d=ctx.getImageData(0,0,w,h).data;
+ const g=new Uint8Array(w*h);
+ for(let i=0,j=0;i<d.length;i+=4,j++)g[j]=(d[i]*77+d[i+1]*150+d[i+2]*29)>>8;
+ const bins=new Float32Array(73);
+ let totalW=0,strongCnt=0;
+ for(let y=2;y<h-2;y++){
+  for(let x=2;x<w-2;x++){
+   const idx=y*w+x;
+   const gx=-g[idx-w-1]+g[idx-w+1]-2*g[idx-1]+2*g[idx+1]-g[idx+w-1]+g[idx+w+1];
+   const gy=-g[idx-w-1]-2*g[idx-w]-g[idx-w+1]+g[idx+w-1]+2*g[idx+w]+g[idx+w+1];
+   const mag=Math.abs(gx)+Math.abs(gy);
+   if(mag<90)continue;
+   strongCnt++;
+   let ang=Math.atan2(gy,gx)*57.2957795;
+   ang=((ang%90)+135)%90-45;
+   if(ang>=-18&&ang<=18){
+    const b=Math.round((ang+18)*2);
+    if(b>=0&&b<73){bins[b]+=mag;totalW+=mag}
+   }
+  }
+ }
+ if(strongCnt<180||totalW<=0)return 0;
+ let bestB=36,bestV=0;
+ for(let i=1;i<72;i++){
+  const v=bins[i-1]*0.25+bins[i]*0.5+bins[i+1]*0.25;
+  if(v>bestV){bestV=v;bestB=i}
+ }
+ if(bestV/totalW<0.075)return 0;
+ return +((bestB*0.5-18).toFixed(1));
+}
+
+function computeRoiSharpness(bmp,nx,ny,nw,nh){
+ if(!_aiRoiCv){_aiRoiCv=document.createElement('canvas');_aiRoiCv.width=160;_aiRoiCv.height=160}
+ const bw=bmp.width||bmp.naturalWidth,bh=bmp.height||bmp.naturalHeight;
+ if(!bw||!bh)return 50;
+ const sx=Math.max(0,Math.floor(nx*bw)),sy=Math.max(0,Math.floor(ny*bh));
+ const sw=Math.max(16,Math.min(bw-sx,Math.ceil(nw*bw)));
+ const sh=Math.max(16,Math.min(bh-sy,Math.ceil(nh*bh)));
+ const ctx=_aiRoiCv.getContext('2d',{willReadFrequently:true});
+ ctx.clearRect(0,0,160,160);
+ ctx.drawImage(bmp,sx,sy,sw,sh,0,0,160,160);
+ const d=ctx.getImageData(0,0,160,160).data;
+ const g=new Uint8Array(160*160);
+ for(let i=0,j=0;i<d.length;i+=4,j++)g[j]=(d[i]*77+d[i+1]*150+d[i+2]*29)>>8;
+ let sum=0,sumSq=0,n=0;
+ for(let y=1;y<159;y++){
+  for(let x=1;x<159;x++){
+   const k=y*160+x;
+   const lap=4*g[k]-g[k-1]-g[k+1]-g[k-160]-g[k+160];
+   sum+=lap;sumSq+=lap*lap;n++;
+  }
+ }
+ const mean=sum/Math.max(1,n);
+ const vari=Math.max(0,sumSq/Math.max(1,n)-mean*mean);
+ return Math.min(100,Math.round(Math.log10(vari+1)*31));
+}
+
+async function ensureFaceLandmarker(){
+ if(C.faceLandmarker)return C.faceLandmarker;
+ progress('인물·눈 감김 AI 모델 불러오는 중 (MediaPipe · 최초 1회)…',0.06);
+ await tick();
+ const visionMod=await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3');
+ const vision=visionMod.default||visionMod;
+ const FaceLandmarker=vision.FaceLandmarker||visionMod.FaceLandmarker;
+ const FilesetResolver=vision.FilesetResolver||visionMod.FilesetResolver;
+ if(!FaceLandmarker||!FilesetResolver)throw new Error('MediaPipe 모듈 로드 실패');
+ const fileset=await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm');
+ const modelUrl='https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
+ for(const delegate of ['GPU','CPU']){
+  try{
+   C.faceLandmarker=await FaceLandmarker.createFromOptions(fileset,{
+    baseOptions:{modelAssetPath:modelUrl,delegate},
+    runningMode:'IMAGE',
+    numFaces:4,
+    outputFaceBlendshapes:true
+   });
+   return C.faceLandmarker;
+  }catch(e){
+   if(delegate==='CPU')throw e;
+  }
+ }
+ return C.faceLandmarker;
+}
+
+function analyzeFaceWithMediaPipe(fl,bmp,blinkMax){
+ if(!fl||!bmp)return null;
+ const bw=bmp.width||bmp.naturalWidth,bh=bmp.height||bmp.naturalHeight;
+ if(!bw||!bh)return null;
+ const maxSide=384;
+ const scale=Math.min(1,maxSide/Math.max(bw,bh));
+ const tw=Math.max(32,Math.round(bw*scale)),th=Math.max(32,Math.round(bh*scale));
+ if(!_aiFaceCv)_aiFaceCv=document.createElement('canvas');
+ if(_aiFaceCv.width!==tw||_aiFaceCv.height!==th){_aiFaceCv.width=tw;_aiFaceCv.height=th}
+ const ctx=_aiFaceCv.getContext('2d');
+ ctx.drawImage(bmp,0,0,tw,th);
+ const res=fl.detect(_aiFaceCv);
+ const faces=res?.faceLandmarks||[];
+ if(!faces.length)return {faceCount:0,blink:false,maxBlink:0,faceSharp:null};
+ let blink=false,maxBlink=0;
+ const shapes=res?.faceBlendshapes||[];
+ for(const sh of shapes){
+  let bl=0,br=0;
+  for(const cat of (sh.categories||[])){
+   if(cat.categoryName==='eyeBlinkLeft')bl=cat.score;
+   else if(cat.categoryName==='eyeBlinkRight')br=cat.score;
+  }
+  const avg=(bl+br)*0.5,mx=Math.max(bl,br);
+  if(mx>maxBlink)maxBlink=mx;
+  if((bl>=blinkMax&&br>=blinkMax)||avg>=blinkMax||mx>=Math.min(0.92,blinkMax+0.18))blink=true;
+ }
+ let bestBox=null,bestArea=0;
+ for(const lm of faces){
+  let minX=1,minY=1,maxX=0,maxY=0;
+  for(const pt of lm){
+   if(pt.x<minX)minX=pt.x;if(pt.x>maxX)maxX=pt.x;
+   if(pt.y<minY)minY=pt.y;if(pt.y>maxY)maxY=pt.y;
+  }
+  const area=(maxX-minX)*(maxY-minY);
+  if(area>bestArea){bestArea=area;bestBox={x:minX,y:minY,w:maxX-minX,h:maxY-minY}}
+ }
+ const faceSharp=bestBox?computeRoiSharpness(bmp,bestBox.x,bestBox.y,bestBox.w,bestBox.h):null;
+ return {faceCount:faces.length,blink,maxBlink,faceSharp};
+}
+
+function parseExifTimestampMs(it){
+ const raw=String(it?.meta?.date||'').trim();
+ if(!raw)return 0;
+ const m=raw.match(/(\d{4})[-:.\/](\d{1,2})[-:.\/](\d{1,2})[ T](\d{1,2}):(\d{1,2}):(\d{1,2})/);
+ if(!m)return 0;
+ return Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5],+m[6]);
+}
+
+function openCullAiModal(){
+ if(!C.items.length){say('먼저 사진 폴더를 열어 주세요.');return}
+ const st=C.aiCull;
+ const renderBody=()=>{
+  const items=st.scope==='filtered'?getFilteredCullItems():C.items;
+  const speedTxt=st.faceAi?'MediaPipe 인물 AI 포함 · 브라우저 GPU/WASM 로컬 실행':'모델 불필요 · 초고속 100% 로컬 처리';
+  const checks=[
+   ['focus','초점 (선명도)'],
+   ['exposure','노출 (암부·명부)'],
+   ['tilt','수평 기울기'],
+   ['burst','연사 · 중복 정리'],
+   ['faceAi','인물 눈 감김 · 얼굴 초점 AI']
+  ];
+  const html=
+   '<div class="stack" style="gap:13px">'+
+    '<small style="color:var(--muted);margin-top:-6px">사진을 분석해 자동 분류 · 초점·노출·수평·연사 중복부터 인물 눈 감김(MediaPipe AI)까지 100% 로컬 처리</small>'+
+    '<div class="asortSec"><span class="asortLbl">검사 항목</span>'+
+     '<div class="asortChips">'+checks.map(([k,lbl])=>'<label class="asortChip'+(st[k]?' on':'')+'"><input type="checkbox" data-ai-chk="'+k+'"'+(st[k]?' checked':'')+'><span>'+lbl+'</span></label>').join('')+'</div>'+
+     (st.faceAi?'<small style="color:var(--accent);font-size:.73rem">인물 AI는 최초 1회 Google MediaPipe 모델(약 9MB, Apache 2.0)을 브라우저로 불러와 눈 감김과 얼굴 영역 초점을 검사합니다.</small>':'')+
+    '</div>'+
+    '<details class="aiAdvBox"><summary><span>고급 민감도 설정</span><span style="font-size:.72rem;color:var(--muted)">초점 · 노출 · 수평 · 연사 · 눈감김</span></summary>'+
+     '<div class="aiAdvGrid">'+
+      '<label><span>초점 최소 점수: <b id="aiLblSharp">'+st.sharpMin+'점</b></span><input type="range" data-ai-num="sharpMin" min="15" max="75" step="5" value="'+st.sharpMin+'"></label>'+
+      '<label><span>노출 클리핑 한계: <b id="aiLblClip">'+st.clipMax+'%</b></span><input type="range" data-ai-num="clipMax" min="4" max="30" step="2" value="'+st.clipMax+'"></label>'+
+      '<label><span>수평 기울기 허용: <b id="aiLblTilt">±'+st.tiltMax+'°</b></span><input type="range" data-ai-num="tiltMax" min="1.5" max="8" step="0.5" value="'+st.tiltMax+'"></label>'+
+      '<label><span>연사 유사도 거리: <b id="aiLblBurst">'+st.burstDist+'</b></span><input type="range" data-ai-num="burstDist" min="4" max="16" step="1" value="'+st.burstDist+'"></label>'+
+      '<label style="grid-column:1/-1"><span>눈 감김 감지 기준 (높을수록 엄격): <b id="aiLblBlink">'+Math.round(st.blinkMax*100)+'%</b></span><input type="range" data-ai-num="blinkMax" min="0.35" max="0.80" step="0.05" value="'+st.blinkMax+'"></label>'+
+     '</div>'+
+    '</details>'+
+    '<div class="asortSec"><span class="asortLbl">결과 지정 방식</span>'+
+     '<div class="asortSeg">'+
+      '<button type="button" class="asortSegBtn'+(st.mode==='rating'?' on':'')+'" data-ai-mode="rating"><b>선별 상태</b><small>합격 / 보류 / 불합격</small></button>'+
+      '<button type="button" class="asortSegBtn'+(st.mode==='stars'?' on':'')+'" data-ai-mode="stars"><b>별점 부여</b><small>★5 / ★3 / ★1 자동</small></button>'+
+      '<button type="button" class="asortSegBtn'+(st.mode==='best'?' on':'')+'" data-ai-mode="best"><b>추천만 표시</b><small>BEST 배지 · 판정 유지</small></button>'+
+     '</div>'+
+    '</div>'+
+    '<div class="asortSec"><span class="asortLbl">적용 범위</span>'+
+     '<div class="asortSeg">'+
+      '<button type="button" class="asortSegBtn'+(st.scope==='all'?' on':'')+'" data-ai-scope="all"><b>전체 사진</b><small>'+C.items.length+'장</small></button>'+
+      '<button type="button" class="asortSegBtn'+(st.scope==='filtered'?' on':'')+'" data-ai-scope="filtered"><b>현재 필터 결과</b><small>'+getFilteredCullItems().length+'장</small></button>'+
+     '</div>'+
+    '</div>'+
+    '<div class="row" style="padding-top:4px;border-top:1px solid var(--hair)">'+
+     '<span style="font-size:.77rem;color:var(--muted)">분석 대상 <b style="color:var(--accent)">'+items.length+'장</b> · '+speedTxt+'</span>'+
+     '<div class="group" style="gap:8px">'+
+      btn('close','취소','','btn')+
+      btn('cullAiRun','컬링 시작','WandSparkles','btn primary')+
+     '</div>'+
+    '</div>'+
+   '</div>';
+  show('aicull','AI 자동 컬링',block(html));
+  const mb=$('modbody');
+  if(!mb)return;
+  mb.querySelectorAll('[data-ai-chk]').forEach(cb=>cb.addEventListener('change',()=>{
+   st[cb.dataset.aiChk]=cb.checked;
+   if(!st.focus&&!st.exposure&&!st.tilt&&!st.burst&&!st.faceAi)st.focus=true;
+   renderBody();
+  }));
+  mb.querySelectorAll('[data-ai-mode]').forEach(b=>b.addEventListener('click',()=>{st.mode=b.dataset.aiMode;renderBody()}));
+  mb.querySelectorAll('[data-ai-scope]').forEach(b=>b.addEventListener('click',()=>{st.scope=b.dataset.aiScope;renderBody()}));
+  mb.querySelectorAll('[data-ai-num]').forEach(inp=>inp.addEventListener('input',()=>{
+   const k=inp.dataset.aiNum;st[k]=+inp.value;
+   if(k==='sharpMin')$('aiLblSharp').textContent=st.sharpMin+'점';
+   if(k==='clipMax')$('aiLblClip').textContent=st.clipMax+'%';
+   if(k==='tiltMax')$('aiLblTilt').textContent='±'+st.tiltMax+'°';
+   if(k==='burstDist')$('aiLblBurst').textContent=st.burstDist;
+   if(k==='blinkMax')$('aiLblBlink').textContent=Math.round(st.blinkMax*100)+'%';
+  }));
+ };
+ renderBody();
+}
+
+async function runCullAi(){
+ const st=C.aiCull;
+ const items=st.scope==='filtered'?getFilteredCullItems():C.items;
+ if(!items.length){say('분석할 사진이 없습니다.');return}
+ dismiss();
+ task(true);
+ let fl=null;
+ let faceWarned=false;
+ try{
+  if(st.faceAi){
+   try{fl=await ensureFaceLandmarker()}
+   catch(e){
+    faceWarned=true;
+    say('인물 AI 모델 로드 실패 (오프라인/차단) · 기본 초점·노출·수평·연사 분석으로 계속합니다.',3600);
+   }
+  }
+  const metrics=new Map();
+  for(let i=0;i<items.length;i++){
+   if(cancelled)break;
+   const it=items[i];
+   progress('AI 자동 컬링 분석 중  '+(i+1)+' / '+items.length,i/items.length);
+   let entry=null;
+   try{entry=getCachedBitmap(it,'fast')||await resolveCullBitmap(it,'fast')}catch{}
+   if(!entry?.bmp){metrics.set(it.id,{ok:false});continue}
+   const bmp=entry.bmp;
+   if(!it.analysis)it.analysis=computeCullSharpness(bmp);
+   const hist=it._hist||(it._hist=computeCullHistogram(bmp));
+   const dhash=st.burst?computeDHash64(bmp):null;
+   const tilt=st.tilt?computeHorizonTilt(bmp):0;
+   let face=null;
+   if(fl){
+    try{face=analyzeFaceWithMediaPipe(fl,bmp,st.blinkMax)}catch{}
+   }
+   const effSharp=(face&&face.faceSharp!=null)?Math.round(face.faceSharp*0.7+it.analysis.score*0.3):it.analysis.score;
+   if(face&&face.faceSharp!=null)it.analysis={...it.analysis,score:effSharp};
+   metrics.set(it.id,{
+    ok:true,
+    sharp:effSharp,
+    darkPct:hist.darkPct,
+    brightPct:hist.brightPct,
+    tilt,
+    dhash,
+    face,
+    ts:parseExifTimestampMs(it)
+   });
+   if(i%3===0)await tick();
+  }
+  if(cancelled){say('AI 자동 컬링을 취소했어요.');return}
+
+  const burstLosers=new Set();
+  const burstWinners=new Map();
+  let burstGroups=0;
+  if(st.burst&&items.length>=2){
+   const groups=[];
+   for(const it of items){
+    const m=metrics.get(it.id);
+    if(!m?.ok||!m.dhash)continue;
+    const prevGrp=groups[groups.length-1];
+    let joined=false;
+    if(prevGrp){
+     const lastM=metrics.get(prevGrp[prevGrp.length-1].id);
+     const dist=dHashDist(m.dhash,lastM.dhash);
+     const closeTime=(m.ts&&lastM.ts&&Math.abs(m.ts-lastM.ts)<=3000);
+     const thr=closeTime?Math.min(16,st.burstDist+3):st.burstDist;
+     if(dist<=thr){prevGrp.push(it);joined=true}
+    }
+    if(!joined)groups.push([it]);
+   }
+   for(const grp of groups){
+    if(grp.length<2)continue;
+    burstGroups++;
+    const rankScore=x=>{
+     const m=metrics.get(x.id);
+     if(!m?.ok)return -999;
+     let sc=m.sharp;
+     if(m.face?.blink)sc-=45;
+     if(m.brightPct>=st.clipMax||m.darkPct>=st.clipMax)sc-=18;
+     if(Math.abs(m.tilt)>=st.tiltMax)sc-=10;
+     return sc;
+    };
+    const sorted=[...grp].sort((a,b)=>rankScore(b)-rankScore(a));
+    burstWinners.set(sorted[0].id,grp.length);
+    for(let k=1;k<sorted.length;k++)burstLosers.add(sorted[k].id);
+   }
+  }
+
+  let nPass=0,nHold=0,nRej=0,nBlink=0;
+  for(const it of items){
+   const m=metrics.get(it.id);
+   if(!m?.ok)continue;
+   const tags=[];
+   let failReasons=0,warnReasons=0;
+
+   if(st.focus){
+    if(m.sharp<st.sharpMin){failReasons++;tags.push({text:'초점 흐림 '+m.sharp+'점',cls:'bad'})}
+    else if(m.sharp>=65){tags.push({text:(m.face?.faceCount?'얼굴 초점 ':'초점 우수 ')+m.sharp+'점',cls:'ok'})}
+   }
+   if(st.exposure){
+    if(m.brightPct>=st.clipMax){failReasons++;tags.push({text:'명부 과다 '+m.brightPct.toFixed(1)+'%',cls:'bad'})}
+    else if(m.darkPct>=st.clipMax){warnReasons++;tags.push({text:'암부 과다 '+m.darkPct.toFixed(1)+'%',cls:'warn'})}
+   }
+   if(st.tilt&&Math.abs(m.tilt)>=st.tiltMax){
+    warnReasons++;
+    tags.push({text:'수평 '+(m.tilt>0?'+':'')+m.tilt+'°',cls:'warn'});
+   }
+   if(m.face){
+    if(m.face.blink){failReasons++;nBlink++;tags.push({text:'눈 감김 감지',cls:'bad'})}
+    else if(m.face.faceCount>0){tags.push({text:'인물 '+m.face.faceCount+'명 · 눈 뜸',cls:'ok'})}
+   }
+   if(burstWinners.has(it.id)){
+    tags.push({text:'연사 '+burstWinners.get(it.id)+'장 중 베스트',cls:'ok'});
+   }else if(burstLosers.has(it.id)){
+    warnReasons++;
+    tags.push({text:'연사 중복',cls:'warn'});
+   }
+
+   let tier='pass';
+   if(failReasons>0)tier='reject';
+   else if(warnReasons>0)tier='hold';
+
+   it.aiInfo={tier,tags,score:m.sharp};
+   it.best=(tier==='pass'&&(m.sharp>=55||burstWinners.has(it.id)));
+
+   if(st.mode==='rating'){
+    it.rating=tier;
+   }else if(st.mode==='stars'){
+    it.stars=tier==='pass'?(it.best?5:4):tier==='hold'?3:1;
+   }
+   if(tier==='pass')nPass++;else if(tier==='hold')nHold++;else nRej++;
+  }
+  renderCullAll(true);
+  const cur=getCurrentCullItem();if(cur)renderCullSharpBox(cur);
+  const extra=[];
+  if(burstGroups)extra.push('연사 묶음 '+burstGroups+'개');
+  if(nBlink)extra.push('눈 감김 '+nBlink+'장');
+  if(faceWarned)extra.push('인물 AI 미연결');
+  const modeLabel=st.mode==='rating'?'판정 완료':st.mode==='stars'?'별점 부여 완료':'추천 표시 완료';
+  say('AI 컬링 '+modeLabel+' · 좋음 '+nPass+' · 보류/중복 '+nHold+' · 탈락 '+nRej+(extra.length?' ('+extra.join(', ')+')':''),4500);
+ }finally{task(false)}
 }
 
 async function analyzeAllCullSharpness(){
@@ -11279,6 +11899,7 @@ window.addEventListener('keydown',e=>{
  }
 },true);
 
+initRememberedDirs();
 convSyncSettings();
 all('[data-ico]').forEach(e=>e.outerHTML=ico(e.dataset.ico));
 })();
