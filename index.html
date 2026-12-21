@@ -6797,6 +6797,8 @@ async function action(k,v,el=null){
  case 'aiNrPickFile':{$('aiNrFileInput')?.click();break}
  case 'aiNrConfig':{openAiNrConfigModal();break}
  case 'aiNrCancel':{cancelAiNrRun();break}
+ case 'aiNrFull':{runAiFullImage();break}
+ case 'aiNrFullClear':{clearAiFullCache(true);break}
  case 'quickClear':{checkpoint();if(QK.baseG)Object.assign(S.g,QK.baseG);QK.applied=false;QK.strength=100;QK.baseG=QK.wbG=null;clearColorMatch();gradeCache.clear();panelUI();paint(true);say('딸깍 보정을 해제했습니다.');break}
  case 'aiAutoMaskFaces':await runAiAutoMaskFaces();break;
  case 'aiSmartCrop':await runAiSmartCrop();break;
@@ -12425,15 +12427,28 @@ const AI_NR={
  debounceTimer:0,
  inFlight:false,
  pendingArgs:null,
- initPromise:null
+ initPromise:null,
+ fullCache:null,       // { pid, seq, canvas, w, h, provider, ms, tiles, tileSize }
+ fullSeq:0,
+ fullRunning:false,
+ fullDone:0,
+ fullTotal:0
 };
 
 function aiNrBadgeState(){
  if(AI_NR.status==='loading'){
   return {cls:'busy',text:AI_NR.progressText||'AI 모델 불러오는 중…',meta:AI_NR.modelName||'ONNX'};
  }
+ if(AI_NR.fullRunning){
+  const pct=AI_NR.fullTotal?Math.round(AI_NR.fullDone/AI_NR.fullTotal*100):0;
+  return {cls:'busy',text:'AI 전체 적용 중 '+AI_NR.fullDone+'/'+AI_NR.fullTotal+' ('+pct+'%)',meta:(AI_NR.provider?AI_NR.provider.toUpperCase()+' · ':'')+(AI_NR.tileSize||'')+'px'};
+ }
  if(AI_NR.status==='running'){
   return {cls:'busy',text:'AI 1타일 추론 중…',meta:(AI_NR.provider?AI_NR.provider.toUpperCase()+' · ':'')+(AI_NR.tileSize||'')+'px'};
+ }
+ if(AI_NR.enabled&&hasActiveFullAi(photo())){
+  const pv=AI_NR.fullCache.provider==='webgpu'?'WebGPU':'WASM';
+  return {cls:AI_NR.fullCache.provider,text:'AI 전체 적용 중 ('+pv+')',meta:(Math.round(AI_NR.fullCache.ms/1000*10)/10)+'s · '+AI_NR.strength+'%'};
  }
  if(AI_NR.enabled&&AI_NR.applied&&AI_NR.provider){
   const pv=AI_NR.provider==='webgpu'?'WebGPU':'WASM';
@@ -12458,20 +12473,32 @@ function updateLoupeAiBadge(){
  for(const el of pb){el.className='aiPill aiNrStatusPill'+(st.cls?' '+st.cls:'');el.textContent=st.text;}
 }
 
+function hasActiveFullAi(p){
+ return !!(AI_NR.enabled&&AI_NR.fullCache&&p&&AI_NR.fullCache.pid===p.id);
+}
 function aiNrPanelHtml(){
  const st=aiNrBadgeState();
- const isBusy=AI_NR.status==='loading'||AI_NR.status==='running';
- const toggleLbl=isBusy?'AI 추론 취소':(AI_NR.enabled?'AI 부분 추론 끄기 (일반 모드로)':'AI 100% 부분 추론 켜기 (2단계)');
- const toggleAct=isBusy?'aiNrCancel':'aiNrToggle';
- const toggleCls=AI_NR.enabled?'btn active':'btn';
+ const curP=photo();
+ const fullActive=hasActiveFullAi(curP);
+ const isBusy=AI_NR.status==='loading'||AI_NR.status==='running'||AI_NR.fullRunning;
+ const fullBtnLbl=AI_NR.fullRunning?('취소 ('+AI_NR.fullDone+'/'+AI_NR.fullTotal+' 타일)'):(fullActive?'AI 전체 적용 해제 (원본으로)':'AI 전체 사진 적용 (타일)');
+ const fullBtnAct=AI_NR.fullRunning?'aiNrCancel':(fullActive?'aiNrFullClear':'aiNrFull');
+ const fullBtnCls=fullActive?'btn active':'btn primary';
+ const loupeBtnLbl=isBusy&&!AI_NR.fullRunning?'추론 취소':(AI_NR.enabled&&!fullActive?'100% 부분 추론 끄기':'100% 부분만 빠르게 보기');
+ const loupeBtnAct=isBusy&&!AI_NR.fullRunning?'aiNrCancel':'aiNrToggle';
  const msgHtml=AI_NR.status==='fallback'
   ?('<div class="aiNrMsg warn">⚠ '+esc(AI_NR.errorReason||'AI 모델을 불러오지 못해 일반 모드로 자동 전환했습니다.')+'<br>일반 경계보존 필터로 계속 편집할 수 있습니다.</div>')
-  :(AI_NR.enabled&&AI_NR.applied
-   ?('<div class="aiNrMsg">✓ <b>실제 AI 추론 적용됨</b> · '+(AI_NR.provider==='webgpu'?'WebGPU':'WASM')+' · '+esc(AI_NR.modelName||'NAFNet')+' ('+AI_NR.tileSize+'px · '+Math.round(AI_NR.lastMs)+'ms).<br>AI 적용 구간은 기존 색/휘도 필터를 자동 비활성화해 과뭉개짐을 막습니다.</div>')
-   :('<div class="aiNrMsg">100% 돋보기 영역만 실제 AI 모델로 노이즈를 줄여 비교합니다. (고급 경로·로컬 파일은 <b>앱 설정 → 개발·테스트용</b>)</div>'));
+  :(fullActive
+   ?('<div class="aiNrMsg">✓ <b>전체 사진 AI 적용됨</b> · '+(AI_NR.fullCache.provider==='webgpu'?'WebGPU':'WASM')+' · '+AI_NR.fullCache.w+'×'+AI_NR.fullCache.h+'px ('+AI_NR.fullCache.tiles+'타일 · '+(AI_NR.fullCache.ms/1000).toFixed(1)+'초)<br>상단 <b>[비교]</b> 버튼을 눌러 전체 사진 원본/AI 결과를 좌우 분할로 비교하세요.</div>')
+   :(AI_NR.enabled&&AI_NR.applied
+    ?('<div class="aiNrMsg">✓ <b>100% 루페 부분 AI 적용됨</b> · '+(AI_NR.provider==='webgpu'?'WebGPU':'WASM')+' ('+AI_NR.tileSize+'px · '+Math.round(AI_NR.lastMs)+'ms)<br>전체가 어떻게 바뀌는지 보려면 위 <b>[AI 전체 사진 적용]</b>을 눌러주세요.</div>')
+    :('<div class="aiNrMsg">전체 사진에 AI를 적용하면 메인 화면·<b>[비교]</b>·저장까지 모두 반영됩니다. (개발용 설정: <b>앱 설정 → 개발·테스트용</b>)</div>')));
+ const pct=AI_NR.fullTotal?Math.round(AI_NR.fullDone/AI_NR.fullTotal*100):0;
  return '<div class="aiNrBox">'+
-  '<div class="aiNrHead"><strong>AI 디노이즈 (부분 추론)</strong><span class="aiPill aiNrStatusPill'+(st.cls?' '+st.cls:'')+'">'+esc(st.text)+'</span></div>'+
-  btn(toggleAct,toggleLbl,'Sparkles',toggleCls)+
+  '<div class="aiNrHead"><strong>AI 디노이즈</strong><span class="aiPill aiNrStatusPill'+(st.cls?' '+st.cls:'')+'">'+esc(st.text)+'</span></div>'+
+  btn(fullBtnAct,fullBtnLbl,'Sparkles',fullBtnCls)+
+  (AI_NR.fullRunning?'<div style="margin-top:6px;height:6px;border-radius:999px;background:rgba(148,163,184,.25);overflow:hidden"><div style="height:100%;width:'+pct+'%;background:#10b981;transition:width .18s ease"></div></div>':'')+
+  '<div style="margin-top:6px">'+btn(loupeBtnAct,loupeBtnLbl,'ZoomIn',AI_NR.enabled&&!fullActive?'btn active':'btn')+'</div>'+
   (AI_NR.enabled
    ?('<div class="field" style="margin-top:7px"><div class="row"><span>AI 디노이즈 강도 (원본 블렌딩)</span><b id="aiNrStrVal">'+AI_NR.strength+'%</b></div><input type="range" id="aiNrStrIn" min="0" max="100" step="1" value="'+AI_NR.strength+'" style="--fill:'+AI_NR.strength+'%"></div>')
    :'')+
@@ -12791,6 +12818,153 @@ async function toggleAiNr(force){
  else{updateLoupeAiBadge();panelUI();renderLoupe();}
 }
 
+function clearAiFullCache(repaint=false){
+ if(AI_NR.fullCache?.canvas){try{AI_NR.fullCache.canvas.width=AI_NR.fullCache.canvas.height=1}catch{}}
+ AI_NR.fullCache=null;
+ AI_NR.fullRunning=false;
+ AI_NR.fullDone=0;
+ AI_NR.fullTotal=0;
+ if(repaint){
+  if(!LOUPE.on)AI_NR.enabled=false;
+  AI_NR.applied=false;
+  gradeCache.clear();
+  panelUI();
+  updateLoupeAiBadge();
+  paint(true);
+  say('AI 전체 적용을 해제했습니다.');
+ }
+}
+
+async function runAiFullImage(){
+ const p=photo();if(!p||S.co){say('먼저 단일 사진을 선택해 주세요.');return;}
+ if(AI_NR.inFlight||AI_NR.fullRunning){say('이미 AI 추론이 진행 중입니다.');return;}
+ const srcImg=p.img||cache.get(p.id)||previewFor(p,true);
+ if(!srcImg){say('원본 이미지를 아직 불러오는 중입니다.');return;}
+ clearTimeout(AI_NR.debounceTimer);
+ AI_NR.pendingArgs=null;
+ AI_NR.inFlight=true;
+ AI_NR.fullRunning=true;
+ AI_NR.enabled=true;
+ AI_NR.status='running';
+ AI_NR.errorReason='';
+ const token=++AI_NR.runToken;
+ const tAll=performance.now();
+ try{
+  const session=await ensureAiNrSession(token);
+  if(token!==AI_NR.runToken||!AI_NR.enabled)return;
+  const rawW=srcImg.width||srcImg.naturalWidth,rawH=srcImg.height||srcImg.naturalHeight;
+  const maxDim=window.innerWidth<=820?1280:1920;
+  const sc=Math.min(1,maxDim/Math.max(rawW,rawH));
+  const w=Math.max(16,Math.round(rawW*sc)),h=Math.max(16,Math.round(rawH*sc));
+  const workCv=cv(w,h),wCtx=workCv.getContext('2d',{willReadFrequently:true});
+  wCtx.drawImage(srcImg,0,0,w,h);
+  const srcData=wCtx.getImageData(0,0,w,h).data;
+  workCv.width=workCv.height=1;
+
+  const tileSize=window.innerWidth<=820?256:512;
+  const pad=32;
+  const core=tileSize-pad*2;
+  const cols=Math.ceil(w/core),rows=Math.ceil(h/core);
+  const total=cols*rows;
+  AI_NR.tileSize=tileSize;
+  AI_NR.fullDone=0;
+  AI_NR.fullTotal=total;
+  updateLoupeAiBadge();panelUI();
+
+  const outCv=cv(w,h),oCtx=outCv.getContext('2d');
+  const outImg=oCtx.createImageData(w,h);
+  const outPx=outImg.data;
+  const plane=tileSize*tileSize;
+  const input=new Float32Array(3*plane);
+  const inName=session.inputNames?.[0]||'input';
+  const outName=session.outputNames?.[0]||'output';
+  const TensorCtor=AI_NR.ort?.Tensor||window.ort?.Tensor;
+
+  let done=0;
+  for(let r=0;r<rows;r++){
+   const cy0=r*core;
+   const ch=Math.min(core,h-cy0);
+   const ty0=cy0-pad;
+   for(let c=0;c<cols;c++){
+    if(token!==AI_NR.runToken||!AI_NR.enabled){
+     outCv.width=outCv.height=1;
+     throw new Error('CANCELLED');
+    }
+    const cx0=c*core;
+    const cw=Math.min(core,w-cx0);
+    const tx0=cx0-pad;
+    for(let y=0;y<tileSize;y++){
+     const gy=mirrorIdx(ty0+y,h);
+     const rowOff=y*tileSize;
+     const sRowOff=gy*w;
+     for(let x=0;x<tileSize;x++){
+      const gx=mirrorIdx(tx0+x,w);
+      const si=(sRowOff+gx)*4;
+      const di=rowOff+x;
+      input[di]=srcData[si]/255;
+      input[plane+di]=srcData[si+1]/255;
+      input[2*plane+di]=srcData[si+2]/255;
+     }
+    }
+    const feeds={};
+    feeds[inName]=new TensorCtor('float32',input,[1,3,tileSize,tileSize]);
+    const outMap=await session.run(feeds);
+    const outTensor=outMap[outName]||Object.values(outMap)[0];
+    const od=outTensor.data;
+    let maxSample=0;
+    for(let i=0;i<Math.min(od.length,1024);i+=11)if(od[i]>maxSample)maxSample=od[i];
+    const k=maxSample>2.0?1:255;
+    for(let y=0;y<ch;y++){
+     const srcRow=(y+pad)*tileSize+pad;
+     const dstRow=(cy0+y)*w+cx0;
+     for(let x=0;x<cw;x++){
+      const si=srcRow+x;
+      const di=(dstRow+x)*4;
+      outPx[di]=clamp(Math.round(od[si]*k),0,255);
+      outPx[di+1]=clamp(Math.round(od[plane+si]*k),0,255);
+      outPx[di+2]=clamp(Math.round(od[2*plane+si]*k),0,255);
+      outPx[di+3]=255;
+     }
+    }
+    done++;
+    AI_NR.fullDone=done;
+    updateLoupeAiBadge();
+    if(done%2===0||done===total){panelUI();await tick();}
+   }
+  }
+  oCtx.putImageData(outImg,0,0);
+  if(AI_NR.fullCache?.canvas){try{AI_NR.fullCache.canvas.width=AI_NR.fullCache.canvas.height=1}catch{}}
+  AI_NR.fullCache={
+   pid:p.id,seq:++AI_NR.fullSeq,canvas:outCv,w,h,
+   provider:AI_NR.provider,ms:+(performance.now()-tAll).toFixed(1),tiles:total,tileSize
+  };
+  AI_NR.status='ready';
+  AI_NR.applied=true;
+  AI_NR.fullRunning=false;
+  gradeCache.clear();
+  updateLoupeAiBadge();
+  panelUI();
+  paint(true);
+  if(LOUPE.on)renderLoupe();
+  say('AI 전체 사진 적용 완료 ('+total+'타일 · '+(AI_NR.fullCache.ms/1000).toFixed(1)+'초) · 상단 [비교]로 원본과 확인하세요!',3800);
+ }catch(err){
+  const emsg=err?.message||String(err||'');
+  AI_NR.fullRunning=false;
+  if(emsg==='CANCELLED'||token!==AI_NR.runToken){
+   AI_NR.status='idle';updateLoupeAiBadge();panelUI();return;
+  }
+  AI_NR.enabled=false;
+  AI_NR.status='fallback';
+  AI_NR.applied=false;
+  AI_NR.errorReason=emsg;
+  updateLoupeAiBadge();panelUI();paint(true);
+  say('AI 전체 적용 실패 → 일반 모드로 전환했습니다.',3400);
+ }finally{
+  AI_NR.inFlight=false;
+  AI_NR.fullRunning=false;
+ }
+}
+
 function cancelAiNrRun(){
  clearTimeout(AI_NR.debounceTimer);
  AI_NR.pendingArgs=null;
@@ -12867,6 +13041,7 @@ $('panel')?.addEventListener('input',e=>{
   e.target.style.setProperty('--fill',AI_NR.strength+'%');
   const valEl=$('aiNrStrVal');if(valEl)valEl.textContent=AI_NR.strength+'%';
   if(LOUPE.on)renderLoupe();
+  if(hasActiveFullAi(photo())){gradeCache.clear();paint(true);updateLoupeAiBadge();}
  }
 });
 
@@ -12874,9 +13049,12 @@ window._awAiNr={
  get:()=>({
   enabled:AI_NR.enabled,strength:AI_NR.strength,status:AI_NR.status,
   applied:AI_NR.applied,provider:AI_NR.provider,modelName:AI_NR.modelName,
-  modelUrl:AI_NR.modelUrl,errorReason:AI_NR.errorReason,lastMs:AI_NR.lastMs,tileSize:AI_NR.tileSize
+  modelUrl:AI_NR.modelUrl,errorReason:AI_NR.errorReason,lastMs:AI_NR.lastMs,tileSize:AI_NR.tileSize,
+  fullReady:Boolean(AI_NR.fullCache),fullDone:AI_NR.fullDone,fullTotal:AI_NR.fullTotal
  }),
  toggle:toggleAiNr,
+ runFull:runAiFullImage,
+ clearFull:clearAiFullCache,
  setStrength:(v)=>{AI_NR.strength=clamp(Math.round(v),0,100);if(LOUPE.on)renderLoupe();},
  injectTestSession:(session,provider='webgpu',modelName='NAFNet-SIDD-width32-test')=>{
   AI_NR.ort={Tensor:function(type,data,dims){this.type=type;this.data=data;this.dims=dims;}};
@@ -12936,10 +13114,21 @@ function renderLoupe(){
  oCtx.drawImage(srcImg,px0,py0,cw,ch,0,0,cw,ch);
  const afterCv=cv(cw,ch),aCtx=afterCv.getContext('2d',{willReadFrequently:true});
  aCtx.drawImage(origCv,0,0);
- // Stage 2: Check if a real ONNX AI denoised tile covers this 100% loupe viewport
- const aiHit=getMatchingAiTile(p,iw,ih,sx0,sy0,viewW,viewH);
+ // Stage 2/3: Prefer full-image AI denoised canvas if ready, else 1-tile loupe cache
+ const fullHit=hasActiveFullAi(p)?AI_NR.fullCache:null;
+ const aiHit=fullHit?null:getMatchingAiTile(p,iw,ih,sx0,sy0,viewW,viewH);
  let aiAppliedNow=false;
- if(AI_NR.enabled&&aiHit){
+ if(fullHit){
+  const alpha=clamp((AI_NR.strength??80)/100,0,1);
+  if(alpha>0){
+   const fx=px0/iw*fullHit.w,fy=py0/ih*fullHit.h,fw=cw/iw*fullHit.w,fh=ch/ih*fullHit.h;
+   aCtx.save();
+   aCtx.globalAlpha=alpha;
+   aCtx.drawImage(fullHit.canvas,fx,fy,fw,fh,0,0,cw,ch);
+   aCtx.restore();
+  }
+  aiAppliedNow=true;
+ }else if(AI_NR.enabled&&aiHit){
   const alpha=clamp((AI_NR.strength??80)/100,0,1);
   if(alpha>0){
    aCtx.save();
@@ -12971,7 +13160,7 @@ function renderLoupe(){
    if(segCrop)segCrop.width=segCrop.height=1;
   }
  }
- if(AI_NR.enabled&&!aiHit&&AI_NR.status!=='loading'&&AI_NR.status!=='running'&&AI_NR.status!=='fallback'){
+ if(AI_NR.enabled&&!fullHit&&!aiHit&&AI_NR.status!=='loading'&&AI_NR.status!=='running'&&AI_NR.status!=='fallback'){
   scheduleAiLoupeTile(srcImg,p,iw,ih,sx0,sy0,viewW,viewH);
  }
  updateLoupeAiBadge();
@@ -13632,17 +13821,24 @@ function getGradedImage(img,p){
  const hasLut=(!!S.lut||g.lutPreset!=='none')&&g.lutAmt>0;
  const hasBokeh=!!(p?.segMask&&(p.bokehAmt??45)>0);
  const hasRedEye=!!(p?.redEyes?.some(s=>!s.off&&(((s.amt??p.redEyeAmt??100)>0)||((s.clAmt??p.clAmt??0)>0))));
- if(!hasColor&&!hasLut&&!masks.length&&!adjMasks.length&&!hasBokeh&&!hasRedEye)return img;
+ const hasAiFull=(typeof hasActiveFullAi==='function'&&hasActiveFullAi(p)&&(AI_NR.strength??0)>0);
+ if(!hasColor&&!hasLut&&!masks.length&&!adjMasks.length&&!hasBokeh&&!hasRedEye&&!hasAiFull)return img;
  if(_fastDrag&&img)img=getDragProxy(img);
  const iw=img.width||img.naturalWidth,ih=img.height||img.naturalHeight;
  const layerVals=l=>GRADE_LAYER_KEYS.map(k=>l[k]||0).join(',');
  const eyeKey=hasRedEye?((p.redEyeId||1)+':'+(p.redEyeAmt??100)+':'+(p.irisLight??20)+':'+(p.clStyle??'natural')+','+(p.clAmt??0)+','+(p.clSize??100)+','+(p.clAng??315)+','+(p.clWarm??5)+':'+p.redEyes.map(s=>(s.off?0:1)+','+(s.amt??'')+','+(s.glint??'')+','+(s.scale??1)+','+(s.dx??0)+','+(s.dy??0)+','+(s.clStyle??'')+','+(s.clAmt??'')+','+(s.clSize??'')+','+(s.clAng??'')+','+(s.clWarm??'')).join('|')):'';
  const adjKey=adjMasks.length?JSON.stringify(adjMasks.map(m=>[m.id,m.type,m.inv,m.feather,m.brushSize,m.cx,m.cy,m.rx,m.ry,m.pts?.length||0,m.exp,m.con,m.high,m.shad,m.sat,m.temp,m.sharp])):'';
- const key=(p?.id||0)+':'+iw+'x'+ih+':'+layerVals(g)+':'+(hasFg?layerVals(fgLayer):'')+':'+(hasBg?layerVals(bgLayer):'')+':'+[g.lutPreset,g.lutAmt,S.lut?.name||''].join(',')+':'+(g.nrAiProtect?1:0)+':'+((hasBokeh||hasFg||hasBg||g.nrAiProtect)&&p?.segMask?(p.segMask.id+':'+(p.bokehAmt??45)):'')+':'+eyeKey+':'+adjKey+':'+JSON.stringify(masks);
+ const key=(p?.id||0)+':'+iw+'x'+ih+':'+(hasAiFull?('aif:'+AI_NR.fullCache.seq+':'+AI_NR.strength):'')+':'+layerVals(g)+':'+(hasFg?layerVals(fgLayer):'')+':'+(hasBg?layerVals(bgLayer):'')+':'+[g.lutPreset,g.lutAmt,S.lut?.name||''].join(',')+':'+(g.nrAiProtect?1:0)+':'+((hasBokeh||hasFg||hasBg||g.nrAiProtect)&&p?.segMask?(p.segMask.id+':'+(p.bokehAmt??45)):'')+':'+eyeKey+':'+adjKey+':'+JSON.stringify(masks);
  const hit=gradeCache.get(key);
  if(hit)return hit;
  const c=cv(iw,ih),ctx=c.getContext('2d',{willReadFrequently:true});
  ctx.drawImage(img,0,0,iw,ih);
+ if(hasAiFull){
+  ctx.save();
+  ctx.globalAlpha=clamp((AI_NR.strength??100)/100,0,1);
+  ctx.drawImage(AI_NR.fullCache.canvas,0,0,iw,ih);
+  ctx.restore();
+ }
  if(hasRedEye)applyRedSpots(ctx,p.redEyes,iw,ih,clamp((p.redEyeAmt??100)/100,0,1),(p.irisLight??20)/100,{amt:p.clAmt??0,style:p.clStyle??'natural',size:p.clSize??100,ang:p.clAng??315,warm:p.clWarm??5});
  if(hasBokeh){
   try{
@@ -13679,7 +13875,10 @@ function getGradedImage(img,p){
   applyTonePassToCtx(ctx,iw,ih,g,S.lut,g.lutPreset,g.lutAmt/100);
  }
  if(hasDetail){
-  applyDetailDenoise(ctx,iw,ih,g,p?.segMask?.canvas||null,!!g.nrAiProtect);
+  const detG=hasAiFull?{...g,nrCol:0,nrLum:0}:g;
+  if(hasGradeLayerVals(detG,GRADE_DETAIL_KEYS)){
+   applyDetailDenoise(ctx,iw,ih,detG,p?.segMask?.canvas||null,!!detG.nrAiProtect);
+  }
  }
  if(hasFg){
   applyMaskedGradeLayer(ctx,iw,ih,fgLayer,p.segMask.canvas,false);
