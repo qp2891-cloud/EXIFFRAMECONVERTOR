@@ -6019,9 +6019,9 @@ function paintNow(){
   markGrid(g,baseL,page());
   drawCollageEditorOverlay(g,baseL,S.c);
  }else if(compareHold){
-  const prevG=S.g,prevLut=S.lut,prevMasks=p.masks,prevAdj=p.adjMasks,prevSeg=p.segMask,prevRe=p.redEyes;
-  S.g=gradeDefaults();S.lut=null;p.masks=[];p.adjMasks=[];p.segMask=null;p.redEyes=null;
-  try{render(out,p,img,S.f,S.w,S.logo,S.i,w)}finally{S.g=prevG;S.lut=prevLut;p.masks=prevMasks;p.adjMasks=prevAdj;p.segMask=prevSeg;p.redEyes=prevRe}
+  const prevG=S.g,prevLut=S.lut,prevMasks=p.masks,prevAdj=p.adjMasks,prevSeg=p.segMask,prevRe=p.redEyes,prevAiNr=AI_NR.enabled,prevAiHd=AI_HD.enabled;
+  S.g=gradeDefaults();S.lut=null;p.masks=[];p.adjMasks=[];p.segMask=null;p.redEyes=null;AI_NR.enabled=false;AI_HD.enabled=false;
+  try{render(out,p,img,S.f,S.w,S.logo,S.i,w)}finally{S.g=prevG;S.lut=prevLut;p.masks=prevMasks;p.adjMasks=prevAdj;p.segMask=prevSeg;p.redEyes=prevRe;AI_NR.enabled=prevAiNr;AI_HD.enabled=prevAiHd}
   const ctx=out.getContext('2d'),ow=out.width;
   ctx.save();ctx.setTransform(1,0,0,1,0,0);
   const fs=Math.max(13,Math.round(ow*0.015)),padX=Math.round(fs*0.75),padY=Math.round(fs*0.42);
@@ -6038,9 +6038,9 @@ function paintNow(){
   const ow=out.width,oh=out.height;
   const splitX=Math.round(ow*comparePos);
   const og=cv(ow,oh);
-  const prevG=S.g,prevLut=S.lut,prevMasks=p.masks,prevAdj=p.adjMasks,prevSeg=p.segMask,prevRe=p.redEyes;
-  S.g=gradeDefaults();S.lut=null;p.masks=[];p.adjMasks=[];p.segMask=null;p.redEyes=null;
-  try{render(og,p,img,S.f,S.w,S.logo,S.i,ow)}finally{S.g=prevG;S.lut=prevLut;p.masks=prevMasks;p.adjMasks=prevAdj;p.segMask=prevSeg;p.redEyes=prevRe}
+  const prevG=S.g,prevLut=S.lut,prevMasks=p.masks,prevAdj=p.adjMasks,prevSeg=p.segMask,prevRe=p.redEyes,prevAiNr=AI_NR.enabled,prevAiHd=AI_HD.enabled;
+  S.g=gradeDefaults();S.lut=null;p.masks=[];p.adjMasks=[];p.segMask=null;p.redEyes=null;AI_NR.enabled=false;AI_HD.enabled=false;
+  try{render(og,p,img,S.f,S.w,S.logo,S.i,ow)}finally{S.g=prevG;S.lut=prevLut;p.masks=prevMasks;p.adjMasks=prevAdj;p.segMask=prevSeg;p.redEyes=prevRe;AI_NR.enabled=prevAiNr;AI_HD.enabled=prevAiHd}
   const ctx=out.getContext('2d');
   ctx.setTransform(1,0,0,1,0,0);
   ctx.save();ctx.beginPath();ctx.rect(0,0,splitX,oh);ctx.clip();ctx.drawImage(og,0,0,ow,oh);ctx.restore();
@@ -6733,6 +6733,9 @@ async function action(k,v,el=null){
  case 'aiNrCancel':{cancelAiNrRun();break}
  case 'aiNrFull':{runAiFullImage();break}
  case 'aiNrFullClear':{clearAiFullCache(true);break}
+ case 'aiHdRun':{runAiHdEnhance();break}
+ case 'aiHdClear':{clearAiHdCache(true);break}
+ case 'aiHdCancel':{cancelAiHdRun();break}
  case 'quickClear':{checkpoint();if(QK.baseG)Object.assign(S.g,QK.baseG);QK.applied=false;QK.strength=100;QK.baseG=QK.wbG=null;clearColorMatch();gradeCache.clear();panelUI();paint(true);say('딸깍 보정을 해제했습니다.');break}
  case 'aiAutoMaskFaces':await runAiAutoMaskFaces();break;
  case 'aiSmartCrop':await runAiSmartCrop();break;
@@ -10914,6 +10917,11 @@ function recoverStageAfterResume(){
    if(fc.width!==AI_NR.fullCache.w||fc.height!==AI_NR.fullCache.h){fc.width=AI_NR.fullCache.w;fc.height=AI_NR.fullCache.h;}
    fc.getContext('2d')?.putImageData(AI_NR.fullCache.imgData,0,0);
   }
+  if(AI_HD.fullCache?.canvas&&AI_HD.fullCache?.imgData){
+   const hc=AI_HD.fullCache.canvas;
+   if(hc.width!==AI_HD.fullCache.w||hc.height!==AI_HD.fullCache.h){hc.width=AI_HD.fullCache.w;hc.height=AI_HD.fullCache.h;}
+   hc.getContext('2d')?.putImageData(AI_HD.fullCache.imgData,0,0);
+  }
  }catch{}
  try{
   for(const ph of (S.photos||[])){
@@ -12327,6 +12335,7 @@ function quickPanel(){
  block(title('딸깍 노이즈 최소화',QKNR.applied?btn('quickNrClear','해제','X','plain'):'')+
   btn('quickNrRun',QKNR.applied?'노이즈 다시 분석':'노이즈 자동 분석 · 최소화','Sparkles',QKNR.applied?'btn':'btn primary')+
   aiNrPanelHtml()+
+  aiHdPanelHtml()+
   (QKNR.applied&&QKNR.rec
    ?('<div class="field" style="margin-top:8px"><div class="row"><span>노이즈 제거 농도</span><b id="quickNrAmtVal">'+nrPct+'%</b></div><input type="range" id="quickNrAmtIn" min="0" max="100" step="1" value="'+nrPct+'" style="--fill:'+nrPct+'%"></div>'+
      hint('<b>'+QKNR.label+'</b>'+(QKNR.iso?' (ISO '+QKNR.iso+')':'')+(S.g.nrAiProtect?' · <b>AI 인물 보호 ON</b>':'')+'<br>색노이즈 <b>'+(S.g.nrCol||0)+'</b> · 휘도 <b>'+(S.g.nrLum||0)+'</b> · 선명도 <b>+'+(S.g.sharp||0)+'</b> (보정 탭 슬라이더와 연동)<br><small>※ 딥러닝 AI 디노이즈(AINR)와는 다른 AI 영역 분리 + 경계 보존 필터 방식입니다.</small>'))
@@ -12927,8 +12936,234 @@ $('panel')?.addEventListener('input',e=>{
   const valEl=$('aiNrFgVal');if(valEl)valEl.textContent=AI_NR.fgRatio+'%';
   
   if(hasActiveFullAi(photo())){gradeCache.clear();paint(true);}
+ }else if(e.target?.id==='aiHdStrIn'){
+  AI_HD.strength=clamp(Math.round(+e.target.value||0),0,100);
+  e.target.style.setProperty('--fill',AI_HD.strength+'%');
+  const valEl=$('aiHdStrVal');if(valEl)valEl.textContent=AI_HD.strength+'%';
+  if(hasActiveAiHd(photo())){gradeCache.clear();paint(true);}
  }
 });
+
+
+/* === AI HD Super-Resolution Engine (Real-ESRGAN general-x4v3 · WebGPU/WASM) === */
+const AI_HD={
+ enabled:false,strength:85,status:'idle',errorReason:'',
+ modelUrl:'./ai-models/realesr-general-x4v3.onnx',
+ session:null,initPromise:null,provider:null,inFlight:false,runToken:0,
+ fullCache:null,fullSeq:0,fullRunning:false,fullDone:0,fullTotal:0,tileSize:128
+};
+
+function hasActiveAiHd(p){
+ return !!(AI_HD.enabled&&AI_HD.fullCache&&p&&AI_HD.fullCache.pid===p.id);
+}
+
+function aiHdBadgeState(){
+ if(AI_HD.status==='loading')return {cls:'busy',text:'HD 모델 로딩…'};
+ if(AI_HD.fullRunning){
+  const pct=AI_HD.fullTotal?Math.round(AI_HD.fullDone/AI_HD.fullTotal*100):0;
+  return {cls:'busy',text:'HD 개선 중 '+pct+'%'};
+ }
+ if(hasActiveAiHd(photo())){
+  const pv=AI_HD.fullCache.provider==='webgpu'?'WebGPU':'WASM';
+  return {cls:AI_HD.fullCache.provider,text:'HD 적용 중 ('+pv+')'};
+ }
+ if(AI_HD.status==='fallback')return {cls:'fallback',text:'HD 모델 미설치/실패'};
+ return {cls:'',text:'4× 초해상도'};
+}
+
+function clearAiHdCache(repaint=false){
+ if(AI_HD.fullCache?.canvas){try{AI_HD.fullCache.canvas.width=AI_HD.fullCache.canvas.height=1}catch{}}
+ AI_HD.fullCache=null;
+ AI_HD.fullRunning=false;
+ AI_HD.fullDone=0;
+ AI_HD.fullTotal=0;
+ AI_HD.enabled=false;
+ if(AI_HD.status!=='fallback')AI_HD.status='idle';
+ if(repaint){
+  gradeCache.clear();
+  panelUI();
+  paint(true);
+  say('AI HD 화질 개선을 해제했습니다.');
+ }
+}
+
+function cancelAiHdRun(){
+ AI_HD.runToken++;
+ AI_HD.fullRunning=false;
+ AI_HD.inFlight=false;
+ if(!hasActiveAiHd(photo())){AI_HD.enabled=false;AI_HD.status='idle';}
+ panelUI();
+ say('AI HD 화질 개선을 취소했습니다.');
+}
+
+async function ensureAiHdSession(token){
+ if(AI_HD.session)return AI_HD.session;
+ if(AI_HD.initPromise)return AI_HD.initPromise;
+ AI_HD.status='loading';AI_HD.errorReason='';panelUI();
+ const p=(async()=>{
+  const ort=await loadOrtWeb();
+  if(token!==AI_HD.runToken)throw new Error('CANCELLED');
+  const absUrl=new URL(AI_HD.modelUrl,location.href).href;
+  const res=await fetch(absUrl,{cache:'force-cache'});
+  if(!res.ok)throw new Error('realesr-general-x4v3.onnx 없음 (HTTP '+res.status+') — ai-models/ 폴더에 올려주세요.');
+  const ct=(res.headers.get('content-type')||'').toLowerCase();
+  if(ct.includes('text/html'))throw new Error('realesr-general-x4v3.onnx 파일이 ai-models/ 폴더에 없습니다.');
+  const bytes=new Uint8Array(await res.arrayBuffer());
+  if(bytes.byteLength<100000)throw new Error('HD 모델 파일이 손상되었거나 비어 있습니다.');
+  let sess=null,provider=null,lastErr=null;
+  const order=(navigator.gpu?['webgpu','wasm']:['wasm']);
+  for(const ep of order){
+   try{
+    sess=await ort.InferenceSession.create(bytes,{executionProviders:[ep],graphOptimizationLevel:'all'});
+    provider=ep;break;
+   }catch(e){lastErr=e;}
+  }
+  if(!sess)throw new Error('WebGPU/WASM HD 세션 생성 실패: '+(lastErr?.message||'unknown'));
+  AI_HD.session=sess;AI_HD.provider=provider;AI_HD.ort=ort;
+  return sess;
+ })();
+ AI_HD.initPromise=p;
+ try{return await p;}finally{if(AI_HD.initPromise===p)AI_HD.initPromise=null;}
+}
+
+async function runAiHdEnhance(){
+ const p=photo();if(!p||S.co){say('먼저 단일 사진을 선택해 주세요.');return;}
+ if(AI_HD.inFlight||AI_HD.fullRunning){say('이미 AI HD 화질 개선이 진행 중입니다.');return;}
+ if(AI_NR.fullRunning){say('AI 디노이즈가 끝난 뒤 실행해 주세요.');return;}
+ const srcImg=hasActiveFullAi(p)?AI_NR.fullCache.canvas:(p.img||cache.get(p.id)||previewFor(p,true));
+ if(!srcImg){say('원본 이미지를 아직 불러오는 중입니다.');return;}
+ AI_HD.inFlight=true;
+ AI_HD.fullRunning=true;
+ AI_HD.enabled=true;
+ AI_HD.status='running';
+ AI_HD.errorReason='';
+ const token=++AI_HD.runToken;
+ const tAll=performance.now();
+ try{
+  const session=await ensureAiHdSession(token);
+  if(token!==AI_HD.runToken||!AI_HD.enabled)return;
+  const rawW=srcImg.width||srcImg.naturalWidth,rawH=srcImg.height||srcImg.naturalHeight;
+  const isMob=window.innerWidth<=820;
+  const maxIn=isMob?512:768;
+  const sc=Math.min(1,maxIn/Math.max(rawW,rawH));
+  const w=Math.max(16,Math.round(rawW*sc)),h=Math.max(16,Math.round(rawH*sc));
+  const workCv=cv(w,h),wCtx=workCv.getContext('2d',{willReadFrequently:true});
+  wCtx.imageSmoothingEnabled=true;wCtx.imageSmoothingQuality='high';
+  wCtx.drawImage(srcImg,0,0,w,h);
+  const srcData=wCtx.getImageData(0,0,w,h).data;
+  workCv.width=workCv.height=1;
+
+  const scale=4;
+  const tileSize=isMob?128:192;
+  const pad=16;
+  const core=tileSize-pad*2;
+  const cols=Math.ceil(w/core),rows=Math.ceil(h/core);
+  const total=cols*rows;
+  AI_HD.tileSize=tileSize;
+  AI_HD.fullDone=0;
+  AI_HD.fullTotal=total;
+  panelUI();
+
+  const outW=w*scale,outH=h*scale;
+  const outCv=cv(outW,outH),oCtx=outCv.getContext('2d');
+  const outImg=oCtx.createImageData(outW,outH);
+  const outPx=outImg.data;
+  const plane=tileSize*tileSize;
+  const input=new Float32Array(3*plane);
+  const inName=session.inputNames?.[0]||'input';
+  const outName=session.outputNames?.[0]||'output';
+  const TensorCtor=AI_HD.ort?.Tensor||AI_NR.ort?.Tensor||window.ort?.Tensor;
+  const oTile=tileSize*scale,oPlane=oTile*oTile,oPad=pad*scale;
+
+  let done=0;
+  for(let r=0;r<rows;r++){
+   const cy0=r*core,ch=Math.min(core,h-cy0),ty0=cy0-pad;
+   for(let c=0;c<cols;c++){
+    if(token!==AI_HD.runToken||!AI_HD.enabled){
+     outCv.width=outCv.height=1;
+     throw new Error('CANCELLED');
+    }
+    const cx0=c*core,cw=Math.min(core,w-cx0),tx0=cx0-pad;
+    for(let y=0;y<tileSize;y++){
+     const gy=mirrorIdx(ty0+y,h),rowOff=y*tileSize,sRowOff=gy*w;
+     for(let x=0;x<tileSize;x++){
+      const gx=mirrorIdx(tx0+x,w),si=(sRowOff+gx)*4,di=rowOff+x;
+      input[di]=srcData[si]/255;
+      input[plane+di]=srcData[si+1]/255;
+      input[2*plane+di]=srcData[si+2]/255;
+     }
+    }
+    const feeds={};
+    feeds[inName]=new TensorCtor('float32',input,[1,3,tileSize,tileSize]);
+    const outMap=await session.run(feeds);
+    const outTensor=outMap[outName]||Object.values(outMap)[0];
+    const od=outTensor.data;
+    const oCh=ch*scale,oCw=cw*scale,oCy0=cy0*scale,oCx0=cx0*scale;
+    for(let y=0;y<oCh;y++){
+     const srcRow=(y+oPad)*oTile+oPad;
+     const dstRow=(oCy0+y)*outW+oCx0;
+     for(let x=0;x<oCw;x++){
+      const si=srcRow+x,di=(dstRow+x)*4;
+      outPx[di]=clamp(Math.round(od[si]*255),0,255);
+      outPx[di+1]=clamp(Math.round(od[oPlane+si]*255),0,255);
+      outPx[di+2]=clamp(Math.round(od[2*oPlane+si]*255),0,255);
+      outPx[di+3]=255;
+     }
+    }
+    done++;
+    AI_HD.fullDone=done;
+    if(done%2===0||done===total){panelUI();await tick();}
+   }
+  }
+  oCtx.putImageData(outImg,0,0);
+  if(AI_HD.fullCache?.canvas){try{AI_HD.fullCache.canvas.width=AI_HD.fullCache.canvas.height=1}catch{}}
+  AI_HD.fullCache={
+   pid:p.id,seq:++AI_HD.fullSeq,canvas:outCv,imgData:outImg,w:outW,h:outH,inW:w,inH:h,
+   provider:AI_HD.provider,ms:+(performance.now()-tAll).toFixed(1),tiles:total,tileSize
+  };
+  AI_HD.status='ready';
+  AI_HD.fullRunning=false;
+  gradeCache.clear();
+  panelUI();
+  paint(true);
+  say('AI HD 화질 개선 완료 ('+outW+'×'+outH+'px · '+(AI_HD.fullCache.ms/1000).toFixed(1)+'초)!',3600);
+ }catch(err){
+  const emsg=err?.message||String(err||'');
+  AI_HD.fullRunning=false;
+  if(emsg==='CANCELLED'||token!==AI_HD.runToken){
+   AI_HD.status='idle';panelUI();return;
+  }
+  AI_HD.status='fallback';
+  AI_HD.enabled=false;
+  AI_HD.errorReason=emsg;
+  panelUI();
+  say('AI HD 실행 실패 · '+emsg,3800);
+ }finally{
+  AI_HD.inFlight=false;
+ }
+}
+
+function aiHdPanelHtml(){
+ const st=aiHdBadgeState();
+ const curP=photo();
+ const active=hasActiveAiHd(curP);
+ const btnLbl=AI_HD.fullRunning?('취소 ('+AI_HD.fullDone+'/'+AI_HD.fullTotal+' 타일)'):(active?'AI HD 해제 (원본으로)':'AI HD 화질 개선 적용');
+ const btnAct=AI_HD.fullRunning?'aiHdCancel':(active?'aiHdClear':'aiHdRun');
+ const btnCls=active?'btn active':'btn primary';
+ const pct=AI_HD.fullTotal?Math.round(AI_HD.fullDone/AI_HD.fullTotal*100):0;
+ const msgHtml=AI_HD.status==='fallback'
+  ?('<div class="aiNrMsg warn">⚠ '+esc(AI_HD.errorReason||'HD 모델을 불러오지 못했습니다.')+'</div>')
+  :(active
+   ?('<div class="aiNrMsg">✓ <b>HD 개선 적용됨</b> · '+(AI_HD.fullCache.provider==='webgpu'?'WebGPU':'WASM')+' · '+AI_HD.fullCache.w+'×'+AI_HD.fullCache.h+'px ('+AI_HD.fullCache.tiles+'타일 · '+(AI_HD.fullCache.ms/1000).toFixed(1)+'초)<br>저화질·압축 뭉개짐과 윤곽 디테일을 선명하게 복원했습니다.</div>')
+   :('<div class="aiNrMsg">경량 4× 초해상도 AI(Real-ESRGAN)로 흐릿한 윤곽·압축 깨짐을 선명하게 복원합니다.</div>'));
+ return '<div class="aiNrBox" style="margin-top:8px">'+
+  '<div class="aiNrHead"><strong>AI HD 화질 개선</strong><span class="aiPill'+(st.cls?' '+st.cls:'')+'">'+esc(st.text)+'</span></div>'+
+  btn(btnAct,btnLbl,'Sparkles',btnCls)+
+  (AI_HD.fullRunning?'<div style="margin-top:6px;height:6px;border-radius:999px;background:rgba(148,163,184,.25);overflow:hidden"><div style="height:100%;width:'+pct+'%;background:#3b82f6;transition:width .18s ease"></div></div>':'')+
+  (active?'<div class="field"><div class="row"><span>AI HD 강도 (원본 블렌딩)</span><b id="aiHdStrVal">'+AI_HD.strength+'%</b></div><input type="range" id="aiHdStrIn" min="0" max="100" step="1" value="'+AI_HD.strength+'" style="--fill:'+AI_HD.strength+'%"></div>':'')+
+  msgHtml+
+ '</div>';
+}
 
 window._awAiNr={
  get:()=>({
@@ -13193,6 +13428,7 @@ block(title('색감 보정',btn('gradeReset','초기화','RotateCcw','plain'))+
  block(title('디테일 · 노이즈 · 비네팅',btn('detailReset','초기화','RotateCcw','plain'))+
   btn('gradeNrAuto','노이즈 자동 분석 · 추천값 적용','Sparkles','btn')+
   aiNrPanelHtml()+
+  aiHdPanelHtml()+
   range('g.nrCol','색노이즈 제거',0,100,1,'')+
   range('g.nrLum','휘도 노이즈 완화',0,100,1,'')+
   range('g.sharp','선명도 (샤프니스)',0,100,1,'')+
@@ -13543,19 +13779,28 @@ function getGradedImage(img,p){
  const hasBokeh=!!(p?.segMask&&(p.bokehAmt??45)>0);
  const hasRedEye=!!(p?.redEyes?.some(s=>!s.off&&(((s.amt??p.redEyeAmt??100)>0)||((s.clAmt??p.clAmt??0)>0))));
  const hasAiFull=(typeof hasActiveFullAi==='function'&&hasActiveFullAi(p)&&(AI_NR.strength??0)>0);
- if(!hasColor&&!hasLut&&!masks.length&&!adjMasks.length&&!hasBokeh&&!hasRedEye&&!hasAiFull)return img;
+ const hasAiHd=(typeof hasActiveAiHd==='function'&&hasActiveAiHd(p)&&(AI_HD.strength??0)>0);
+ if(!hasColor&&!hasLut&&!masks.length&&!adjMasks.length&&!hasBokeh&&!hasRedEye&&!hasAiFull&&!hasAiHd)return img;
  if(_fastDrag&&img)img=getDragProxy(img);
- const iw=img.width||img.naturalWidth,ih=img.height||img.naturalHeight;
+ const baseW=img.width||img.naturalWidth,baseH=img.height||img.naturalHeight;
+ const upHd=hasAiHd&&!_fastDrag&&AI_HD.fullCache.w>baseW;
+ const iw=upHd?AI_HD.fullCache.w:baseW,ih=upHd?AI_HD.fullCache.h:baseH;
  const layerVals=l=>GRADE_LAYER_KEYS.map(k=>l[k]||0).join(',');
  const eyeKey=hasRedEye?((p.redEyeId||1)+':'+(p.redEyeAmt??100)+':'+(p.irisLight??20)+':'+(p.clStyle??'natural')+','+(p.clAmt??0)+','+(p.clSize??100)+','+(p.clAng??315)+','+(p.clWarm??5)+':'+p.redEyes.map(s=>(s.off?0:1)+','+(s.amt??'')+','+(s.glint??'')+','+(s.scale??1)+','+(s.dx??0)+','+(s.dy??0)+','+(s.clStyle??'')+','+(s.clAmt??'')+','+(s.clSize??'')+','+(s.clAng??'')+','+(s.clWarm??'')).join('|')):'';
  const adjKey=adjMasks.length?JSON.stringify(adjMasks.map(m=>[m.id,m.type,m.inv,m.feather,m.brushSize,m.cx,m.cy,m.rx,m.ry,m.pts?.length||0,m.exp,m.con,m.high,m.shad,m.sat,m.temp,m.sharp])):'';
- const key=(p?.id||0)+':'+iw+'x'+ih+':'+(hasAiFull?('aif:'+AI_NR.fullCache.seq+':'+AI_NR.strength+':'+(AI_NR.fgProtect&&p?.segMask?('fg'+AI_NR.fgRatio+'_'+p.segMask.id):'all')):'')+':'+layerVals(g)+':'+(hasFg?layerVals(fgLayer):'')+':'+(hasBg?layerVals(bgLayer):'')+':'+[g.lutPreset,g.lutAmt,S.lut?.name||''].join(',')+':'+(g.nrAiProtect?1:0)+':'+((hasBokeh||hasFg||hasBg||g.nrAiProtect)&&p?.segMask?(p.segMask.id+':'+(p.bokehAmt??45)):'')+':'+eyeKey+':'+adjKey+':'+JSON.stringify(masks);
+ const key=(p?.id||0)+':'+iw+'x'+ih+':'+(hasAiFull?('aif:'+AI_NR.fullCache.seq+':'+AI_NR.strength+':'+(AI_NR.fgProtect&&p?.segMask?('fg'+AI_NR.fgRatio+'_'+p.segMask.id):'all')):'')+':'+(hasAiHd?('aihd:'+AI_HD.fullCache.seq+':'+AI_HD.strength):'')+':'+layerVals(g)+':'+(hasFg?layerVals(fgLayer):'')+':'+(hasBg?layerVals(bgLayer):'')+':'+[g.lutPreset,g.lutAmt,S.lut?.name||''].join(',')+':'+(g.nrAiProtect?1:0)+':'+((hasBokeh||hasFg||hasBg||g.nrAiProtect)&&p?.segMask?(p.segMask.id+':'+(p.bokehAmt??45)):'')+':'+eyeKey+':'+adjKey+':'+JSON.stringify(masks);
  const hit=gradeCache.get(key);
  if(hit)return hit;
  const c=cv(iw,ih),ctx=c.getContext('2d',{willReadFrequently:true});
  ctx.drawImage(img,0,0,iw,ih);
  if(hasAiFull){
   drawAiWithSubjectProtect(ctx,AI_NR.fullCache.canvas,0,0,AI_NR.fullCache.w,AI_NR.fullCache.h,0,0,iw,ih,p,AI_NR.strength,AI_NR.fgProtect,AI_NR.fgRatio);
+ }
+ if(hasAiHd){
+  ctx.save();ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+  ctx.globalAlpha=clamp((AI_HD.strength??85)/100,0,1);
+  ctx.drawImage(AI_HD.fullCache.canvas,0,0,AI_HD.fullCache.w,AI_HD.fullCache.h,0,0,iw,ih);
+  ctx.restore();
  }
  if(hasRedEye)applyRedSpots(ctx,p.redEyes,iw,ih,clamp((p.redEyeAmt??100)/100,0,1),(p.irisLight??20)/100,{amt:p.clAmt??0,style:p.clStyle??'natural',size:p.clSize??100,ang:p.clAng??315,warm:p.clWarm??5});
  if(hasBokeh){
