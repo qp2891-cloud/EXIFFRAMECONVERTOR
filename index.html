@@ -13450,8 +13450,10 @@ function applyPortraitPartDetail(ctx,iw,ih,p,pd){
   const w=box[2]-box[0],h=box[3]-box[1];
   return [Math.max(2,Math.floor(box[0]-w*rx)),Math.max(2,Math.floor(box[1]-h*ry)),Math.min(iw-3,Math.ceil(box[2]+w*rx)),Math.min(ih-3,Math.ceil(box[3]+h*ry))];
  };
- const eyeLOut=polys?expandBox(polys.eyeLBox,0.28,0.52):null;
- const eyeROut=polys?expandBox(polys.eyeRBox,0.28,0.52):null;
+ const eyeLOut=polys?expandBox(polys.eyeLBox,0.34,0.58):null;
+ const eyeROut=polys?expandBox(polys.eyeRBox,0.34,0.58):null;
+ const lipsOut=polys?expandBox(polys.lipsBox,0.18,0.28):null;
+ const skinAlreadyRetouched=!!(p?.skinRetouch?.on&&(p.skinRetouch.amt||0)>10);
  const irisCircle=idxs=>{
   if(!lm||lm.length<478)return null;
   const cx=lm[idxs[0]].x*iw,cy=lm[idxs[0]].y*ih;
@@ -13509,15 +13511,15 @@ function applyPortraitPartDetail(ctx,iw,ih,p,pd){
      const scleraDamp=y0>185?clamp((238-y0)/53,0.12,1):1;
      const abs1=Math.abs(hp1),abs2=Math.abs(hp2);
      // Higher noise floor + asymmetric halo suppression (dark lines crisp, bright halo tightly capped)
-     if(abs1>3.5&&span1>9.0){
-      const g1=(abs1-3.5)/(abs1-3.5+4.5);
-      const posDamp=hp1>0?0.45:0.90;
-      deltaY+=hp1*(0.24+eyeAmt*0.46)*g1*scleraDamp*posDamp;
+     if(abs1>3.0&&span1>7.5){
+      const g1=(abs1-3.0)/(abs1-3.0+4.0);
+      const posDamp=hp1>0?0.52:0.96;
+      deltaY+=hp1*(0.28+eyeAmt*0.54)*g1*scleraDamp*posDamp;
      }
-     if(abs2>4.5&&span2>12.0){
-      const g2=(abs2-4.5)/(abs2-4.5+6.0);
-      const posDamp=hp2>0?0.40:0.85;
-      deltaY+=hp2*(0.14+eyeAmt*0.28)*g2*scleraDamp*posDamp;
+     if(abs2>4.0&&span2>10.5){
+      const g2=(abs2-4.0)/(abs2-4.0+5.5);
+      const posDamp=hp2>0?0.46:0.90;
+      deltaY+=hp2*(0.16+eyeAmt*0.34)*g2*scleraDamp*posDamp;
      }
      if(hp2<-4.0&&y0<95){
       deltaY+=hp2*eyeAmt*0.14;
@@ -13565,36 +13567,50 @@ function applyPortraitPartDetail(ctx,iw,ih,p,pd){
    const wBg=sampleMcMap(mc.bg,mc.w,mc.h,x,y,iw,ih);
    let deltaY=0;
 
-   // 2. Hair strand multi-scale line restoration (fine r1 + structural r2, gated against flat shadow noise)
-   if(hairAmt>0.01&&wHair>0.30&&y0>14&&y0<232){
+   // 1b. Lip & teeth contour crispness restoration (keeps teeth gaps & lip borders defined)
+   const nearLip=lipsOut&&inBox(x,y,lipsOut);
+   if(nearLip&&eyeAmt>0.01){
     const yL2=mid[x-r2],yR2=mid[x+r2],yU2=up2[x],yD2=dn2[x];
     const hp2=y0-(yL2+yR2+yU2+yD2)*0.25;
     const span2=Math.max(y0,yL2,yR2,yU2,yD2)-Math.min(y0,yL2,yR2,yU2,yD2);
-    if(span1>11||span2>16){
-     const fg1=clamp((span1-11)/14,0,1), fg2=clamp((span2-15)/18,0,1);
+    const abs1=Math.abs(hp1),abs2=Math.abs(hp2);
+    let dLip=0;
+    if(abs1>2.8&&span1>7.0)dLip+=hp1*(0.20+eyeAmt*0.38)*((abs1-2.8)/(abs1-2.8+4.2))*(hp1>0?0.55:0.88);
+    if(abs2>3.8&&span2>10.0)dLip+=hp2*(0.12+eyeAmt*0.22)*((abs2-3.8)/(abs2-3.8+5.5))*(hp2>0?0.48:0.82);
+    deltaY+=clamp(dLip,-14,11);
+   }
+
+   // 2. Hair strand multi-scale line restoration (fine r1 + structural r2, covers forehead bangs & dark hair)
+   if(hairAmt>0.01&&wHair>0.22&&y0>10&&y0<236){
+    const yL2=mid[x-r2],yR2=mid[x+r2],yU2=up2[x],yD2=dn2[x];
+    const hp2=y0-(yL2+yR2+yU2+yD2)*0.25;
+    const span2=Math.max(y0,yL2,yR2,yU2,yD2)-Math.min(y0,yL2,yR2,yU2,yD2);
+    if(span1>9||span2>13){
+     const fg1=clamp((span1-9)/12,0,1), fg2=clamp((span2-12)/16,0,1);
      const abs1=Math.abs(hp1), abs2=Math.abs(hp2);
      let dH=0;
-     if(abs1>3.8)dH+=hp1*(0.20+hairAmt*0.42)*fg1*((abs1-3.8)/(abs1-3.8+4.5))*(hp1>0?0.48:0.88);
-     if(abs2>4.8)dH+=hp2*(0.12+hairAmt*0.24)*fg2*((abs2-4.8)/(abs2-4.8+5.5))*(hp2>0?0.45:0.85);
-     deltaY+=clamp(dH*wHair,-16,12);
-    }else if(span1<7&&Math.abs(hp1)<4.5&&skinProt>0.01){
-     deltaY-=hp1*0.16*wHair;
+     if(abs1>3.0)dH+=hp1*(0.24+hairAmt*0.50)*fg1*((abs1-3.0)/(abs1-3.0+4.0))*(hp1>0?0.55:0.92);
+     if(abs2>4.0)dH+=hp2*(0.14+hairAmt*0.30)*fg2*((abs2-4.0)/(abs2-4.0+5.0))*(hp2>0?0.50:0.88);
+     deltaY+=clamp(dH*Math.min(1,wHair*1.25),-18,14);
+    }else if(span1<6&&Math.abs(hp1)<4.0&&skinProt>0.01){
+     deltaY-=hp1*0.12*wHair;
     }
    }
 
-   // 3. Skin texture protection & gentle flat-area residual noise calm (excludes lips)
-   if(skinProt>0.01&&wSkin>0.35&&wHair<0.45){
+   // 3. Skin texture protection & gentle flat-area residual noise calm (avoids double-smoothing when skinRetouch is ON)
+   if(skinProt>0.01&&wSkin>0.35&&wHair<0.35&&!nearLip){
     const inLip=polys&&inPolyBox(x,y,polys.lips,polys.lipsBox);
-    if(!inLip&&span1<11&&Math.abs(hp1)<6.0){
-     const flatW=clamp((11-span1)/8,0,1);
-     deltaY-=hp1*0.30*skinProt*flatW*wSkin;
+    if(!inLip&&span1<10&&Math.abs(hp1)<5.5){
+     const flatW=clamp((10-span1)/7,0,1);
+     const retouchDamp=skinAlreadyRetouched?0.35:0.78;
+     deltaY-=hp1*0.26*retouchDamp*skinProt*flatW*wSkin;
     }
    }
 
-   // 4. Flat background residual noise calm
-   if(bgCalm>0.01&&wBg>0.50&&span1<9&&Math.abs(hp1)<5.5){
-    const flatW=clamp((9-span1)/7,0,1);
-    deltaY-=hp1*0.28*bgCalm*flatW*wBg;
+   // 4. Flat background residual noise calm (restrained to prevent over-flattening)
+   if(bgCalm>0.01&&wBg>0.55&&span1<8&&Math.abs(hp1)<5.0){
+    const flatW=clamp((8-span1)/6,0,1);
+    deltaY-=hp1*0.18*bgCalm*flatW*wBg;
    }
 
    if(Math.abs(deltaY)>0.2){
@@ -13742,7 +13758,7 @@ function portraitDelta(a,b){
  const d=new Int8Array(a.length/4);
  for(let i=0,j=0;i<a.length;i+=4,j++){
   const y=.299*(b[i]-a[i])+.587*(b[i+1]-a[i+1])+.114*(b[i+2]-a[i+2]);
-  d[j]=Math.round(8*clamp(y,-14,14)*a[i+3]/255);
+  d[j]=Math.round(6*clamp(y,-20,20)*a[i+3]/255);
  }
  return d;
 }
@@ -13758,8 +13774,8 @@ function releaseHd(c){
  }
 }
 function compositeNative(ctx,iw,ih,cache){
- const mix=AI_HD.mode==='natural'?0.38:AI_HD.mode==='ultra'?0.84:0.64;
- const weight=mix*clamp(AI_HD.strength/100,0,1)/8;
+ const mix=AI_HD.mode==='natural'?0.48:AI_HD.mode==='ultra'?0.92:0.76;
+ const weight=mix*clamp(AI_HD.strength/100,0,1)/6;
  if(!weight)return;
  const prev=[];
  for(const {x,y,w,h,W,H,delta} of cache.local?.patches||[]){
@@ -15442,10 +15458,10 @@ function getGradedImage(img,p){
     ctx.restore();
    }
   }
-  if(hasAiHd&&AI_HD.fullCache.local&&!_fastDrag)compositeNative(ctx,iw,ih,AI_HD.fullCache);
   if(hasFaceLight)applyFaceShadowLift(ctx,iw,ih,p.faceLightMask.canvas,p.faceLightAmt,p.faceLightDenoise??45,p.faceLightCool??35);
   if(hasStageLight)applyStageLightRemoval(ctx,iw,ih,p.stageLight,p?.segMask?.canvas||null);
-  if(hasSkinRetouch)applySkinRetouch(ctx,iw,ih,p.skinRetouch,p.skinRetouchMask.canvas);
+  if(hasSkinRetouch)applySkinRetouch(ctx,iw,ih,p.skinRetouch,p.skinRetouchMask.canvas,p);
+  if(hasAiHd&&AI_HD.fullCache.local&&!_fastDrag)compositeNative(ctx,iw,ih,AI_HD.fullCache);
   if(hasRedEye)applyRedSpots(ctx,p.redEyes,iw,ih,clamp((p.redEyeAmt??100)/100,0,1),(p.irisLight??20)/100,{amt:p.clAmt??0,style:p.clStyle??'natural',size:p.clSize??100,ang:p.clAng??315,warm:p.clWarm??5});
   if(hasBokeh){
    try{
@@ -15814,7 +15830,7 @@ function buildColorMatchLut(srcStats,refStats,toneAmt,colorAmt,skinProtAmt,name)
  const skDA=canSkinMatch?clamp(refStats.skin.mA-srcStats.skin.mA,-3.2,3.2):0;
  const skDB=canSkinMatch?clamp(refStats.skin.mB-srcStats.skin.mB,-4.8,4.8):0;
  const canHairMatch=!!(srcStats.hair&&refStats.hair);
- const hrDL=canHairMatch?clamp(refStats.hair.mL-srcStats.hair.mL,-9,10):0;
+ const hrDL=canHairMatch?clamp(refStats.hair.mL-srcStats.hair.mL,-9,14):0;
  const hrDA=canHairMatch?clamp(refStats.hair.mA-srcStats.hair.mA,-4,4):0;
  const hrDB=canHairMatch?clamp(refStats.hair.mB-srcStats.hair.mB,-5.5,5.5):0;
  let idx=0;
@@ -15834,6 +15850,8 @@ function buildColorMatchLut(srcStats,refStats,toneAmt,colorAmt,skinProtAmt,name)
     const protW=skMask*sProt; // 0 = background, up to 1 = protected skin
     // Neutral roll-off: keep pure blacks & clean specular whites/white clothes stain-free
     const neutralGuard=clamp((L-5)/14,0,1)*clamp((96-L)/12,0,1);
+    // Bright achromatic background/clothes guard: never darken or yellow clean bright neutrals
+    const brightNeutral=clamp((L-66)/16,0,1)*clamp((0.18-S)/0.14,0,1);
 
     // 1. 8-Hue HSL selective color matching (reduced on protected skin & low-sat neutrals)
     let or=r,og=g,ob=b;
@@ -15862,7 +15880,10 @@ function buildColorMatchLut(srcStats,refStats,toneAmt,colorAmt,skinProtAmt,name)
     const li=Math.floor(lf),fr=lf-li;
     const cdfL=lMap[li]*(1-fr)+lMap[Math.min(63,li+1)]*fr;
     const reinL=clamp((L-srcStats.mL)*rL+refStats.mL,0,100);
-    const bgTargetL=cdfL*0.25+reinL*0.75;
+    let bgTargetL=cdfL*0.25+reinL*0.75;
+    if(brightNeutral>0.01&&bgTargetL<L2){
+     bgTargetL=bgTargetL*(1-brightNeutral*0.92)+L2*(brightNeutral*0.92);
+    }
     const skTargetL=clamp(L+skDL*0.35,0,100);
     const endAnchor=clamp(L/8,0,1)*clamp((100-L)/10,0,1);
     const targetL=bgTargetL*(1-protW)+skTargetL*protW;
@@ -15874,7 +15895,8 @@ function buildColorMatchLut(srcStats,refStats,toneAmt,colorAmt,skinProtAmt,name)
     const wMid=Math.max(0,1-wSh-wHi)*0.25;
     const labAtmScale=hasOk?0:0.46;
     const atmA=(wSh*dZA[0]+wMid*dZA[1]+wHi*dZA[2])*labAtmScale*neutralGuard;
-    const atmB=(wSh*dZB[0]+wMid*dZB[1]+wHi*dZB[2])*labAtmScale*neutralGuard;
+    let atmB=(wSh*dZB[0]+wMid*dZB[1]+wHi*dZB[2])*labAtmScale*neutralGuard;
+    if(brightNeutral>0.01&&atmB>0)atmB*=(1-brightNeutral*0.85);
     const bgOutA=A2+atmA*cW;
     const bgOutB=B2+atmB*cW;
     // Skin-to-skin gentle match (tightly clamped, preserves natural complexion)
@@ -15895,7 +15917,8 @@ function buildColorMatchLut(srcStats,refStats,toneAmt,colorAmt,skinProtAmt,name)
      const [okL,okA,okB]=rgbToOklab(frR,frG,frB);
      const okBgW=cW*(1-protW*0.88)*(1-hairW*0.75)*neutralGuard*0.55;
      const shOkA=wSh*dOkA[0]+wMid*dOkA[1]+wHi*dOkA[2];
-     const shOkB=wSh*dOkB[0]+wMid*dOkB[1]+wHi*dOkB[2];
+     let shOkB=wSh*dOkB[0]+wMid*dOkB[1]+wHi*dOkB[2];
+     if(brightNeutral>0.01&&shOkB>0)shOkB*=(1-brightNeutral*0.85);
      [frR,frG,frB]=oklabToRgb(okL,okA+shOkA*okBgW,okB+shOkB*okBgW);
     }
     data[idx++]=clamp(frR,0,1);data[idx++]=clamp(frG,0,1);data[idx++]=clamp(frB,0,1);
@@ -16030,7 +16053,7 @@ function applyRegionalColorMatch(ctx,iw,ih,p,masterAmt){
  const dCloth=delta('clothes',0.032,0.044,cfg.clothes);
  const dBg=delta('bg',0.032,0.044,cfg.bg);
  const dHair=delta('hair',0.014,0.018,cfg.hair);
- const dLips=delta('lips',0.034,0.030,cfg.lips);
+ const dLips=delta('lips',0.044,0.036,cfg.lips);
  const dSclera=delta('sclera',0.014,0.024,cfg.eyes);
  const dIris=delta('iris',0.012,0.016,cfg.eyes);
  if(!dSkin&&!dCloth&&!dBg&&!dHair&&!dLips&&!dSclera&&!dIris)return;
@@ -16060,7 +16083,9 @@ function applyRegionalColorMatch(ctx,iw,ih,p,masterAmt){
    if(polys){
     if(dLips && inPolyBox(x,y,polys.lips,polys.lipsBox)){
      const fw=softBoxWeight(x,y,polys.lipsBox);
-     dA+=dLips.dA*fw; dB+=dLips.dB*fw; featW=fw; hit=true;
+     // Preserve rosy lip vibrancy (dampen desaturating negative-a shift on lips)
+     const lipDA=dLips.dA<0?dLips.dA*0.45:dLips.dA*1.18;
+     dA+=lipDA*fw; dB+=dLips.dB*fw; featW=fw; hit=true;
     }else if((dSclera||dIris) && (inPolyBox(x,y,polys.eyeL,polys.eyeLBox)||inPolyBox(x,y,polys.eyeR,polys.eyeRBox))){
      const box=inPolyBox(x,y,polys.eyeL,polys.eyeLBox)?polys.eyeLBox:polys.eyeRBox;
      const fw=softBoxWeight(x,y,box);
@@ -16075,8 +16100,9 @@ function applyRegionalColorMatch(ctx,iw,ih,p,masterAmt){
    const remW=1-featW;
    if(remW>0.02 && mc){
     if(dSkin){const w=sampleMcMap(mc.skin,mc.w,mc.h,x,y,iw,ih)*remW;if(w>0.06){dA+=dSkin.dA*w;dB+=dSkin.dB*w;hit=true;}}
-    if(dCloth){const w=sampleMcMap(mc.clothes,mc.w,mc.h,x,y,iw,ih)*remW;if(w>0.06){dA+=dCloth.dA*w;dB+=dCloth.dB*w;hit=true;}}
-    if(dBg){const w=sampleMcMap(mc.bg,mc.w,mc.h,x,y,iw,ih)*remW;if(w>0.06){dA+=dBg.dA*w;dB+=dBg.dB*w;hit=true;}}
+    const isBrightNeutral=(L0>0.68&&Math.hypot(a0,b0_)<0.055);
+    if(dCloth){const w=sampleMcMap(mc.clothes,mc.w,mc.h,x,y,iw,ih)*remW;if(w>0.06){dA+=dCloth.dA*w;dB+=(isBrightNeutral&&dCloth.dB>0?dCloth.dB*0.25:dCloth.dB)*w;hit=true;}}
+    if(dBg){const w=sampleMcMap(mc.bg,mc.w,mc.h,x,y,iw,ih)*remW;if(w>0.06){dA+=dBg.dA*w;dB+=(isBrightNeutral&&dBg.dB>0?dBg.dB*0.22:dBg.dB)*w;hit=true;}}
     if(dHair){const w=sampleMcMap(mc.hair,mc.w,mc.h,x,y,iw,ih)*remW;if(w>0.06){dA+=dHair.dA*w;dB+=dHair.dB*w;hit=true;}}
    }
    if(!hit)continue;
@@ -17753,12 +17779,18 @@ function punchFaceFeaturesOut(maskCv,landmarks,mw,mh){
  mg.filter='blur('+fPx+'px)';
  mg.globalCompositeOperation='destination-out';
  mg.fillStyle='#fff';
+ mg.strokeStyle='#fff';
+ mg.lineJoin='round';
+ mg.lineCap='round';
+ const padStroke=Math.max(3,Math.min(mw,mh)*0.016);
  for(const lms of landmarks){
-  _fillPoly(mg,lms,_MP_L_EYE,mw,mh);
-  _fillPoly(mg,lms,_MP_R_EYE,mw,mh);
-  _fillPoly(mg,lms,_MP_L_BROW,mw,mh);
-  _fillPoly(mg,lms,_MP_R_BROW,mw,mh);
-  _fillPoly(mg,lms,_MP_LIPS,mw,mh);
+  mg.lineWidth=padStroke*1.35;
+  _fillPoly(mg,lms,_MP_L_EYE,mw,mh);mg.stroke();
+  _fillPoly(mg,lms,_MP_R_EYE,mw,mh);mg.stroke();
+  mg.lineWidth=padStroke;
+  _fillPoly(mg,lms,_MP_L_BROW,mw,mh);mg.stroke();
+  _fillPoly(mg,lms,_MP_R_BROW,mw,mh);mg.stroke();
+  _fillPoly(mg,lms,_MP_LIPS,mw,mh);mg.stroke();
   _fillPoly(mg,lms,_MP_NOSE_TIPS,mw,mh);
  }
  mg.restore();
@@ -17775,11 +17807,13 @@ function _srHash(x,y){
  n=n^(n>>16);
  return ((n&0xffff)/32767.5)-1.0; // -1..1 deterministic
 }
-function applySkinRetouch(ctx,iw,ih,sr,maskCv){
+function applySkinRetouch(ctx,iw,ih,sr,maskCv,p=null){
  if(!sr||!sr.on||!maskCv)return;
  const amt=clamp((sr.amt??0)/100,0,1);
- const grainAmt=clamp((sr.grain??0)/100,0,1);
+ const rawGrain=clamp((sr.grain??0)/100,0,1);
+ const grainAmt=amt>0.22?Math.max(rawGrain,amt*0.14):rawGrain;
  if(amt<=0.005&&grainAmt<=0.005)return;
+ const mc=p?.cmMc||null;
  const srcId=ctx.getImageData(0,0,iw,ih),sd=srcId.data;
  const mCv=cv(iw,ih),mg=mCv.getContext('2d',{willReadFrequently:true});
  const mFeather=Math.max(2,Math.round(Math.min(iw,ih)*0.006));
@@ -17835,9 +17869,11 @@ function applySkinRetouch(ctx,iw,ih,sr,maskCv){
   }
  }
 
- const lum=(idx)=>(0.299*sd[idx]+0.587*sd[idx+1]+0.114*sd[idx+2])/255;
- const edgeThresh=0.055;
+ const origSd=new Uint8ClampedArray(sd);
+ const lum=(idx)=>(0.299*origSd[idx]+0.587*origSd[idx+1]+0.114*origSd[idx+2])/255;
+ const edgeThresh=0.048;
  const grainAmp=grainAmt*0.095; // subtle realistic camera micro-grain (2.5% PS equivalent around mid)
+ const microKeep=clamp(0.26+edgeP*0.24,0.22,0.50);
 
  for(let y=0;y<ih;y++){
   const row=y*iw;
@@ -17845,20 +17881,27 @@ function applySkinRetouch(ctx,iw,ih,sr,maskCv){
    const i=(row+x)*4;
    const ma=md[i+3]/255;
    if(ma<0.01)continue;
-   // Contour / Edge Protection (keeps eyes, nose bridge, nostrils, lips, hairline crisp)
+   // Contour / Edge + Hair/Bangs Protection (keeps eyes, nose bridge, lips, forehead bangs crisp)
    let eProt=1;
-   if(edgeP>0&&x>0&&x<iw-1&&y>0&&y<ih-1){
-    const gx=Math.abs(lum(i+4)-lum(i-4));
-    const gy=Math.abs(lum(i+iw*4)-lum(i-iw*4));
-    const gMag=Math.hypot(gx,gy);
-    if(gMag>edgeThresh){
-     eProt=clamp(1-((gMag-edgeThresh)/0.14)*edgeP,0.06,1);
+   if(mc&&mc.hair){
+    const wHair=sampleMcMap(mc.hair,mc.w,mc.h,x,y,iw,ih);
+    if(wHair>0.12)eProt*=clamp(1-wHair*1.35,0.03,1);
+   }
+   let microL=0;
+   if(x>0&&x<iw-1&&y>0&&y<ih-1){
+    const l0=lum(i),lL=lum(i-4),lR=lum(i+4),lU=lum(i-iw*4),lD=lum(i+iw*4);
+    microL=clamp(l0-(lL+lR+lU+lD)*0.25,-0.032,0.032);
+    if(edgeP>0){
+     const gMag=Math.hypot(Math.abs(lR-lL),Math.abs(lD-lU));
+     if(gMag>edgeThresh){
+      eProt*=clamp(1-((gMag-edgeThresh)/0.12)*edgeP,0.04,1);
+     }
     }
    }
    const effW=ma*eProt;
    if(effW<0.01)continue;
 
-   let r=sd[i]/255,gr=sd[i+1]/255,b=sd[i+2]/255;
+   let r=origSd[i]/255,gr=origSd[i+1]/255,b=origSd[i+2]/255;
 
    if(amt>0.005&&bd){
     const mMix=effW*amt;
@@ -17867,13 +17910,16 @@ function applySkinRetouch(ctx,iw,ih,sr,maskCv){
      gr=gr+(bd[i+1]/255-gr)*mMix;
      b=b+(bd[i+2]/255-b)*mMix;
     }else{
-     const hr=gd?(gd[i]/255):clamp(0.5+(bd[i]-sd[i])/255,0,1);
-     const hg=gd?(gd[i+1]/255):clamp(0.5+(bd[i+1]-sd[i+1])/255,0,1);
-     const hb=gd?(gd[i+2]/255):clamp(0.5+(bd[i+2]-sd[i+2])/255,0,1);
+     const hr=gd?(gd[i]/255):clamp(0.5+(bd[i]-origSd[i])/255,0,1);
+     const hg=gd?(gd[i+1]/255):clamp(0.5+(bd[i+1]-origSd[i+1])/255,0,1);
+     const hb=gd?(gd[i+2]/255):clamp(0.5+(bd[i+2]-origSd[i+2])/255,0,1);
      r=r+(overlayBlend(r,hr)-r)*mMix;
      gr=gr+(overlayBlend(gr,hg)-gr)*mMix;
      b=b+(overlayBlend(b,hb)-b)*mMix;
     }
+    // Frequency-separated fine micro-texture retention (prevents plastic over-smoothing on flat cheeks)
+    const dMicro=microL*microKeep*mMix;
+    r=clamp(r+dMicro,0,1);gr=clamp(gr+dMicro,0,1);b=clamp(b+dMicro,0,1);
    }
 
    // Tutorial 2: 50% Gray Monochromatic Noise (Soft Light) for natural skin pores/texture
@@ -18104,8 +18150,12 @@ function applyFaceShadowLift(ctx,iw,ih,maskCv,amtPct,denoisePct=45,coolPct=35){
    let L=L0;
    for(let p=0;p<fullPasses;p++){L+=a*L0*(1-L);}
    if(fracPass>0.001){L+=a*fracPass*L0*(1-L);}
-   // Preserve ~25% of natural directional shading so the face never flattens like phone HDR
-   const maxGain=(Math.max(0.06,(refLum-mLum)*0.72+0.06))*depthAllowance;
+   // Deep-shadow floor boost: equalizes side-lit dark eye/cheek/forehead shadows where pure Screen (L0*(1-L)) under-lifts
+   const shadowGap=Math.max(0,refLum-mLum);
+   const deepW=Math.pow(clamp(1-L0/0.58,0,1),1.3);
+   L+=a*deepW*shadowGap*0.56*featGuard;
+   // Allow stronger equalization on heavily side-shaded faces while keeping natural depth
+   const maxGain=(Math.max(0.08,shadowGap*0.86+0.08))*depthAllowance;
    const dL=Math.min(L-L0,maxGain);
    if(dL<=0.001)continue;
    const Lnew=clamp(L0+dL,0,0.98);
@@ -18139,7 +18189,7 @@ function applyFaceShadowLift(ctx,iw,ih,maskCv,amtPct,denoisePct=45,coolPct=35){
   const expLUT=new Float32Array(256);
   for(let k=0;k<256;k++)expLUT[k]=Math.exp(-(k*k)*invS2);
   const o0=-iw-1,o1=-iw,o2=-iw+1,o3=-1,o4=1,o5=iw-1,o6=iw,o7=iw+1;
-  const str=dnAmt*0.72;
+  const str=dnAmt*0.52;
   for(let y=1;y<ih-1;y++){
    const row=y*iw;
    for(let x=1;x<iw-1;x++){
@@ -18150,7 +18200,7 @@ function applyFaceShadowLift(ctx,iw,ih,maskCv,amtPct,denoisePct=45,coolPct=35){
     const yU=lumArr[idx+o1],yL=lumArr[idx+o3],yR=lumArr[idx+o4],yD=lumArr[idx+o6];
     const span=Math.max(y0,yU,yL,yR,yD)-Math.min(y0,yU,yL,yR,yD);
     // High-contrast features (eyes, lashes, iris catchlight, lip/teeth edges, hair strands): zero denoise blur + gentle crispness restore
-    const edgeKeep=clamp((24-span)/12,0,1);
+    const edgeKeep=clamp((18-span)/10,0,1);
     let delta=0;
     if(edgeKeep>0.02){
      let sum=y0,wSum=1,yk,w;
