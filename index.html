@@ -5676,7 +5676,7 @@ function task(on){
 }
 function progress(text,value){$('busyText').textContent=text;$('prog').value=value}
 function snapshot(){
- return {photos:S.photos.map(p=>({...p,m:{...p.m},origins:{...p.origins},crop:{...p.crop},masks:clone(p.masks||[]),adjMasks:clone(p.adjMasks||[]),redEyes:p.redEyes?.slice()||null})),g:{...S.g},lut:S.lut,matchState:{...CM},i:S.i,f:clone(S.f),c:clone(S.c),w:{...S.w},logo:S.logo,logoName:S.logoName,co:S.co,tab:S.tab}
+ return {photos:S.photos.map(p=>({...p,m:{...p.m},origins:{...p.origins},crop:{...p.crop},masks:clone(p.masks||[]),adjMasks:clone(p.adjMasks||[]),redEyes:p.redEyes?clone(p.redEyes):null})),g:clone(S.g),lut:S.lut,matchState:{...CM,srcStats:CM.srcStats?clone(CM.srcStats):null},i:S.i,f:clone(S.f),c:clone(S.c),w:clone(S.w),logo:S.logo,logoName:S.logoName,co:S.co,tab:S.tab}
 }
 function checkpoint(key=''){
  const now=Date.now();
@@ -5684,9 +5684,21 @@ function checkpoint(key=''){
  lastWhen=now;lastKey=key;forward.length=0;historyUI()
 }
 function historyUI(){for(const k of ['undo','redo'])for(const b of all('[data-act='+k+']'))b.disabled=!(k==='undo'?back:forward).length}
+function syncAiCachesAfterStateChange(){
+ const ids=new Set(S.photos.map(p=>p.id));
+ if(typeof AI_NR!=='undefined'){
+  if(AI_NR.tileCache&&!ids.has(AI_NR.tileCache.pid))clearAiTileCache();
+  if(AI_NR.fullCache&&!ids.has(AI_NR.fullCache.pid))clearAiFullCache(false);
+ }
+ if(typeof AI_HD!=='undefined'&&AI_HD.fullCache){
+  const hdPid=AI_HD.fullCache.pid;
+  const nrOk=typeof AI_NR!=='undefined'&&AI_NR.enabled&&AI_NR.fullCache&&AI_NR.fullCache.pid===hdPid;
+  if(!ids.has(hdPid)||(AI_HD.fullCache.basedOnDenoise&&!nrOk))clearAiHdCache(false);
+ }
+}
 function undo(redo=false){
  const [a,b]=redo?[forward,back]:[back,forward];if(!a.length)return;
- b.push(snapshot());const {matchState,...state}=a.pop();Object.assign(S,state);Object.assign(CM,matchState);gradeCache.clear();lastKey='';resetView();sync();say(redo?'다시 실행했습니다.':'이전 상태로 되돌렸습니다.',1300)
+ b.push(snapshot());const {matchState,...state}=a.pop();Object.assign(S,state);Object.assign(CM,matchState);syncAiCachesAfterStateChange();gradeCache.clear();lastKey='';resetView();sync();say(redo?'다시 실행했습니다.':'이전 상태로 되돌렸습니다.',1300)
 }
 function resetEditTools(){
  cancelPick();redEyePickMode=false;maskDrawMode=false;adjDrawMode=null;adjDrag=null;
@@ -12574,7 +12586,8 @@ const AI_NR={
  fullDone:0,
  fullTotal:0,
  fgProtect:true,
- fgRatio:50
+ fgRatio:50,
+ fullRes:false
 };
 
 function aiNrBadgeState(){
@@ -12791,6 +12804,8 @@ async function fetchAiModelBytes(token){
  AI_NR.progressText='AI 모델 정보 확인 중…';updateLoupeAiBadge();
  const res=await fetch(url,{cache:'force-cache'});
  if(!res.ok)throw new Error('모델 파일을 찾을 수 없습니다 (HTTP '+res.status+').');
+ const topCt=(res.headers.get('content-type')||'').toLowerCase();
+ if(topCt.includes('text/html'))throw new Error('모델 파일 경로에서 HTML이 반환되었습니다. ai-models/ 폴더 구성을 확인해 주세요.');
  if(/\.json(\?|$)/i.test(url)){
   const mf=await res.json();
   if(!mf||!Array.isArray(mf.parts)||!mf.parts.length){
@@ -12806,6 +12821,8 @@ async function fetchAiModelBytes(token){
    const partUrl=new URL(mf.parts[i],baseUrl).href;
    const pr=await fetch(partUrl,{cache:'force-cache'});
    if(!pr.ok)throw new Error('분할 파트 #'+(i+1)+' 로드 실패 (HTTP '+pr.status+').');
+   const partCt=(pr.headers.get('content-type')||'').toLowerCase();
+   if(partCt.includes('text/html'))throw new Error('분할 파트 #'+(i+1)+' 파일이 누락되었습니다 (HTML 응답).');
    const ab=await pr.arrayBuffer();
    if(ab.byteLength>AI_NR_WORKERS_LIMIT_BYTES){
     console.warn('[AI_NR] Part exceeds Cloudflare Workers 25MiB asset limit:',mf.parts[i],ab.byteLength);
@@ -12885,6 +12902,7 @@ function clearAiFullCache(repaint=false){
  AI_NR.fullRunning=false;
  AI_NR.fullDone=0;
  AI_NR.fullTotal=0;
+ if(typeof AI_HD!=='undefined'&&AI_HD.fullCache?.basedOnDenoise){clearAiHdCache(false);}
  if(repaint){
   AI_NR.enabled=false;
   AI_NR.applied=false;
@@ -12914,7 +12932,7 @@ async function runAiFullImage(){
   const session=await ensureAiNrSession(token);
   if(token!==AI_NR.runToken||!AI_NR.enabled)return;
   const rawW=srcImg.width||srcImg.naturalWidth,rawH=srcImg.height||srcImg.naturalHeight;
-  const maxDim=window.innerWidth<=820?1280:1920;
+  const maxDim=AI_NR.fullRes?4096:(window.innerWidth<=820?1280:1920);
   const sc=Math.min(1,maxDim/Math.max(rawW,rawH));
   const w=Math.max(16,Math.round(rawW*sc)),h=Math.max(16,Math.round(rawH*sc));
   const workCv=cv(w,h),wCtx=workCv.getContext('2d',{willReadFrequently:true});
@@ -12968,41 +12986,50 @@ async function runAiFullImage(){
       input[2*plane+di]=srcData[si+2]/255;
      }
     }
-    const inTensor=new TensorCtor('float32',input,[1,3,tileSize,tileSize]);
-    const feeds={};
-    feeds[inName]=inTensor;
-    const outMap=await session.run(feeds);
-    const outTensor=outMap[outName]||Object.values(outMap)[0];
-    const od=(typeof outTensor.getData==='function')?(await outTensor.getData()):outTensor.data;
-    // Fixed [0..1] -> [0..255] scale + per-tile NaN/flat-block/brightness corruption guard
-    let nanCnt=0,sumIn=0,sumOut=0,sumIn2=0,sumOut2=0,cnt=0;
-    for(let y=0;y<ch;y++){
-     const srcRow=(y+pad)*tileSize+pad;
-     const dstRow=(cy0+y)*w+cx0;
-     for(let x=0;x<cw;x++){
-      const si=srcRow+x;
-      const di=(dstRow+x)*4;
-      const rv=od[si],gv=od[plane+si],bv=od[2*plane+si];
-      if(!Number.isFinite(rv)||!Number.isFinite(gv)||!Number.isFinite(bv)){nanCnt++;}
-      const ro=clamp(Math.round((Number.isFinite(rv)?rv:0)*255),0,255);
-      const go=clamp(Math.round((Number.isFinite(gv)?gv:0)*255),0,255);
-      const bo=clamp(Math.round((Number.isFinite(bv)?bv:0)*255),0,255);
-      outPx[di]=ro;
-      outPx[di+1]=go;
-      outPx[di+2]=bo;
-      outPx[di+3]=255;
-      if(((x+y)&7)===0){
-       const li=0.299*srcData[di]+0.587*srcData[di+1]+0.114*srcData[di+2];
-       const lo=0.299*ro+0.587*go+0.114*bo;
-       sumIn+=li;sumOut+=lo;sumIn2+=li*li;sumOut2+=lo*lo;cnt++;
+    let inTensor=null,outTensor=null,tileFailed=false;
+    try{
+     inTensor=new TensorCtor('float32',input,[1,3,tileSize,tileSize]);
+     const feeds={};
+     feeds[inName]=inTensor;
+     const outMap=await session.run(feeds);
+     outTensor=outMap[outName]||Object.values(outMap)[0];
+     const od=(typeof outTensor.getData==='function')?(await outTensor.getData()):outTensor.data;
+     // Fixed [0..1] -> [0..255] scale + per-tile NaN/flat-block/brightness corruption guard
+     let nanCnt=0,sumIn=0,sumOut=0,sumIn2=0,sumOut2=0,cnt=0;
+     for(let y=0;y<ch;y++){
+      const srcRow=(y+pad)*tileSize+pad;
+      const dstRow=(cy0+y)*w+cx0;
+      for(let x=0;x<cw;x++){
+       const si=srcRow+x;
+       const di=(dstRow+x)*4;
+       const rv=od[si],gv=od[plane+si],bv=od[2*plane+si];
+       if(!Number.isFinite(rv)||!Number.isFinite(gv)||!Number.isFinite(bv)){nanCnt++;}
+       const ro=clamp(Math.round((Number.isFinite(rv)?rv:0)*255),0,255);
+       const go=clamp(Math.round((Number.isFinite(gv)?gv:0)*255),0,255);
+       const bo=clamp(Math.round((Number.isFinite(bv)?bv:0)*255),0,255);
+       outPx[di]=ro;
+       outPx[di+1]=go;
+       outPx[di+2]=bo;
+       outPx[di+3]=255;
+       if(((x+y)&7)===0){
+        const li=0.299*srcData[di]+0.587*srcData[di+1]+0.114*srcData[di+2];
+        const lo=0.299*ro+0.587*go+0.114*bo;
+        sumIn+=li;sumOut+=lo;sumIn2+=li*li;sumOut2+=lo*lo;cnt++;
+       }
       }
      }
+     const meanIn=cnt?sumIn/cnt:0,meanOut=cnt?sumOut/cnt:0;
+     const varIn=cnt?Math.max(0,sumIn2/cnt-meanIn*meanIn):0;
+     const varOut=cnt?Math.max(0,sumOut2/cnt-meanOut*meanOut):0;
+     if(nanCnt>0||Math.abs(meanOut-meanIn)>36||(varIn>25&&varOut<varIn*0.12))tileFailed=true;
+    }catch(tileErr){
+     console.warn('[AI_NR] Tile inference error, falling back to original tile:',tileErr);
+     tileFailed=true;
+    }finally{
+     try{inTensor?.dispose?.();}catch{}
+     try{outTensor?.dispose?.();}catch{}
     }
-    const meanIn=cnt?sumIn/cnt:0,meanOut=cnt?sumOut/cnt:0;
-    const varIn=cnt?Math.max(0,sumIn2/cnt-meanIn*meanIn):0;
-    const varOut=cnt?Math.max(0,sumOut2/cnt-meanOut*meanOut):0;
-    const isCorrupt=nanCnt>0||Math.abs(meanOut-meanIn)>36||(varIn>25&&varOut<varIn*0.12);
-    if(isCorrupt){
+    if(tileFailed){
      badTiles++;
      for(let y=0;y<ch;y++){
       const dstRow=(cy0+y)*w+cx0;
@@ -13015,19 +13042,22 @@ async function runAiFullImage(){
       }
      }
     }
-    try{inTensor.dispose?.();}catch{}
-    try{outTensor.dispose?.();}catch{}
     done++;
     AI_NR.fullDone=done;
     updateLoupeAiBadge();
     if(done%2===0||done===total){panelUI();await tick();}
    }
   }
+  if(badTiles>=total){
+   outCv.width=outCv.height=1;
+   throw new Error('모든 타일 추론에 오류가 발생해 일반 모드로 전환했습니다.');
+  }
   oCtx.putImageData(outImg,0,0);
   if(AI_NR.fullCache?.canvas){try{AI_NR.fullCache.canvas.width=AI_NR.fullCache.canvas.height=1}catch{}}
+  if(typeof AI_HD!=='undefined'&&AI_HD.fullCache&&AI_HD.fullCache.pid===p.id&&AI_HD.fullCache.basedOnDenoise&&!AI_FUSION.running){clearAiHdCache(false);}
   AI_NR.fullCache={
    pid:p.id,seq:++AI_NR.fullSeq,canvas:outCv,imgData:outImg,w,h,
-   provider:AI_NR.provider,ms:+(performance.now()-tAll).toFixed(1),tiles:total,tileSize
+   provider:AI_NR.provider,ms:+(performance.now()-tAll).toFixed(1),tiles:total,tileSize,badTiles
   };
   if(AI_NR.fgProtect&&!p.segMask?.canvas){
    try{
@@ -13045,7 +13075,7 @@ async function runAiFullImage(){
   panelUI();
   paint(true);
   
-  say('AI 전체 사진 적용 완료 ('+total+'타일 · '+(AI_NR.fullCache.ms/1000).toFixed(1)+'초) · 상단 [비교]로 원본과 확인하세요!',3800);
+  say('AI 전체 사진 적용 완료 ('+total+'타일'+(badTiles?' · '+badTiles+'타일 원본 폴백':'')+' · '+(AI_NR.fullCache.ms/1000).toFixed(1)+'초) · 상단 [비교]로 원본과 확인하세요!',3800);
  }catch(err){
   const emsg=err?.message||String(err||'');
   AI_NR.fullRunning=false;
@@ -13123,6 +13153,12 @@ $('panel')?.addEventListener('change',async e=>{
   QK.withAiFusion=!!e.target.checked;
   panelUI();
   say(QK.withAiFusion?'딸깍 보정 실행 시 AI 노이즈·HD 자동 복원도 함께 실행합니다.':'딸깍 보정 시 색감·피부톤만 빠르게 실행합니다.');
+  return;
+ }
+ if(e.target?.id==='aiNrFullResChk'){
+  AI_NR.fullRes=!!e.target.checked;
+  panelUI();
+  say(AI_NR.fullRes?'원본 크기 AI 노이즈 제거 활성화 (실험 기능 · 고해상도에서 시간이 더 걸릴 수 있습니다)':'표준 해상도 AI 노이즈 제거로 전환했습니다 (기본·안정).',3000);
   return;
  }
  if(e.target?.id==='aiNrFgProtChk'){
@@ -13332,39 +13368,49 @@ async function runAiHdEnhance(){
       input[2*plane+di]=srcData[si+2]/255;
      }
     }
-    const inTensor=new TensorCtor('float32',input,[1,3,tileSize,tileSize]);
-    const feeds={};
-    feeds[inName]=inTensor;
-    const outMap=await session.run(feeds);
-    const outTensor=outMap[outName]||Object.values(outMap)[0];
-    const od=(typeof outTensor.getData==='function')?(await outTensor.getData()):outTensor.data;
     const oCh=ch*scale,oCw=cw*scale,oCy0=cy0*scale,oCx0=cx0*scale;
-    let nanCnt=0,sumIn=0,sumOut=0,cnt=0;
-    for(let y=0;y<oCh;y++){
-     const srcRow=(y+oPad)*oTile+oPad;
-     const dstRow=(oCy0+y)*outW+oCx0;
-     const inY=cy0+(y>>2);
-     for(let x=0;x<oCw;x++){
-      const si=srcRow+x,di=(dstRow+x)*4;
-      const rv=od[si],gv=od[oPlane+si],bv=od[2*oPlane+si];
-      if(!Number.isFinite(rv)||!Number.isFinite(gv)||!Number.isFinite(bv))nanCnt++;
-      const ro=clamp(Math.round((Number.isFinite(rv)?rv:0)*255),0,255);
-      const go=clamp(Math.round((Number.isFinite(gv)?gv:0)*255),0,255);
-      const bo=clamp(Math.round((Number.isFinite(bv)?bv:0)*255),0,255);
-      outPx[di]=ro;
-      outPx[di+1]=go;
-      outPx[di+2]=bo;
-      outPx[di+3]=255;
-      if((x&15)===0&&(y&15)===0){
-       const ii=(inY*w+cx0+(x>>2))*4;
-       sumIn+=0.299*srcData[ii]+0.587*srcData[ii+1]+0.114*srcData[ii+2];
-       sumOut+=0.299*ro+0.587*go+0.114*bo;
-       cnt++;
+    let inTensor=null,outTensor=null,tileFailed=false;
+    try{
+     inTensor=new TensorCtor('float32',input,[1,3,tileSize,tileSize]);
+     const feeds={};
+     feeds[inName]=inTensor;
+     const outMap=await session.run(feeds);
+     outTensor=outMap[outName]||Object.values(outMap)[0];
+     const od=(typeof outTensor.getData==='function')?(await outTensor.getData()):outTensor.data;
+     let nanCnt=0,sumIn=0,sumOut=0,cnt=0;
+     for(let y=0;y<oCh;y++){
+      const srcRow=(y+oPad)*oTile+oPad;
+      const dstRow=(oCy0+y)*outW+oCx0;
+      const inY=cy0+(y>>2);
+      for(let x=0;x<oCw;x++){
+       const si=srcRow+x,di=(dstRow+x)*4;
+       const rv=od[si],gv=od[oPlane+si],bv=od[2*oPlane+si];
+       if(!Number.isFinite(rv)||!Number.isFinite(gv)||!Number.isFinite(bv))nanCnt++;
+       const ro=clamp(Math.round((Number.isFinite(rv)?rv:0)*255),0,255);
+       const go=clamp(Math.round((Number.isFinite(gv)?gv:0)*255),0,255);
+       const bo=clamp(Math.round((Number.isFinite(bv)?bv:0)*255),0,255);
+       outPx[di]=ro;
+       outPx[di+1]=go;
+       outPx[di+2]=bo;
+       outPx[di+3]=255;
+       if((x&15)===0&&(y&15)===0){
+        const ii=(inY*w+cx0+(x>>2))*4;
+        sumIn+=0.299*srcData[ii]+0.587*srcData[ii+1]+0.114*srcData[ii+2];
+        sumOut+=0.299*ro+0.587*go+0.114*bo;
+        cnt++;
+       }
       }
      }
+     const meanIn=cnt?sumIn/cnt:0,meanOut=cnt?sumOut/cnt:0;
+     if(nanCnt>0||Math.abs(meanOut-meanIn)>42)tileFailed=true;
+    }catch(tileErr){
+     console.warn('[AI_HD] Tile inference error, falling back to original tile:',tileErr);
+     tileFailed=true;
+    }finally{
+     try{inTensor?.dispose?.();}catch{}
+     try{outTensor?.dispose?.();}catch{}
     }
-    const meanIn=cnt?sumIn/cnt:0,meanOut=cnt?sumOut/cnt:0;
-    if(nanCnt>0||Math.abs(meanOut-meanIn)>42){
+    if(tileFailed){
      badTiles++;
      for(let y=0;y<oCh;y++){
       const inY=cy0+(y>>2),dstRow=(oCy0+y)*outW+oCx0;
@@ -13374,26 +13420,28 @@ async function runAiHdEnhance(){
       }
      }
     }
-    try{inTensor.dispose?.();}catch{}
-    try{outTensor.dispose?.();}catch{}
     done++;
     AI_HD.fullDone=done;
     if(done%2===0||done===total){panelUI();await tick();}
    }
+  }
+  if(badTiles>=total){
+   outCv.width=outCv.height=1;
+   throw new Error('모든 HD 타일 추론에 오류가 발생해 일반 모드로 전환했습니다.');
   }
   oCtx.putImageData(outImg,0,0);
   if(AI_HD.fullCache?.canvas){try{AI_HD.fullCache.canvas.width=AI_HD.fullCache.canvas.height=1}catch{}}
   AI_HD.fullCache={
    pid:p.id,seq:++AI_HD.fullSeq,canvas:outCv,imgData:outImg,w:outW,h:outH,inW:w,inH:h,
    basedOnDenoise:!!basedOnDenoise,
-   provider:AI_HD.provider,ms:+(performance.now()-tAll).toFixed(1),tiles:total,tileSize
+   provider:AI_HD.provider,ms:+(performance.now()-tAll).toFixed(1),tiles:total,tileSize,badTiles
   };
   AI_HD.status='ready';
   AI_HD.fullRunning=false;
   gradeCache.clear();
   panelUI();
   paint(true);
-  say('AI HD 화질 개선 완료 ('+outW+'×'+outH+'px · '+(AI_HD.fullCache.ms/1000).toFixed(1)+'초)!',3600);
+  say('AI HD 화질 개선 완료 ('+outW+'×'+outH+'px'+(badTiles?' · '+badTiles+'타일 원본 폴백':'')+' · '+(AI_HD.fullCache.ms/1000).toFixed(1)+'초)!',3600);
  }catch(err){
   const emsg=err?.message||String(err||'');
   AI_HD.fullRunning=false;
@@ -13649,6 +13697,7 @@ function aiUnifiedPanelHtml(){
   (hdOn?'<div class="field"><div class="row"><span>AI HD 디테일 복원</span><b id="aiHdStrVal">'+AI_HD.strength+'%</b></div><input type="range" id="aiHdStrIn" min="0" max="100" step="0.1" value="'+AI_HD.strength+'" style="--fill:'+AI_HD.strength+'%"></div>':'')+
   (nrOn?('<label class="check aiNrProtRow"><span>인물 디테일 보호 (얼굴·머리카락)</span><input type="checkbox" id="aiNrFgProtChk"'+(AI_NR.fgProtect?' checked':'')+'></label>'+
     (AI_NR.fgProtect?'<div class="field"><div class="row"><span>인물 AI 디노이즈 비율</span><b id="aiNrFgVal">'+AI_NR.fgRatio+'%</b></div><input type="range" id="aiNrFgIn" min="0" max="100" step="0.1" value="'+AI_NR.fgRatio+'" style="--fill:'+AI_NR.fgRatio+'%"></div>':'')):'')+
+  (!running?'<label class="check aiNrProtRow" style="margin-top:6px"><span>원본 크기 AI 노이즈 제거 (실험 · 선택형)</span><input type="checkbox" id="aiNrFullResChk"'+(AI_NR.fullRes?' checked':'')+'></label>':'')+
   warnHtml+
   infoHtml+
  '</div>';
@@ -13979,10 +14028,11 @@ function parseCubeLut(text,name){
 const _lutOut=new Float32Array(3);
 function sampleCubeLut(lut,r,g,b){
  const N=lut.size,d=lut.data,maxI=N-1,N3=N*3,NN3=N*N*3;
- const m0=lut.min[0],m1=lut.min[1],m2=lut.min[2];
- let nr=(r-m0)/(lut.max[0]-m0||1e-5);nr=nr<0?0:nr>1?maxI:nr*maxI;
- let ng=(g-m1)/(lut.max[1]-m1||1e-5);ng=ng<0?0:ng>1?maxI:ng*maxI;
- let nb=(b-m2)/(lut.max[2]-m2||1e-5);nb=nb<0?0:nb>1?maxI:nb*maxI;
+ const m0=lut.min?.[0]??0,m1=lut.min?.[1]??0,m2=lut.min?.[2]??0;
+ const s0=(lut.max?.[0]??1)-m0,s1=(lut.max?.[1]??1)-m1,s2=(lut.max?.[2]??1)-m2;
+ let nr=(r-m0)/(s0>1e-6?s0:1);nr=nr<=0?0:nr>=1?maxI:nr*maxI;
+ let ng=(g-m1)/(s1>1e-6?s1:1);ng=ng<=0?0:ng>=1?maxI:ng*maxI;
+ let nb=(b-m2)/(s2>1e-6?s2:1);nb=nb<=0?0:nb>=1?maxI:nb*maxI;
  const r0=nr|0,g0=ng|0,b0=nb|0;
  const r1=r0<maxI?r0+1:maxI,g1=g0<maxI?g0+1:maxI,b1=b0<maxI?b0+1:maxI;
  const fr=nr-r0,fg=ng-g0,fb=nb-b0,ofr=1-fr,ofg=1-fg,ofb=1-fb;
@@ -13992,7 +14042,8 @@ function sampleCubeLut(lut,r,g,b){
  for(let k=0;k<3;k++){
   const c00=d[c000+k]*ofr+d[c100+k]*fr,c10=d[c010+k]*ofr+d[c110+k]*fr;
   const c01=d[c001+k]*ofr+d[c101+k]*fr,c11=d[c011+k]*ofr+d[c111+k]*fr;
-  _lutOut[k]=(c00*ofg+c10*fg)*ofb+(c01*ofg+c11*fg)*fb;
+  const v=(c00*ofg+c10*fg)*ofb+(c01*ofg+c11*fg)*fb;
+  _lutOut[k]=Number.isFinite(v)?(v<0?0:v>1?1:v):0;
  }
  return _lutOut;
 }
@@ -14181,6 +14232,7 @@ function applyLocalAdjMasks(ctx,iw,ih,list){
     r=(r-.5)*conMul+.5;gr=(gr-.5)*conMul+.5;b=(b-.5)*conMul+.5;
     r+=tmpV*.11;b-=tmpV*.11;
     if((m.sat||0)!==0){const l=r*.299+gr*.587+b*.114;r=l+(r-l)*satMul;gr=l+(gr-l)*satMul;b=l+(b-l)*satMul}
+    if(r>0.84||gr>0.84||b>0.84){[r,gr,b]=softProtectHighlights(r,gr,b);}
     d[i]=clamp(Math.round(r*255),0,255);d[i+1]=clamp(Math.round(gr*255),0,255);d[i+2]=clamp(Math.round(b*255),0,255);
    }
    tg.putImageData(id,0,0);
@@ -14191,6 +14243,22 @@ function applyLocalAdjMasks(ctx,iw,ih,list){
   ctx.drawImage(tmp,0,0,iw,ih);
   tmp.width=tmp.height=1;mc.width=mc.height=1;
  }
+}
+const _hlOut=new Float32Array(3);
+function softProtectHighlights(r,gr,b){
+ const K=0.84,H=0.16;
+ const mx=r>gr?(r>b?r:b):(gr>b?gr:b);
+ if(mx<=K){_hlOut[0]=r;_hlOut[1]=gr;_hlOut[2]=b;return _hlOut;}
+ const over=mx-K;
+ const softMx=K+H*(over/(over+H));
+ const sc=softMx/mx;
+ let nr=r*sc,ng=gr*sc,nb=b*sc;
+ if(over>0.25){
+  const desat=Math.min(0.55,(over-0.25)/1.2);
+  nr+=(softMx-nr)*desat;ng+=(softMx-ng)*desat;nb+=(softMx-nb)*desat;
+ }
+ _hlOut[0]=nr;_hlOut[1]=ng;_hlOut[2]=nb;
+ return _hlOut;
 }
 function applyTonePassToCtx(ctx,iw,ih,layer,lut=null,preset='none',lutAmt=0){
  const hasTone=hasGradeLayerVals(layer,GRADE_TONE_KEYS);
@@ -14224,6 +14292,7 @@ function applyTonePassToCtx(ctx,iw,ih,layer,lut=null,preset='none',lutAmt=0){
     r=l0+(r-l0)*vMul;gr=l0+(gr-l0)*vMul;b=l0+(b-l0)*vMul;
    }
    if((layer.sat||0)!==0){const l=r*.299+gr*.587+b*.114;r=l+(r-l)*satMul;gr=l+(gr-l)*satMul;b=l+(b-l)*satMul}
+   if(r>0.84||gr>0.84||b>0.84){const hp=softProtectHighlights(r,gr,b);r=hp[0];gr=hp[1];b=hp[2];}
   }
   r=r<0?0:r>1?1:r;gr=gr<0?0:gr>1?1:gr;b=b<0?0:b>1?1:b;
   if(lut&&lutAmt>0){
@@ -14241,12 +14310,13 @@ function applyTonePassToCtx(ctx,iw,ih,layer,lut=null,preset='none',lutAmt=0){
  }
  ctx.putImageData(id,0,0);
 }
-function applyMaskedGradeLayer(ctx,iw,ih,layer,segCanvas,isBg){
+function applyMaskedGradeLayer(ctx,iw,ih,layer,segCanvas,isBg,suppressNr=false,suppressSharp=false){
  if(!hasGradeLayerVals(layer))return;
  const tmp=cv(iw,ih),tg=tmp.getContext('2d',{willReadFrequently:true});
  tg.drawImage(ctx.canvas,0,0,iw,ih);
  applyTonePassToCtx(tg,iw,ih,layer);
- if(hasGradeLayerVals(layer,GRADE_DETAIL_KEYS))applyDetailDenoise(tg,iw,ih,layer);
+ const detL=(suppressNr||suppressSharp)?{...layer,nrCol:suppressNr?0:layer.nrCol,nrLum:suppressNr?0:layer.nrLum,sharp:suppressSharp?0:layer.sharp}:layer;
+ if(hasGradeLayerVals(detL,GRADE_DETAIL_KEYS))applyDetailDenoise(tg,iw,ih,detL);
  tg.globalCompositeOperation=isBg?'destination-out':'destination-in';
  tg.drawImage(segCanvas,0,0,iw,ih);
  tg.globalCompositeOperation='source-over';
@@ -14335,16 +14405,16 @@ function getGradedImage(img,p){
   applyTonePassToCtx(ctx,iw,ih,g,S.lut,g.lutPreset,g.lutAmt/100);
  }
  if(hasDetail){
-  const detG=hasAiFull?{...g,nrCol:0,nrLum:0}:g;
+  const detG=(hasAiFull||hasAiHd)?{...g,nrCol:hasAiFull?0:g.nrCol,nrLum:hasAiFull?0:g.nrLum,sharp:hasAiHd?0:g.sharp}:g;
   if(hasGradeLayerVals(detG,GRADE_DETAIL_KEYS)){
    applyDetailDenoise(ctx,iw,ih,detG,p?.segMask?.canvas||null,!!detG.nrAiProtect);
   }
  }
  if(hasFg){
-  applyMaskedGradeLayer(ctx,iw,ih,fgLayer,p.segMask.canvas,false);
+  applyMaskedGradeLayer(ctx,iw,ih,fgLayer,p.segMask.canvas,false,hasAiFull,hasAiHd);
  }
  if(hasBg){
-  applyMaskedGradeLayer(ctx,iw,ih,bgLayer,p.segMask.canvas,true);
+  applyMaskedGradeLayer(ctx,iw,ih,bgLayer,p.segMask.canvas,true,hasAiFull,hasAiHd);
  }
  if(adjMasks.length){
   applyLocalAdjMasks(ctx,iw,ih,adjMasks);
@@ -14643,6 +14713,10 @@ function buildColorMatchLut(srcStats,refStats,toneAmt,colorAmt,skinProtAmt,name)
  const hrDA=canHairMatch?clamp(refStats.hair.mA-srcStats.hair.mA,-4,4):0;
  const hrDB=canHairMatch?clamp(refStats.hair.mB-srcStats.hair.mB,-5.5,5.5):0;
  let idx=0;
+ if(tW<=1e-6&&cW<=1e-6){
+  for(let bi=0;bi<N;bi++){const b=bi/(N-1);for(let gi=0;gi<N;gi++){const g=gi/(N-1);for(let ri=0;ri<N;ri++){data[idx++]=ri/(N-1);data[idx++]=g;data[idx++]=b;}}}
+  return {name:'컬러매칭: '+name,size:N,min:[0,0,0],max:[1,1,1],data};
+ }
  for(let bi=0;bi<N;bi++){
   const b=bi/(N-1);
   for(let gi=0;gi<N;gi++){
@@ -14685,8 +14759,9 @@ function buildColorMatchLut(srcStats,refStats,toneAmt,colorAmt,skinProtAmt,name)
     const reinL=clamp((L-srcStats.mL)*rL+refStats.mL,0,100);
     const bgTargetL=cdfL*0.35+reinL*0.65;
     const skTargetL=clamp(L+skDL*0.55,0,100);
+    const endAnchor=clamp(L/4,0,1)*clamp((100-L)/4,0,1);
     const targetL=bgTargetL*(1-protW)+skTargetL*protW;
-    const outL=clamp(L2*(1-tW)+targetL*tW,0,100);
+    const outL=clamp(L2+(targetL-L2)*tW*endAnchor,0,100);
 
     // 3. Single-pass Atmosphere Split-Tone (no double Lab+OKLab tinting)
     const wSh=clamp(1-L/42,0,1);
@@ -14707,8 +14782,8 @@ function buildColorMatchLut(srcStats,refStats,toneAmt,colorAmt,skinProtAmt,name)
     const hrOutB=B+hrDB*cW*0.48;
     const mixA=bgOutA*(1-hairW)+hrOutA*hairW;
     const mixB=bgOutB*(1-hairW)+hrOutB*hairW;
-    const outA=clamp(mixA*(1-protW)+skOutA*protW,-85,85);
-    const outB=clamp(mixB*(1-protW)+skOutB*protW,-85,85);
+    const outA=cW>1e-6?clamp(mixA*(1-protW)+skOutA*protW,-85,85):A;
+    const outB=cW>1e-6?clamp(mixB*(1-protW)+skOutB*protW,-85,85):B;
 
     let [frR,frG,frB]=labToRgb(outL,outA,outB);
     if(hasOk&&cW>0.001&&neutralGuard>0.01){
@@ -14718,7 +14793,7 @@ function buildColorMatchLut(srcStats,refStats,toneAmt,colorAmt,skinProtAmt,name)
      const shOkB=wSh*dOkB[0]+wMid*dOkB[1]+wHi*dOkB[2];
      [frR,frG,frB]=oklabToRgb(okL,okA+shOkA*okBgW,okB+shOkB*okBgW);
     }
-    data[idx++]=frR;data[idx++]=frG;data[idx++]=frB;
+    data[idx++]=clamp(frR,0,1);data[idx++]=clamp(frG,0,1);data[idx++]=clamp(frB,0,1);
    }
   }
  }
