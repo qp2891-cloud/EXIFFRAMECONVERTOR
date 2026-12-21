@@ -15449,7 +15449,7 @@ function getGradedImage(img,p){
  const adjKey=adjMasks.length?JSON.stringify(adjMasks.map(m=>[m.id,m.type,m.inv,m.feather,m.brushSize,m.cx,m.cy,m.rx,m.ry,m.pts?.length||0,m.exp,m.con,m.high,m.shad,m.sat,m.temp,m.sharp])):'';
  const dragPd=_fastDrag&&_fastDragId.startsWith('aiPd');
  const frontKey=(p?.id||0)+':'+iw+'x'+ih+':fd'+(_fastDrag?1:0)+':'+(hasAiFull?('aif:'+AI_NR.fullCache.seq+':'+AI_NR.strength+':'+(AI_NR.fgProtect&&p?.segMask?('fg'+AI_NR.fgRatio+'_'+p.segMask.id):'all')):'')+':'+(hasAiHd?('aihd:'+AI_HD.fullCache.seq+':'+AI_HD.strength+':'+AI_HD.mode+':'+(AI_HD.fullCache.local?.patches?.length||0)):'')+':'+(hasFaceLight?('fl:'+p.faceLightMask.id+':'+p.faceLightAmt+':'+(p.faceLightDenoise??45)+':'+(p.faceLightCool??35)):'')+':'+(hasStageLight?('sl:'+p.stageLight.castHue+','+p.stageLight.strength+','+p.stageLight.rimAmt+','+p.stageLight.blackDepth+','+p.stageLight.skinProt+','+(p.stageLight.strokes?.map(s=>s.id+':'+s.opacity+':'+s.pts.length).join('|')||'')):'')+(hasSkinRetouch?(':sr:'+p.skinRetouchMask.id+','+p.skinRetouch.mode+','+p.skinRetouch.amt+','+p.skinRetouch.hpRadius+','+p.skinRetouch.texKeep+','+p.skinRetouch.edgeProt+','+p.skinRetouch.grain):'')+':'+eyeKey+':'+(hasBokeh?('bk:'+p.segMask.id+':'+(p.bokehAmt??45)):'');
- const key=frontKey+':p'+(dragPd?1:0)+':'+layerVals(g)+':'+(hasFg?layerVals(fgLayer):'')+':'+(hasBg?layerVals(bgLayer):'')+':'+[g.lutPreset,g.lutAmt,S.lut?.name||''].join(',')+':'+(g.nrAiProtect?1:0)+':'+((hasFg||hasBg||g.nrAiProtect)&&p?.segMask?p.segMask.id:'')+':'+adjKey+':'+(CM.active&&CM.regions.on&&p?.cmRegionStats?('reg:'+CM.regions.skin+','+CM.regions.clothes+','+CM.regions.bg+','+CM.regions.hair+','+CM.regions.lips+','+CM.regions.eyes):'')+':'+(hasPortraitDetail?('pd:'+AI_HD.mode+','+(p?.pdMaskId||0)+','+pd.eye+','+pd.irisLift+','+pd.hair+','+pd.skinProt+','+pd.bgCalm):'')+':'+JSON.stringify(masks);
+ const key=frontKey+':p'+(dragPd?1:0)+':'+layerVals(g)+':'+(hasFg?layerVals(fgLayer):'')+':'+(hasBg?layerVals(bgLayer):'')+':'+[g.lutPreset,g.lutAmt,S.lut?.name||'',CM.active?CM.refIdx:-1].join(',')+':'+(g.nrAiProtect?1:0)+':'+((hasFg||hasBg||g.nrAiProtect)&&p?.segMask?p.segMask.id:'')+':'+adjKey+':'+(CM.active&&CM.regions.on&&p?.cmRegionStats?('reg:'+CM.regions.skin+','+CM.regions.clothes+','+CM.regions.bg+','+CM.regions.hair+','+CM.regions.lips+','+CM.regions.eyes):'')+':'+(hasPortraitDetail?('pd:'+AI_HD.mode+','+(p?.pdMaskId||0)+','+pd.eye+','+pd.irisLift+','+pd.hair+','+pd.skinProt+','+pd.bgCalm):'')+':'+JSON.stringify(masks);
  const hit=gradeCache.get(key);
  if(hit)return hit;
  const c=cv(iw,ih),ctx=c.getContext('2d',{willReadFrequently:true});
@@ -15601,7 +15601,7 @@ $('lutFileInput').addEventListener('change',async e=>{
 });
 
 // === Reference Color Match Engine (CIE L*a*b* Reinhard + 3-Zone Split-Tone + Luma CDF -> 17^3 3D LUT) ===
-const CM={ref:null,refs:[],refIdx:0,_addMode:false,tone:18,color:68,skinProt:85,autoWbAfter:false,active:false,srcStats:null,srcId:null,modeNote:'',regions:{on:true,skin:70,clothes:65,bg:65,hair:40,lips:65,eyes:35}};
+const CM={ref:null,refs:[],refIdx:0,_addMode:false,tone:42,color:82,skinProt:65,autoWbAfter:false,active:false,srcStats:null,srcId:null,modeNote:'',regions:{on:true,skin:78,clothes:75,bg:75,hair:45,lips:70,eyes:35}};
 function cmRefCardHtml(){
  if(!CM.ref)return '';
  const total=CM.refs.length||1, multi=total>1;
@@ -15836,28 +15836,28 @@ function buildColorMatchLut(srcStats,refStats,toneAmt,colorAmt,skinProtAmt,name)
  const N=17,data=new Float32Array(N*N*N*3);
  const lMap=buildLumaMap(srcStats.cdf,refStats.cdf);
  const tW=clamp(toneAmt/100,0,1),cW=clamp(colorAmt/100,0,1),sProt=clamp((skinProtAmt??82)/100,0,1);
- const rL=clamp(refStats.sdL/Math.max(4,srcStats.sdL),0.88,1.12);
- // Precompute per-hue HSL shifts (tight optical bounds so no artificial/neon filter look)
+ const rL=clamp(refStats.sdL/Math.max(4,srcStats.sdL),0.78,1.25);
+ // Precompute per-hue HSL shifts (distinct reference color transfer with optical guardrails)
  const hueShifts=HUE_CENTERS.map((ctr,k)=>{
   const sh=srcStats.hues?.[k],rh=refStats.hues?.[k];
   if(!sh||!rh)return {dh:0,sr:1,dl:0,conf:0};
-  const conf=clamp(Math.min(sh.conf,rh.conf)*1.25,0,1);
-  const dh=clamp(hueDist(rh.h,sh.h),-14,14)*conf;
-  const sr=clamp(rh.s/Math.max(0.08,sh.s),0.78,1.24);
-  const dl=clamp(rh.l-sh.l,-0.09,0.09)*conf;
+  const conf=clamp(Math.min(sh.conf,rh.conf)*1.35,0,1);
+  const dh=clamp(hueDist(rh.h,sh.h),-22,22)*conf;
+  const sr=clamp(rh.s/Math.max(0.08,sh.s),0.65,1.40);
+  const dl=clamp(rh.l-sh.l,-0.14,0.14)*conf;
   return {dh,sr:1+(sr-1)*conf,dl,conf};
  });
  // Shadow/highlight split-tone atmosphere: use OKLab ONLY when available (avoid double Lab+OKLab cast!)
  const hasOk=!!(srcStats.okZoneA&&refStats.okZoneA);
- const dZA=[clamp(refStats.zoneA[0]-srcStats.zoneA[0],-11,11),clamp(refStats.zoneA[1]-srcStats.zoneA[1],-7,7),clamp(refStats.zoneA[2]-srcStats.zoneA[2],-10,10)];
- const dZB=[clamp(refStats.zoneB[0]-srcStats.zoneB[0],-14,14),clamp(refStats.zoneB[1]-srcStats.zoneB[1],-8,8),clamp(refStats.zoneB[2]-srcStats.zoneB[2],-12,12)];
- const dOkA=hasOk?[clamp(refStats.okZoneA[0]-srcStats.okZoneA[0],-0.028,0.028),clamp(refStats.okZoneA[1]-srcStats.okZoneA[1],-0.016,0.016),clamp(refStats.okZoneA[2]-srcStats.okZoneA[2],-0.022,0.022)]:[0,0,0];
- const dOkB=hasOk?[clamp(refStats.okZoneB[0]-srcStats.okZoneB[0],-0.034,0.034),clamp(refStats.okZoneB[1]-srcStats.okZoneB[1],-0.020,0.020),clamp(refStats.okZoneB[2]-srcStats.okZoneB[2],-0.028,0.028)]:[0,0,0];
- // Dedicated skin-to-skin gentle shift (tight a*/b*/L* limits prevent rosy/bleached selfie-filter skin)
+ const dZA=[clamp(refStats.zoneA[0]-srcStats.zoneA[0],-16,16),clamp(refStats.zoneA[1]-srcStats.zoneA[1],-12,12),clamp(refStats.zoneA[2]-srcStats.zoneA[2],-14,14)];
+ const dZB=[clamp(refStats.zoneB[0]-srcStats.zoneB[0],-20,20),clamp(refStats.zoneB[1]-srcStats.zoneB[1],-14,14),clamp(refStats.zoneB[2]-srcStats.zoneB[2],-18,18)];
+ const dOkA=hasOk?[clamp(refStats.okZoneA[0]-srcStats.okZoneA[0],-0.048,0.048),clamp(refStats.okZoneA[1]-srcStats.okZoneA[1],-0.032,0.032),clamp(refStats.okZoneA[2]-srcStats.okZoneA[2],-0.038,0.038)]:[0,0,0];
+ const dOkB=hasOk?[clamp(refStats.okZoneB[0]-srcStats.okZoneB[0],-0.056,0.056),clamp(refStats.okZoneB[1]-srcStats.okZoneB[1],-0.038,0.038),clamp(refStats.okZoneB[2]-srcStats.okZoneB[2],-0.044,0.044)]:[0,0,0];
+ // Dedicated skin-to-skin mood transfer (captures warm/cool/pink/clear reference skin tone naturally)
  const canSkinMatch=!!(srcStats.skin&&refStats.skin);
- const skDL=canSkinMatch?clamp(refStats.skin.mL-srcStats.skin.mL,-8,9):0;
- const skDA=canSkinMatch?clamp(refStats.skin.mA-srcStats.skin.mA,-3.2,3.2):0;
- const skDB=canSkinMatch?clamp(refStats.skin.mB-srcStats.skin.mB,-4.8,4.8):0;
+ const skDL=canSkinMatch?clamp(refStats.skin.mL-srcStats.skin.mL,-12,14):0;
+ const skDA=canSkinMatch?clamp(refStats.skin.mA-srcStats.skin.mA,-6.5,6.5):0;
+ const skDB=canSkinMatch?clamp(refStats.skin.mB-srcStats.skin.mB,-9.0,9.0):0;
  const canHairMatch=!!(srcStats.hair&&refStats.hair);
  const hrDL=canHairMatch?clamp(refStats.hair.mL-srcStats.hair.mL,-9,14):0;
  const hrDA=canHairMatch?clamp(refStats.hair.mA-srcStats.hair.mA,-4,4):0;
@@ -15913,24 +15913,24 @@ function buildColorMatchLut(srcStats,refStats,toneAmt,colorAmt,skinProtAmt,name)
     if(brightNeutral>0.01&&bgTargetL<L2){
      bgTargetL=bgTargetL*(1-brightNeutral*0.92)+L2*(brightNeutral*0.92);
     }
-    const skTargetL=clamp(L+skDL*0.35,0,100);
+    const skTargetL=clamp(L+skDL*0.55,0,100);
     const endAnchor=clamp(L/8,0,1)*clamp((100-L)/10,0,1);
     const targetL=bgTargetL*(1-protW)+skTargetL*protW;
-    const outL=clamp(L2+(targetL-L2)*tW*0.72*endAnchor,0,100);
+    const outL=clamp(L2+(targetL-L2)*tW*0.82*endAnchor,0,100);
 
     // 3. Single-pass Atmosphere Split-Tone (no double Lab+OKLab tinting)
     const wSh=clamp(1-L/42,0,1);
     const wHi=clamp((L-60)/40,0,1);
-    const wMid=Math.max(0,1-wSh-wHi)*0.25;
-    const labAtmScale=hasOk?0:0.46;
+    const wMid=Math.max(0,1-wSh-wHi)*0.52;
+    const labAtmScale=hasOk?0:0.65;
     const atmA=(wSh*dZA[0]+wMid*dZA[1]+wHi*dZA[2])*labAtmScale*neutralGuard;
     let atmB=(wSh*dZB[0]+wMid*dZB[1]+wHi*dZB[2])*labAtmScale*neutralGuard;
-    if(brightNeutral>0.01&&atmB>0)atmB*=(1-brightNeutral*0.85);
+    if(brightNeutral>0.01&&atmB>0)atmB*=(1-brightNeutral*0.55);
     const bgOutA=A2+atmA*cW;
     const bgOutB=B2+atmB*cW;
-    // Skin-to-skin gentle match (tightly clamped, preserves natural complexion)
-    const skOutA=A+skDA*cW*0.55;
-    const skOutB=B+skDB*cW*0.55;
+    // Skin-to-skin mood match
+    const skOutA=A+skDA*cW*0.72;
+    const skOutB=B+skDB*cW*0.72;
     // Hair protection & dedicated hair-to-hair tone match
     const isHairBand=(canHairMatch&&skMask<0.15&&L>4&&L<48&&S<0.42)?clamp((1-Math.abs(L-srcStats.hair.mL)/28)*(1-S/0.45),0,1):0;
     const hairW=isHairBand*sProt*0.76;
@@ -15944,10 +15944,10 @@ function buildColorMatchLut(srcStats,refStats,toneAmt,colorAmt,skinProtAmt,name)
     let [frR,frG,frB]=labToRgb(outL,outA,outB);
     if(hasOk&&cW>0.001&&neutralGuard>0.01){
      const [okL,okA,okB]=rgbToOklab(frR,frG,frB);
-     const okBgW=cW*(1-protW*0.88)*(1-hairW*0.75)*neutralGuard*0.55;
+     const okBgW=cW*(1-protW*0.75)*(1-hairW*0.65)*neutralGuard*0.82;
      const shOkA=wSh*dOkA[0]+wMid*dOkA[1]+wHi*dOkA[2];
      let shOkB=wSh*dOkB[0]+wMid*dOkB[1]+wHi*dOkB[2];
-     if(brightNeutral>0.01&&shOkB>0)shOkB*=(1-brightNeutral*0.85);
+     if(brightNeutral>0.01&&shOkB>0)shOkB*=(1-brightNeutral*0.55);
      [frR,frG,frB]=oklabToRgb(okL,okA+shOkA*okBgW,okB+shOkB*okBgW);
     }
     data[idx++]=clamp(frR,0,1);data[idx++]=clamp(frG,0,1);data[idx++]=clamp(frB,0,1);
@@ -16074,13 +16074,13 @@ function applyRegionalColorMatch(ctx,iw,ih,p,masterAmt){
   if(!s||!r||w<=0.01)return null;
   return {
    w,
-   dA:clamp((r.a-s.a)*0.44,-limA,limA)*w,
-   dB:clamp((r.b-s.b)*0.44,-limB,limB)*w
+   dA:clamp((r.a-s.a)*0.68,-limA,limA)*w,
+   dB:clamp((r.b-s.b)*0.68,-limB,limB)*w
   };
  };
- const dSkin=delta('skin',0.020,0.028,cfg.skin);
- const dCloth=delta('clothes',0.032,0.044,cfg.clothes);
- const dBg=delta('bg',0.032,0.044,cfg.bg);
+ const dSkin=delta('skin',0.034,0.046,cfg.skin);
+ const dCloth=delta('clothes',0.048,0.062,cfg.clothes);
+ const dBg=delta('bg',0.048,0.062,cfg.bg);
  const dHair=delta('hair',0.014,0.018,cfg.hair);
  const dLips=delta('lips',0.044,0.036,cfg.lips);
  const dSclera=delta('sclera',0.014,0.024,cfg.eyes);
