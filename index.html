@@ -6581,6 +6581,14 @@ function openSettingsDialog(){
    '<label class="setCheck"><span>저장 시 GPS 위치정보 기본 제거</span><input type="checkbox" data-set-chk="stripGps"'+(S.g.stripGps?' checked':'')+'></label>'
   )+
   block(
+   title('AI 디노이즈 (개발·테스트용)')+
+   '<div class="setActs" style="margin-bottom:6px">'+
+    '<button type="button" class="btn" data-set-act="aiNrPickFile">'+(AI_NR.localBytes?'로컬 .onnx 변경 (개발용)':'로컬 .onnx 불러오기 (개발용)')+'</button>'+
+    '<button type="button" class="btn" data-set-act="aiNrConfig">모델 경로 · 25MiB (개발용)</button>'+
+   '</div>'+
+   hint('기본 배포 환경에서는 건드리지 않아도 됩니다. 오프라인 단일 HTML에서 모델을 직접 시험하거나 R2 URL로 바꿀 때만 사용하세요.<br>현재 경로: <code>'+esc(AI_NR.localBytes?('로컬 파일 · '+(AI_NR.modelName||'ONNX')):AI_NR.modelUrl)+'</code>')
+  )+
+  block(
    title('앱 관리 · 안내')+
    '<div class="setActs">'+
     '<button type="button" class="btn" data-set-act="openSaved">프리셋 관리</button>'+
@@ -6612,6 +6620,8 @@ function openSettingsDialog(){
   }
   if(k==='outFmt'){S.o.format=v;put('efp3out',{...S.o,exif:'none'});openSettingsDialog();say('기본 저장 포맷: '+v.toUpperCase());return}
   if(k==='outQual'){S.o.quality=Number(v);put('efp3out',{...S.o,exif:'none'});openSettingsDialog();say('기본 저장 화질: '+v+'%');return}
+  if(k==='aiNrPickFile'){$('modal')?.close();$('aiNrFileInput')?.click();return}
+  if(k==='aiNrConfig'){openAiNrConfigModal();return}
   if(k==='openSaved'){savedDialog();return}
   if(k==='openHelp'){help();return}
   if(k==='resetSettings'){
@@ -12455,17 +12465,13 @@ function aiNrPanelHtml(){
   ?('<div class="aiNrMsg warn">⚠ '+esc(AI_NR.errorReason||'AI 모델을 불러오지 못해 일반 모드로 자동 전환했습니다.')+'<br>일반 경계보존 필터로 계속 편집할 수 있습니다.</div>')
   :(AI_NR.enabled&&AI_NR.applied
    ?('<div class="aiNrMsg">✓ <b>실제 AI 추론 적용됨</b> · '+(AI_NR.provider==='webgpu'?'WebGPU':'WASM')+' · '+esc(AI_NR.modelName||'NAFNet')+' ('+AI_NR.tileSize+'px · '+Math.round(AI_NR.lastMs)+'ms).<br>AI 적용 구간은 기존 색/휘도 필터를 자동 비활성화해 과뭉개짐을 막습니다.</div>')
-   :('<div class="aiNrMsg">100% 돋보기 영역 1타일만 실제 ONNX AI 모델로 추론해 화질을 검증합니다. (Cloudflare Workers 25MiB 제한 대응 분할 매니페스트 · 로컬 .onnx 지원)</div>'));
+   :('<div class="aiNrMsg">100% 돋보기 영역만 실제 AI 모델로 노이즈를 줄여 비교합니다. (고급 경로·로컬 파일은 <b>앱 설정 → 개발·테스트용</b>)</div>'));
  return '<div class="aiNrBox">'+
   '<div class="aiNrHead"><strong>AI 디노이즈 (부분 추론)</strong><span class="aiPill aiNrStatusPill'+(st.cls?' '+st.cls:'')+'">'+esc(st.text)+'</span></div>'+
   btn(toggleAct,toggleLbl,'Sparkles',toggleCls)+
   (AI_NR.enabled
    ?('<div class="field" style="margin-top:7px"><div class="row"><span>AI 디노이즈 강도 (원본 블렌딩)</span><b id="aiNrStrVal">'+AI_NR.strength+'%</b></div><input type="range" id="aiNrStrIn" min="0" max="100" step="1" value="'+AI_NR.strength+'" style="--fill:'+AI_NR.strength+'%"></div>')
    :'')+
-  '<div class="aiNrSubRow">'+
-   btn('aiNrPickFile',AI_NR.localBytes?'로컬 .onnx 변경':'로컬 .onnx 불러오기','FolderOpen','btn')+
-   btn('aiNrConfig','모델 경로 · 25MiB','SlidersHorizontal','btn')+
-  '</div>'+
   msgHtml+
  '</div>';
 }
