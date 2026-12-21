@@ -14311,7 +14311,7 @@ function oklabToRgb(L,a,b){
  ];
 }
 
-function analyzeImageColorStats(img,faceBox=null,segCanvas=null){
+function analyzeImageColorStats(img,faceBox=null,segCanvas=null,multiMasks=null){
  const maxW=220;
  const iw=img.naturalWidth||img.width||220,ih=img.naturalHeight||img.height||220;
  const scale=Math.min(1,maxW/Math.max(iw,ih));
@@ -14332,6 +14332,7 @@ function analyzeImageColorStats(img,faceBox=null,segCanvas=null){
  let sL=0,sA=0,sB=0,qL=0,qA=0,qB=0;
  let bgW=0,bgA=0,bgB=0,bgQA=0,bgQB=0;
  let skW=0,skL=0,skA=0,skB=0,skQL=0;
+ let hrW=0,hrL=0,hrA=0,hrB=0,hrQL=0,hrOkA=0,hrOkB=0;
  const zCnt=[0,0,0],zA=[0,0,0],zB=[0,0,0];
  const okZCnt=[0,0,0],okZA=[0,0,0],okZB=[0,0,0];
  const histL=new Uint32Array(64);
@@ -14349,14 +14350,25 @@ function analyzeImageColorStats(img,faceBox=null,segCanvas=null){
    qL+=L*L;qA+=A*A;qB+=B*B;
    const [oL,oA,oB]=rgbToOklab(r,g,b);
    const fgAlpha=segD?(segD[i+3]/255):0;
+   const mcBg=multiMasks?sampleMcMap(multiMasks.bg,multiMasks.w,multiMasks.h,px,py,w,h):0;
+   const mcHair=multiMasks?sampleMcMap(multiMasks.hair,multiMasks.w,multiMasks.h,px,py,w,h):0;
+   const mcSkin=multiMasks?sampleMcMap(multiMasks.skin,multiMasks.w,multiMasks.h,px,py,w,h):0;
+   const mcClothes=multiMasks?sampleMcMap(multiMasks.clothes,multiMasks.w,multiMasks.h,px,py,w,h):0;
    const sp=skinProbability(L,A,B,H,S);
    const inFace=faceBox&&(px>=fx0&&px<=fx1&&py>=fy0&&py<=fy1);
    const segSkinGate=segD?(0.25+0.75*fgAlpha):1;
-   const skinWeight=(inFace?Math.max(sp,0.45*(L>28&&L<92?1:0)):(faceBox?sp*0.25:sp))*segSkinGate;
+   const skinWeight=multiMasks
+    ?(mcSkin*Math.max(0.35,sp)*(inFace?1.25:1))
+    :((inFace?Math.max(sp,0.45*(L>28&&L<92?1:0)):(faceBox?sp*0.25:sp))*segSkinGate);
    if(skinWeight>0.12){
     skW+=skinWeight;skL+=L*skinWeight;skA+=A*skinWeight;skB+=B*skinWeight;skQL+=L*L*skinWeight;
    }
-   const bgWeight=segD?((1-fgAlpha*0.92)*(1-sp*0.4)):(1-sp*0.85);
+   if(mcHair>0.22){
+    hrW+=mcHair;hrL+=L*mcHair;hrA+=A*mcHair;hrB+=B*mcHair;hrQL+=L*L*mcHair;hrOkA+=oA*mcHair;hrOkB+=oB*mcHair;
+   }
+   const bgWeight=multiMasks
+    ?Math.max(0,mcBg*(1-mcSkin*0.95)*(1-mcHair*0.95)*(1-mcClothes*0.85))
+    :(segD?((1-fgAlpha*0.92)*(1-sp*0.4)):(1-sp*0.85));
    if(bgWeight>0.05){
     bgW+=bgWeight;bgA+=A*bgWeight;bgB+=B*bgWeight;bgQA+=A*A*bgWeight;bgQB+=B*B*bgWeight;
     const z=L<33?0:L<67?1:2;
@@ -14407,14 +14419,20 @@ function analyzeImageColorStats(img,faceBox=null,segCanvas=null){
  const skin=hasSkin?{
   mL:skL/skW,mA:skA/skW,mB:skB/skW,
   sdL:Math.sqrt(Math.max(2,skQL/skW-(skL/skW)*(skL/skW))),
-  fromFace:!!faceBox
+  fromFace:!!faceBox,fromMc:!!multiMasks
+ }:null;
+ const hasHair=hrW>Math.max(24,n*0.012);
+ const hair=hasHair?{
+  mL:hrL/hrW,mA:hrA/hrW,mB:hrB/hrW,
+  okA:hrOkA/hrW,okB:hrOkB/hrW,
+  sdL:Math.sqrt(Math.max(2,hrQL/hrW-(hrL/hrW)*(hrL/hrW)))
  }:null;
  const swatches=[];
  for(let k=0;k<5;k++){
   const c=binsN[k]||1;
   swatches.push('rgb('+Math.round(binsR[k]/c)+','+Math.round(binsG[k]/c)+','+Math.round(binsB[k]/c)+')');
  }
- return {mL,mA:mBgA,mB:mBgB,sdL,sdA:sdBgA,sdB:sdBgB,cdf,zoneA,zoneB,okZoneA,okZoneB,hasSeg:!!segD,hues,skin,swatches};
+ return {mL,mA:mBgA,mB:mBgB,sdL,sdA:sdBgA,sdB:sdBgB,cdf,zoneA,zoneB,okZoneA,okZoneB,hasSeg:!!segD,hasMc:!!multiMasks,hair,hues,skin,swatches};
 }
 
 function buildLumaMap(srcCdf,refCdf){
@@ -14459,6 +14477,10 @@ function buildColorMatchLut(srcStats,refStats,toneAmt,colorAmt,skinProtAmt,name)
  const skDL=canSkinMatch?clamp(refStats.skin.mL-srcStats.skin.mL,-14,16):0;
  const skDA=canSkinMatch?clamp(refStats.skin.mA-srcStats.skin.mA,-7,7):0;
  const skDB=canSkinMatch?clamp(refStats.skin.mB-srcStats.skin.mB,-9,9):0;
+ const canHairMatch=!!(srcStats.hair&&refStats.hair);
+ const hrDL=canHairMatch?clamp(refStats.hair.mL-srcStats.hair.mL,-12,14):0;
+ const hrDA=canHairMatch?clamp(refStats.hair.mA-srcStats.hair.mA,-6,6):0;
+ const hrDB=canHairMatch?clamp(refStats.hair.mB-srcStats.hair.mB,-8,8):0;
  let idx=0;
  for(let bi=0;bi<N;bi++){
   const b=bi/(N-1);
@@ -14514,8 +14536,15 @@ function buildColorMatchLut(srcStats,refStats,toneAmt,colorAmt,skinProtAmt,name)
     // Skin-to-skin gentle match (no background color stain!)
     const skOutA=A+skDA*cW*0.7;
     const skOutB=B+skDB*cW*0.7;
-    const outA=clamp(bgOutA*(1-protW)+skOutA*protW,-85,85);
-    const outB=clamp(bgOutB*(1-protW)+skOutB*protW,-85,85);
+    // Hair protection & dedicated hair-to-hair tone match (prevents dark hair turning teal/green from bg mood!)
+    const isHairBand=(canHairMatch&&skMask<0.15&&L>4&&L<48&&S<0.42)?clamp((1-Math.abs(L-srcStats.hair.mL)/28)*(1-S/0.45),0,1):0;
+    const hairW=isHairBand*sProt*0.72;
+    const hrOutA=A+hrDA*cW*0.55;
+    const hrOutB=B+hrDB*cW*0.55;
+    const mixA=bgOutA*(1-hairW)+hrOutA*hairW;
+    const mixB=bgOutB*(1-hairW)+hrOutB*hairW;
+    const outA=clamp(mixA*(1-protW)+skOutA*protW,-85,85);
+    const outB=clamp(mixB*(1-protW)+skOutB*protW,-85,85);
 
     let [frR,frG,frB]=labToRgb(outL,outA,outB);
     if(hasOk&&cW>0.001){
@@ -14581,14 +14610,18 @@ async function applyColorMatch(showToast=false){
     srcSeg=aCv;
    }catch{}
   }
-  const srcStats=analyzeImageColorStats(srcImg,faceBox,srcSeg);
+  let srcMc=null;
+  try{srcMc=await computeMulticlassMasks(srcImg);}catch{}
+  const srcStats=analyzeImageColorStats(srcImg,faceBox,srcSeg,srcMc);
   CM.srcStats=srcStats;CM.srcId=p?.id||null;
+  const bothMc=!!(srcMc&&CM.ref.stats?.hasMc);
   const bothSeg=!!(srcSeg&&CM.ref.stats?.hasSeg);
   const bothFace=!!(faceBox&&CM.ref.stats?.skin?.fromFace);
   const anySkin=!!(srcStats.skin&&CM.ref.stats?.skin);
-  CM.modeNote=bothSeg
-   ?('AI 인물·배경 정밀 분리 ('+(window._awSegEngine||'MODNet')+') + OKLab 3구간 컬러 매칭 적용 중')
-   :(bothFace?'AI 얼굴 분리 + OKLab 3구간 · 8색상 HSL 매칭 적용 중':(anySkin?'피부 영역 분리 + OKLab 3구간 매칭 적용 중':'배경 OKLab 3구간 + 8색상 HSL 매칭 적용 중'));
+  CM.modeNote=bothMc
+   ?'AI 6클래스 정밀 분리 (피부·모발·배경·의류) + OKLab 3구간 매칭 적용 중'
+   :(bothSeg?('AI 인물·배경 정밀 분리 ('+(window._awSegEngine||'MODNet')+') + OKLab 3구간 컬러 매칭 적용 중')
+    :(bothFace?'AI 얼굴 분리 + OKLab 3구간 · 8색상 HSL 매칭 적용 중':(anySkin?'피부 영역 분리 + OKLab 3구간 매칭 적용 중':'배경 OKLab 3구간 + 8색상 HSL 매칭 적용 중')));
   S.lut=buildColorMatchLut(srcStats,CM.ref.stats,CM.tone,CM.color,CM.skinProt,CM.ref.name);
  }finally{if(owned)srcImg.close?.();task(false)}
  if((S.g.lutAmt??100)<10)S.g.lutAmt=85;
@@ -14640,9 +14673,10 @@ $('cmRefInput').addEventListener('change',async e=>{
   const u=URL.createObjectURL(f);
   const im=await imgLoad(u);
   const refFace=await detectMainFaceBoxSafe(im);
-  let refSeg=null;
+  let refSeg=null,refMc=null;
+  try{refMc=await computeMulticlassMasks(im);}catch{}
   try{refSeg=await computePersonAlphaCanvas(im);}catch{}
-  const stats=analyzeImageColorStats(im,refFace,refSeg);
+  const stats=analyzeImageColorStats(im,refFace,refSeg,refMc);
   if(refSeg){try{refSeg.width=refSeg.height=1;}catch{}}
   if(CM.ref?.thumb&&CM.ref.thumb.startsWith('blob:'))URL.revokeObjectURL(CM.ref.thumb);
   const thumb=resized(im,200).toDataURL('image/jpeg',.9);URL.revokeObjectURL(u);checkpoint();
@@ -16042,6 +16076,61 @@ async function ensureImageSegmenter(){
   }catch(e){if(delegate==='CPU')throw e}
  }
  return _aiSegmenter;
+}
+
+
+let _aiMcSegmenter=null;
+async function ensureMulticlassSegmenter(){
+ if(_aiMcSegmenter)return _aiMcSegmenter;
+ const visionMod=await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3');
+ const vision=visionMod.default||visionMod;
+ const ImageSegmenter=vision.ImageSegmenter||visionMod.ImageSegmenter;
+ const FilesetResolver=vision.FilesetResolver||visionMod.FilesetResolver;
+ if(!ImageSegmenter||!FilesetResolver)throw new Error('MediaPipe multiclass 모듈 로드 실패');
+ const fileset=await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm');
+ const modelUrl='https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite';
+ for(const delegate of ['GPU','CPU']){
+  try{
+   _aiMcSegmenter=await ImageSegmenter.createFromOptions(fileset,{
+    baseOptions:{modelAssetPath:modelUrl,delegate},
+    runningMode:'IMAGE',
+    outputCategoryMask:false,
+    outputConfidenceMasks:true
+   });
+   return _aiMcSegmenter;
+  }catch(e){if(delegate==='CPU')throw e}
+ }
+ return _aiMcSegmenter;
+}
+
+// Returns Float32Array confidence maps for: 0=background, 1=hair, 2=body-skin, 3=face-skin, 4=clothes
+async function computeMulticlassMasks(img){
+ const seg=await ensureMulticlassSegmenter();
+ const iw=img.naturalWidth||img.width,ih=img.naturalHeight||img.height;
+ const maxSide=256,sc=Math.min(1,maxSide/Math.max(iw,ih));
+ const tw=Math.max(32,Math.round(iw*sc)),th=Math.max(32,Math.round(ih*sc));
+ const inCv=cv(tw,th),inCtx=inCv.getContext('2d',{willReadFrequently:true});
+ inCtx.drawImage(img,0,0,tw,th);
+ const res=seg.segment(inCv);
+ const masks=res?.confidenceMasks||[];
+ inCv.width=inCv.height=1;
+ if(masks.length<5){try{res.close?.()}catch{}throw new Error('multiclass mask unavailable');}
+ const mw=masks[0].width||tw,mh=masks[0].height||th,len=mw*mh;
+ const bg=new Float32Array(masks[0].getAsFloat32Array());
+ const hair=new Float32Array(masks[1].getAsFloat32Array());
+ const bodySkin=new Float32Array(masks[2].getAsFloat32Array());
+ const faceSkin=new Float32Array(masks[3].getAsFloat32Array());
+ const clothes=new Float32Array(masks[4].getAsFloat32Array());
+ const skin=new Float32Array(len);
+ for(let i=0;i<len;i++)skin[i]=Math.min(1,faceSkin[i]+bodySkin[i]);
+ try{res.close?.()}catch{}
+ return {w:mw,h:mh,bg,hair,skin,clothes};
+}
+
+function sampleMcMap(arr,mw,mh,px,py,w,h){
+ const mx=clamp(Math.floor(px/w*mw),0,mw-1);
+ const my=clamp(Math.floor(py/h*mh),0,mh-1);
+ return arr[my*mw+mx]||0;
 }
 
 function guidedRefineAlpha(guideRgba,rawAlpha,w,h,r=5,eps=0.0022){
