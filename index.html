@@ -1563,6 +1563,12 @@ body.light .aiNrMsg.warn{color:#b91c1c}
  .slider{min-height:40px!important;gap:10px!important}
  .slider>span:first-child{flex:none;width:24%;min-width:0;font-size:13px;line-height:1.35;word-break:keep-all;overflow-wrap:anywhere}
  .slider>.value{width:54px;padding:0 4px;background:var(--well);font-size:13px}
+ .slider>.value,.field .row>b[id$="Val"],.adjSlider b[id^="adj_"]{cursor:text;transition:border-color .15s,background .15s}
+ .slider>.value:hover,.field .row>b[id$="Val"]:hover,.adjSlider b[id^="adj_"]:hover{border-color:var(--active)}
+ .field .row>b[id$="Val"],.adjSlider b[id^="adj_"]{padding:2px 6px;border-radius:6px;border:1px solid transparent;min-width:44px;text-align:center;display:inline-block}
+ .valEdit{width:100%;min-width:48px;max-width:68px;padding:1px 3px;margin:0;border:1.5px solid var(--active);border-radius:6px;background:var(--bg);color:var(--text);font:600 13px/1.2 inherit;text-align:center;outline:none;box-sizing:border-box;-moz-appearance:textfield}
+ .valEdit::-webkit-outer-spin-button,.valEdit::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+ @media(max-width:820px){.slider>.value{min-width:56px}.valEdit{font-size:15px!important;min-width:52px}}
  input[type="range"]{height:36px!important;min-width:36px;max-width:100%}
  input[type="range"]::-webkit-slider-thumb{width:20px!important;height:20px!important;background:#fff;border:2px solid var(--active);margin-top:-8px}
  input[type=checkbox]{width:39px;height:23px;border-radius:16px}
@@ -2349,9 +2355,9 @@ body.light .gHistBox{background:var(--well);border-color:var(--hair)}
    <div id="pmPos" class="block" hidden>
     <div class="row"><b id="pmEditTitle">사진 위치</b><button class="plain accent" data-act="pmPosReset">초기화</button></div>
     <p class="pmHint">확대 후 사진을 끌어 구도를 조절하세요. 위치를 적용하면 해당 사진이 나오는 장면으로 이동해요.</p>
-    <label class="slider"><span>확대</span><input type="range" id="pmZoom" min="100" max="300" value="100"><span class="value" id="pmZoomVal"></span></label>
-    <label class="slider"><span>좌우</span><input type="range" id="pmPosX" min="0" max="100" value="50"><span class="value" id="pmPosXVal"></span></label>
-    <label class="slider"><span>상하</span><input type="range" id="pmPosY" min="0" max="100" value="50"><span class="value" id="pmPosYVal"></span></label>
+    <label class="slider"><span>확대</span><input type="range" id="pmZoom" min="100" max="300" step="0.1" value="100"><span class="value" id="pmZoomVal"></span></label>
+    <label class="slider"><span>좌우</span><input type="range" id="pmPosX" min="0" max="100" step="0.1" value="50"><span class="value" id="pmPosXVal"></span></label>
+    <label class="slider"><span>상하</span><input type="range" id="pmPosY" min="0" max="100" step="0.1" value="50"><span class="value" id="pmPosYVal"></span></label>
     <div class="cols"><button class="btn" data-act="pmMove" data-v="-1"><i data-ico="ChevronLeft"></i>앞으로</button><button class="btn" data-act="pmMove" data-v="1">뒤로<i data-ico="ChevronRight"></i></button></div>
     <button class="btn" data-act="pmBack">편집 마치기</button>
    </div>
@@ -2400,15 +2406,15 @@ body.light .gHistBox{background:var(--well);border-color:var(--hair)}
      <div id="pmSpecial">
       
       <label class="check"><span>글자 앞면과 옆면에 사진 넣기</span><input id="pmMaskEffect" type="checkbox" checked></label>
-      <label class="slider"><span>입체감</span><input type="range" id="pmDepth" min="1" max="70" step="1" value="34"><span class="value" id="pmDepthVal"></span></label>
-      <label class="slider"><span>사진 구간</span><input type="range" id="pmIntro" min="23" max="70" value="49"><span class="value" id="pmIntroVal"></span></label>
+      <label class="slider"><span>입체감</span><input type="range" id="pmDepth" min="1" max="70" step="0.1" value="34"><span class="value" id="pmDepthVal"></span></label>
+      <label class="slider"><span>사진 구간</span><input type="range" id="pmIntro" min="23" max="70" step="0.1" value="49"><span class="value" id="pmIntroVal"></span></label>
      </div>
     </div>
     <div class="block">
      <div class="row"><h3>사운드트랙</h3><button class="plain accent" data-act="pmAudioAdd"><i data-ico="Music2"></i>내 음원</button></div>
      <input id="pmAudioFile" hidden type="file" accept="audio/*">
      <select id="pmMusic" aria-label="사운드트랙"><option value="score">Aperture World · Overture</option><option value="mute">음악 없음</option></select>
-     <label class="slider"><span>음량</span><input type="range" id="pmVolume" min="0" max="100" value="72"><span class="value" id="pmVolumeVal"></span></label>
+     <label class="slider"><span>음량</span><input type="range" id="pmVolume" min="0" max="100" step="0.1" value="72"><span class="value" id="pmVolumeVal"></span></label>
      <p class="pmHint">음악은 미리보기와 오디오를 지원하는 MP4에 적용돼요.</p>
     </div>
    </div>
@@ -2589,7 +2595,7 @@ body.light .gHistBox{background:var(--well);border-color:var(--hair)}
    <div class="block">
     <h3>화질 및 목표 용량</h3>
     <div id="convQualWrap">
-     <label class="slider"><span id="convQualLabel">WebP 품질</span><input type="range" id="convQuality" min="10" max="100" step="1" value="86"><span class="value" id="convQualVal">86%</span></label>
+     <label class="slider"><span id="convQualLabel">WebP 품질</span><input type="range" id="convQuality" min="10" max="100" step="0.1" value="86"><span class="value" id="convQualVal">86%</span></label>
      <div class="convPresets">
       <button type="button" data-act="convPresetQ" data-v="70">70% 경량</button>
       <button type="button" class="active" data-act="convPresetQ" data-v="86">86% 추천</button>
@@ -2779,8 +2785,8 @@ body.light .gHistBox{background:var(--well);border-color:var(--hair)}
       </label>
       <label class="field"><span>색상</span><input type="color" id="pdfWmColor" value="#ef4444" style="height:34px;padding:2px"></label>
      </div>
-     <label class="slider"><span>투명도</span><input type="range" id="pdfWmOpacity" min="10" max="100" value="35"><span class="value" id="pdfWmOpVal">35%</span></label>
-     <label class="slider"><span>글자 크기</span><input type="range" id="pdfWmSize" min="12" max="96" value="44"><span class="value" id="pdfWmSizeVal">44px</span></label>
+     <label class="slider"><span>투명도</span><input type="range" id="pdfWmOpacity" min="10" max="100" step="0.1" value="35"><span class="value" id="pdfWmOpVal">35%</span></label>
+     <label class="slider"><span>글자 크기</span><input type="range" id="pdfWmSize" min="12" max="96" step="0.1" value="44"><span class="value" id="pdfWmSizeVal">44px</span></label>
     </div>
     <div class="block">
      <h3>페이지 번호 · 서명 이미지</h3>
@@ -6135,7 +6141,9 @@ const check=(k,l,re=false)=>'<label class="check"><span>'+l+'</span><input type=
 const select=(k,l,opts,re=false)=>wrap(l,'<select'+attr(k,re)+'>'+Object.entries(opts).map(([v,t])=>'<option value="'+esc(v)+'" '+(String(get(k))===v?'selected':'')+'>'+esc(t)+'</option>').join('')+'</select>');
 function range(k,l,min,max,step=1,unit='%'){
  const v=get(k);max=Math.max(max,v);
- return '<label class="slider"><span>'+l+'</span><input type="range" min="'+min+'" max="'+max+'" step="'+step+'" value="'+v+'" style="--fill:'+((v-min)/(max-min)*100)+'%"'+attr(k)+'><span class="value"><span>'+v+'</span><em>'+unit+'</em></span></label>'
+ const effStep=(step>0&&step<=5)?Math.min(step,0.1):step;
+ const disp=typeof v==='number'?+v.toFixed(2):v;
+ return '<label class="slider"><span>'+l+'</span><input type="range" min="'+min+'" max="'+max+'" step="'+effStep+'" value="'+disp+'" style="--fill:'+((v-min)/(max-min)*100)+'%"'+attr(k)+'><span class="value" title="눌러서 숫자 직접 입력 (0.1 단위)"><span>'+disp+'</span><em>'+unit+'</em></span></label>'
 }
 const hex=k=>'<input aria-label="색상 코드" class="hex" type="text" maxlength="7" data-color="'+k+'" value="'+esc(get(k))+'">';
 const picker=k=>'<input type="color" aria-label="직접 색상 선택"'+attr(k)+' value="'+esc(get(k))+'">';
@@ -11024,6 +11032,80 @@ window.addEventListener('pageshow',e=>{recoverStageAfterResume(!!e.persisted||_w
 window.addEventListener('focus',()=>{if(_wasBgHidden||isPreviewCanvasBlank($('preview'))){recoverStageAfterResume(true);_wasBgHidden=false;}});
 $('preview')?.addEventListener('contextlost',e=>{e.preventDefault();});
 $('preview')?.addEventListener('contextrestored',()=>recoverStageAfterResume(true));
+
+// === Universal Tap-to-Type Inline Numeric Input (0.1 precision) for ALL Sliders ===
+(function initSliderInlineTyping(){
+ function findPairedRange(target){
+  if(!target)return null;
+  const valPill=target.closest('.slider>.value');
+  if(valPill){
+   const lbl=valPill.closest('.slider');
+   const rng=lbl?.querySelector('input[type="range"]');
+   if(rng)return {host:valPill,range:rng};
+  }
+  const bVal=target.closest('.field .row>b[id$="Val"], .adjSlider b[id^="adj_"]');
+  if(bVal){
+   const box=bVal.closest('.field,.adjSlider');
+   const rng=box?.querySelector('input[type="range"]');
+   if(rng)return {host:bVal,range:rng};
+  }
+  return null;
+ }
+ function openInlineNumEditor(host,rng){
+  if(host.querySelector('.valEdit'))return;
+  const origHtml=host.innerHTML;
+  const curVal=parseFloat(rng.value);
+  const min=+rng.min,max=+rng.max;
+  const rawStep=parseFloat(rng.step);
+  const step=(!isFinite(rawStep)||rawStep<=0)?0.1:(rawStep<=5?Math.min(rawStep,0.1):rawStep);
+  if(rawStep>0.1&&rawStep<=5)rng.step=String(step);
+  const inp=document.createElement('input');
+  inp.type='number';
+  inp.className='valEdit';
+  inp.step='any';
+  inp.setAttribute('inputmode',min<0?'text':'decimal');
+  inp.value=isFinite(curVal)?String(+curVal.toFixed(2)):'0';
+  inp.setAttribute('aria-label','수치 직접 입력');
+  host.innerHTML='';
+  host.appendChild(inp);
+  let done=false;
+  const finish=(commit)=>{
+   if(done)return;done=true;
+   const raw=String(inp.value||'').trim().replace(/,/g,'.');
+   host.innerHTML=origHtml;
+   if(!commit||raw==='')return;
+   const num=parseFloat(raw);
+   if(!isFinite(num))return;
+   let v=clamp(num,isFinite(min)?min:-1e9,isFinite(max)?max:1e9);
+   v=Math.round(v/step)*step;
+   v=+v.toFixed(2);
+   rng.value=String(v);
+   if(isFinite(min)&&isFinite(max)&&max>min){
+    rng.style.setProperty('--fill',((v-min)/(max-min)*100)+'%');
+   }
+   if(host.classList.contains('value')&&host.firstElementChild){
+    host.firstElementChild.textContent=v;
+   }
+   rng.dispatchEvent(new Event('input',{bubbles:true}));
+   rng.dispatchEvent(new Event('change',{bubbles:true}));
+  };
+  inp.addEventListener('keydown',ev=>{
+   if(ev.key==='Enter'){ev.preventDefault();finish(true);}
+   else if(ev.key==='Escape'){ev.preventDefault();finish(false);}
+  });
+  inp.addEventListener('blur',()=>finish(true));
+  inp.addEventListener('click',ev=>ev.stopPropagation());
+  requestAnimationFrame(()=>{inp.focus();inp.select();});
+ }
+ document.addEventListener('click',e=>{
+  if(e.target?.classList?.contains('valEdit'))return;
+  const pair=findPairedRange(e.target);
+  if(!pair)return;
+  e.preventDefault();
+  e.stopPropagation();
+  openInlineNumEditor(pair.host,pair.range);
+ },true);
+})();
 document.addEventListener('fullscreenchange',()=>{if(pmActive())pmQueue()});
 
 // === Folder Photo Import + Pure-JS Animated WebP Muxer & GIF->WebP Converter ===
@@ -12255,7 +12337,7 @@ function adjMaskPanel(p){
  const sel=(adjSelIdx>=0&&list[adjSelIdx])?list[adjSelIdx]:null;
  const rEl=(prop,label,val,min,max,unit='')=>{
   const pct=clamp((val-min)/(max-min)*100,0,100);
-  return '<label class="irisRange"><span>'+label+'<b id="adj_'+prop+'Val">'+(val>0&&min<0?'+':'')+val+unit+'</b></span><input type="range" data-adj="'+prop+'" min="'+min+'" max="'+max+'" step="1" value="'+val+'" style="--fill:'+pct+'%"></label>';
+  return '<label class="irisRange"><span>'+label+'<b id="adj_'+prop+'Val">'+(val>0&&min<0?'+':'')+val+unit+'</b></span><input type="range" data-adj="'+prop+'" min="'+min+'" max="'+max+'" step="0.1" value="'+val+'" style="--fill:'+pct+'%"></label>';
  };
  const rows=list.map((m,i)=>'<div class="adjMaskRow'+(adjSelIdx===i?' sel':'')+'" data-act="adjSelect" data-v="'+i+'"><span><b>'+(i+1)+'. '+(m.type==='radial'?'원형':'브러시')+'</b>'+(m.inv?' <small style="color:var(--accent)">반전</small>':'')+(m.off?' <small>(끔)</small>':'')+'</span><div class="group"><button type="button" class="plain" data-act="adjToggle" data-v="'+i+'">'+(m.off?'켜기':'끄기')+'</button><button type="button" class="plain" data-act="adjDelete" data-v="'+i+'">삭제</button></div></div>').join('');
  return block(title('국부 마스킹 보정 (원형 · 브러시)',list.length?btn('adjClear','전체 해제','X','plain'):'')+
@@ -12415,7 +12497,7 @@ function quickPanel(){
      hint('원하는 색감의 레퍼런스 사진 1장을 올리면 준비 완료예요.')))+
   '<label class="check aiNrProtRow" style="margin-top:8px"><span>실행 시 AI 노이즈·HD도 함께 복원</span><input type="checkbox" id="quickAiFusionChk"'+(QK.withAiFusion?' checked':'')+'></label>'+
   (QK.applied
-   ?('<div class="field" style="margin-top:8px"><div class="row"><span>보정 농도</span><b id="quickAmtVal">'+pct+'%</b></div><input type="range" id="quickAmtIn" min="0" max="100" step="1" value="'+pct+'" style="--fill:'+pct+'%"></div>'+
+   ?('<div class="field" style="margin-top:8px"><div class="row"><span>보정 농도</span><b id="quickAmtVal">'+pct+'%</b></div><input type="range" id="quickAmtIn" min="0" max="100" step="0.1" value="'+pct+'" style="--fill:'+pct+'%"></div>'+
      hint('<b>레퍼런스 컬러 매칭 + 얼굴 기준 자동 WB·피부톤</b>'+(QK.withAiFusion?' + <b>AI 노이즈·HD</b>':'')+'가 한 번에 적용됐어요.'))
    :hint('레퍼런스 사진을 올린 뒤 버튼 한 번이면 <b>컬러 매칭 + 자동 WB·피부톤</b>이 자동 실행됩니다. 위 옵션을 켜면 <b>AI 노이즈·HD 복원</b>까지 한 번에 이어서 실행해요.'))
  )+
@@ -12423,7 +12505,7 @@ function quickPanel(){
   aiUnifiedPanelHtml()+
   '<div style="margin-top:10px">'+btn('quickNrRun',QKNR.applied?'일반 필터 다시 분석':'일반 필터 빠른 노이즈 분석','Sliders','btn')+'</div>'+
   (QKNR.applied&&QKNR.rec
-   ?('<div class="field" style="margin-top:8px"><div class="row"><span>노이즈 제거 농도</span><b id="quickNrAmtVal">'+nrPct+'%</b></div><input type="range" id="quickNrAmtIn" min="0" max="100" step="1" value="'+nrPct+'" style="--fill:'+nrPct+'%"></div>'+
+   ?('<div class="field" style="margin-top:8px"><div class="row"><span>노이즈 제거 농도</span><b id="quickNrAmtVal">'+nrPct+'%</b></div><input type="range" id="quickNrAmtIn" min="0" max="100" step="0.1" value="'+nrPct+'" style="--fill:'+nrPct+'%"></div>'+
      hint('<b>'+QKNR.label+'</b>'+(QKNR.iso?' (ISO '+QKNR.iso+')':'')+(S.g.nrAiProtect?' · <b>AI 인물 보호 ON</b>':'')+'<br>색노이즈 <b>'+(S.g.nrCol||0)+'</b> · 휘도 <b>'+(S.g.nrLum||0)+'</b> · 선명도 <b>+'+(S.g.sharp||0)+'</b> (보정 탭 슬라이더와 연동)<br><small>※ 딥러닝 AI 디노이즈(AINR)와는 다른 AI 영역 분리 + 경계 보존 필터 방식입니다.</small>'))
    :hint('사진의 암부 색노이즈·입자 거칠기·EXIF ISO를 분석해 적정 필터값을 자동 추천합니다.<br>※ 딥러닝 기반 AI 디노이즈(AINR)와는 다른 <b>통계 분석 + 경계 보존 필터</b> 방식입니다.'))
  )+
@@ -12617,9 +12699,9 @@ function aiNrPanelHtml(){
   btn(fullBtnAct,fullBtnLbl,'Sparkles',fullBtnCls)+
   (AI_NR.fullRunning?'<div style="margin-top:6px;height:6px;border-radius:999px;background:rgba(148,163,184,.25);overflow:hidden"><div style="height:100%;width:'+pct+'%;background:#10b981;transition:width .18s ease"></div></div>':'')+
   (AI_NR.enabled
-   ?('<div class="field"><div class="row"><span>AI 디노이즈 강도 (배경 기준)</span><b id="aiNrStrVal">'+AI_NR.strength+'%</b></div><input type="range" id="aiNrStrIn" min="0" max="100" step="1" value="'+AI_NR.strength+'" style="--fill:'+AI_NR.strength+'%"></div>'+
+   ?('<div class="field"><div class="row"><span>AI 디노이즈 강도 (배경 기준)</span><b id="aiNrStrVal">'+AI_NR.strength+'%</b></div><input type="range" id="aiNrStrIn" min="0" max="100" step="0.1" value="'+AI_NR.strength+'" style="--fill:'+AI_NR.strength+'%"></div>'+
      '<label class="check aiNrProtRow"><span>인물 디테일 보호 (얼굴·머리카락)</span><input type="checkbox" id="aiNrFgProtChk"'+(AI_NR.fgProtect?' checked':'')+'></label>'+
-     (AI_NR.fgProtect?'<div class="field"><div class="row"><span>인물 AI 강도 비율</span><b id="aiNrFgVal">'+AI_NR.fgRatio+'%</b></div><input type="range" id="aiNrFgIn" min="0" max="100" step="1" value="'+AI_NR.fgRatio+'" style="--fill:'+AI_NR.fgRatio+'%"></div>':''))
+     (AI_NR.fgProtect?'<div class="field"><div class="row"><span>인물 AI 강도 비율</span><b id="aiNrFgVal">'+AI_NR.fgRatio+'%</b></div><input type="range" id="aiNrFgIn" min="0" max="100" step="0.1" value="'+AI_NR.fgRatio+'" style="--fill:'+AI_NR.fgRatio+'%"></div>':''))
    :'')+
   msgHtml+
  '</div>';
@@ -13081,19 +13163,19 @@ $('aiNrFileInput')?.addEventListener('change',async e=>{
 
 $('panel')?.addEventListener('input',e=>{
  if(e.target?.id==='aiNrStrIn'){
-  AI_NR.strength=clamp(Math.round(+e.target.value||0),0,100);
+  AI_NR.strength=clamp(Math.round((+e.target.value||0)*10)/10,0,100);
   e.target.style.setProperty('--fill',AI_NR.strength+'%');
   const valEl=$('aiNrStrVal');if(valEl)valEl.textContent=AI_NR.strength+'%';
   
   if(hasActiveFullAi(photo())){gradeCache.clear();paint(true);updateLoupeAiBadge();}
  }else if(e.target?.id==='aiNrFgIn'){
-  AI_NR.fgRatio=clamp(Math.round(+e.target.value||0),0,100);
+  AI_NR.fgRatio=clamp(Math.round((+e.target.value||0)*10)/10,0,100);
   e.target.style.setProperty('--fill',AI_NR.fgRatio+'%');
   const valEl=$('aiNrFgVal');if(valEl)valEl.textContent=AI_NR.fgRatio+'%';
   
   if(hasActiveFullAi(photo())){gradeCache.clear();paint(true);}
  }else if(e.target?.id==='aiHdStrIn'){
-  AI_HD.strength=clamp(Math.round(+e.target.value||0),0,100);
+  AI_HD.strength=clamp(Math.round((+e.target.value||0)*10)/10,0,100);
   e.target.style.setProperty('--fill',AI_HD.strength+'%');
   const valEl=$('aiHdStrVal');if(valEl)valEl.textContent=AI_HD.strength+'%';
   if(hasActiveAiHd(photo())){gradeCache.clear();paint(true);}
@@ -13345,7 +13427,7 @@ function aiHdPanelHtml(){
   '<div class="aiNrHead"><strong>AI HD 화질 개선</strong><span class="aiPill'+(st.cls?' '+st.cls:'')+'">'+esc(st.text)+'</span></div>'+
   btn(btnAct,btnLbl,'Sparkles',btnCls)+
   (AI_HD.fullRunning?'<div style="margin-top:6px;height:6px;border-radius:999px;background:rgba(148,163,184,.25);overflow:hidden"><div style="height:100%;width:'+pct+'%;background:#3b82f6;transition:width .18s ease"></div></div>':'')+
-  (active?'<div class="field"><div class="row"><span>AI HD 강도 (원본 블렌딩)</span><b id="aiHdStrVal">'+AI_HD.strength+'%</b></div><input type="range" id="aiHdStrIn" min="0" max="100" step="1" value="'+AI_HD.strength+'" style="--fill:'+AI_HD.strength+'%"></div>':'')+
+  (active?'<div class="field"><div class="row"><span>AI HD 강도 (원본 블렌딩)</span><b id="aiHdStrVal">'+AI_HD.strength+'%</b></div><input type="range" id="aiHdStrIn" min="0" max="100" step="0.1" value="'+AI_HD.strength+'" style="--fill:'+AI_HD.strength+'%"></div>':'')+
   msgHtml+
  '</div>';
 }
@@ -13563,10 +13645,10 @@ function aiUnifiedPanelHtml(){
    '</div>':'')+
   (running?'<div style="margin-top:8px;height:6px;border-radius:999px;background:rgba(148,163,184,.25);overflow:hidden"><div style="height:100%;width:'+pct+'%;background:linear-gradient(90deg,#10b981,#3b82f6);transition:width .18s ease"></div></div>':'')+
   recBanner+
-  (nrOn?'<div class="field"><div class="row"><span>AI 디노이즈 강도 (배경 기준)</span><b id="aiNrStrVal">'+AI_NR.strength+'%</b></div><input type="range" id="aiNrStrIn" min="0" max="100" step="1" value="'+AI_NR.strength+'" style="--fill:'+AI_NR.strength+'%"></div>':'')+
-  (hdOn?'<div class="field"><div class="row"><span>AI HD 디테일 복원</span><b id="aiHdStrVal">'+AI_HD.strength+'%</b></div><input type="range" id="aiHdStrIn" min="0" max="100" step="1" value="'+AI_HD.strength+'" style="--fill:'+AI_HD.strength+'%"></div>':'')+
+  (nrOn?'<div class="field"><div class="row"><span>AI 디노이즈 강도 (배경 기준)</span><b id="aiNrStrVal">'+AI_NR.strength+'%</b></div><input type="range" id="aiNrStrIn" min="0" max="100" step="0.1" value="'+AI_NR.strength+'" style="--fill:'+AI_NR.strength+'%"></div>':'')+
+  (hdOn?'<div class="field"><div class="row"><span>AI HD 디테일 복원</span><b id="aiHdStrVal">'+AI_HD.strength+'%</b></div><input type="range" id="aiHdStrIn" min="0" max="100" step="0.1" value="'+AI_HD.strength+'" style="--fill:'+AI_HD.strength+'%"></div>':'')+
   (nrOn?('<label class="check aiNrProtRow"><span>인물 디테일 보호 (얼굴·머리카락)</span><input type="checkbox" id="aiNrFgProtChk"'+(AI_NR.fgProtect?' checked':'')+'></label>'+
-    (AI_NR.fgProtect?'<div class="field"><div class="row"><span>인물 AI 디노이즈 비율</span><b id="aiNrFgVal">'+AI_NR.fgRatio+'%</b></div><input type="range" id="aiNrFgIn" min="0" max="100" step="1" value="'+AI_NR.fgRatio+'" style="--fill:'+AI_NR.fgRatio+'%"></div>':'')):'')+
+    (AI_NR.fgProtect?'<div class="field"><div class="row"><span>인물 AI 디노이즈 비율</span><b id="aiNrFgVal">'+AI_NR.fgRatio+'%</b></div><input type="range" id="aiNrFgIn" min="0" max="100" step="0.1" value="'+AI_NR.fgRatio+'" style="--fill:'+AI_NR.fgRatio+'%"></div>':'')):'')+
   warnHtml+
   infoHtml+
  '</div>';
@@ -13807,9 +13889,9 @@ function gradePanel(){
   '<label class="row" style="gap:8px;cursor:pointer;font-size:.82rem;margin:2px 0 4px"><span>매칭 후 AI 색감 보정 이어서 적용</span><input type="checkbox" id="cmAutoWbIn"'+(CM.autoWbAfter?' checked':'')+'></label>'+
   (CM.ref
    ?('<div class="cmCard"><img class="cmThumb" src="'+CM.ref.thumb+'" alt=""><div class="cmInfo"><span class="cmName" title="'+esc(CM.ref.name)+'">'+esc(CM.ref.name)+'</span><div class="cmSwatches">'+CM.ref.swatches.map(c=>'<i style="background:'+c+'"></i>').join('')+'</div></div></div>'+
-     '<div class="field"><div class="row"><span>톤 (밝기·대비) 매칭</span><b id="cmToneVal">'+CM.tone+'%</b></div><input type="range" id="cmToneIn" min="0" max="100" step="1" value="'+CM.tone+'"></div>'+
-     '<div class="field"><div class="row"><span>색감 (8색상 HSL·분위기)</span><b id="cmColorVal">'+CM.color+'%</b></div><input type="range" id="cmColorIn" min="0" max="100" step="1" value="'+CM.color+'"></div>'+
-     '<div class="field"><div class="row"><span>피부톤 보호 (인물/배경 분리)</span><b id="cmSkinVal">'+CM.skinProt+'%</b></div><input type="range" id="cmSkinIn" min="0" max="100" step="1" value="'+CM.skinProt+'"></div>'+
+     '<div class="field"><div class="row"><span>톤 (밝기·대비) 매칭</span><b id="cmToneVal">'+CM.tone+'%</b></div><input type="range" id="cmToneIn" min="0" max="100" step="0.1" value="'+CM.tone+'"></div>'+
+     '<div class="field"><div class="row"><span>색감 (8색상 HSL·분위기)</span><b id="cmColorVal">'+CM.color+'%</b></div><input type="range" id="cmColorIn" min="0" max="100" step="0.1" value="'+CM.color+'"></div>'+
+     '<div class="field"><div class="row"><span>피부톤 보호 (인물/배경 분리)</span><b id="cmSkinVal">'+CM.skinProt+'%</b></div><input type="range" id="cmSkinIn" min="0" max="100" step="0.1" value="'+CM.skinProt+'"></div>'+
      cols(btn('cmOpen','다른 사진','Image','btn'),btn('cmReapply','현재 사진에 맞춤','WandSparkles','btn'))+
      btn('cmExportCube','.cube LUT 파일로 저장','Download','btn')+
      hint((CM.modeNote||'8개 색상군(HSL) 개별 매칭 + 피부톤 보호가 적용됩니다.')+'<br><b>추천 조합:</b> 컬러 매칭 후 <b>얼굴 기준 자동 WB · 피부톤 보정</b>을 이어서 적용하면 노출과 피부톤이 한결 자연스러워집니다.'))
@@ -13817,7 +13899,7 @@ function gradePanel(){
      hint('참고 사진을 올리면 인물 피부톤과 배경을 분리하고 8개 색상군(HSL)별로 색감을 매칭해 줍니다.<br><b>추천 조합:</b> 매칭 후 <b>얼굴 기준 자동 WB · 피부톤 보정</b>을 이어서 실행하면 노출과 피부톤이 훨씬 자연스러워집니다.')))
  )+
 block(title('색감 보정',btn('gradeReset','초기화','RotateCcw','plain'))+
-  btn('aiAutoWb','얼굴 기준 자동 WB · 피부톤 보정 (실험적인 기능)','WandSparkles','btn')+cols(btn('aiFaceShadow',p?.faceLightMask?'얼굴 반사광 재분석':'AI 얼굴 반사광 (그림자 완화)','Sun',p?.faceLightMask?'btn active':'btn'),(p?.faceLightMask?btn('aiFaceShadowClear','반사광 해제','X','btn'):''))+(p?.faceLightMask?'<div class="field"><div class="row"><span>얼굴 반사광 강도</span><b id="faceLightVal">'+(p.faceLightAmt??55)+'%</b></div><input type="range" id="faceLightIn" min="0" max="100" step="1" value="'+(p.faceLightAmt??55)+'" style="--fill:'+(p.faceLightAmt??55)+'%"></div>':'')+
+  btn('aiAutoWb','얼굴 기준 자동 WB · 피부톤 보정 (실험적인 기능)','WandSparkles','btn')+cols(btn('aiFaceShadow',p?.faceLightMask?'얼굴 반사광 재분석':'AI 얼굴 반사광 (그림자 완화)','Sun',p?.faceLightMask?'btn active':'btn'),(p?.faceLightMask?btn('aiFaceShadowClear','반사광 해제','X','btn'):''))+(p?.faceLightMask?'<div class="field"><div class="row"><span>얼굴 반사광 강도</span><b id="faceLightVal">'+(p.faceLightAmt??55)+'%</b></div><input type="range" id="faceLightIn" min="0" max="100" step="0.1" value="'+(p.faceLightAmt??55)+'" style="--fill:'+(p.faceLightAmt??55)+'%"></div>':'')+
   '<div class="adjScopeRow">'+[['all','전체'],['fg','인물만'],['bg','배경만']].map(([k,l])=>{const has=hasGradeLayerVals(gradeLayerObj(k));const cur=(S.g.gradeScope||'all')===k;return '<button type="button" class="adjScopeBtn'+(cur?' on':'')+'" data-act="gradeScope" data-v="'+k+'">'+l+(has?' ●':'')+'</button>'}).join('')+'</div>'+
   (((S.g.gradeScope||'all')!=='all'&&!p?.segMask)?btn('aiSegBokehScope','인물 · 배경 자동 분리 실행','WandSparkles','btn primary'):'')+
   hint('레퍼런스 컬러 매칭을 적용한 직후 이 보정을 이어서 하면 피부톤과 노출 균형이 훨씬 자연스러워집니다.')+
