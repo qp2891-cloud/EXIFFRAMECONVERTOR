@@ -12742,25 +12742,60 @@ function drawAiFusion(ctx,nrCanvas,hdCanvas,iw,ih,p,nrStrengthPct,hdStrengthPct,
   md=mg.getImageData(0,0,iw,ih).data;
  }
  const fgD=clamp(bgD*((fgRatioPct??50)/100),0,1);
- const mc=p?.cmMc||null;
+ const mc=p?.cmMc||null, lm=p?.cmLm||null;
+ const polys=buildFaceFeaturePolys(lm,iw,ih);
+ const expBox=(b,rx,ry)=>{
+  const bw=b[2]-b[0],bh=b[3]-b[1];
+  return [Math.max(0,b[0]-bw*rx),Math.max(0,b[1]-bh*ry),Math.min(iw-1,b[2]+bw*rx),Math.min(ih-1,b[3]+bh*ry)];
+ };
+ const eyeBoxL=polys?expBox(polys.eyeLBox,0.35,0.65):null;
+ const eyeBoxR=polys?expBox(polys.eyeRBox,0.35,0.65):null;
+ const lipBox=polys?expBox(polys.lipsBox,0.12,0.18):null;
+ const inB=(x,y,b)=>b&&x>=b[0]&&x<=b[2]&&y>=b[1]&&y<=b[3];
+ const softBoxW=(x,y,b)=>{
+  if(!b)return 0;
+  const cx=(b[0]+b[2])*0.5,cy=(b[1]+b[3])*0.5;
+  const rx=Math.max(2,(b[2]-b[0])*0.5),ry=Math.max(2,(b[3]-b[1])*0.5);
+  const d=Math.hypot((x-cx)/rx,(y-cy)/ry);
+  return clamp((1.15-d)/0.55,0,1);
+ };
+ // Detect when AI buffers were downscaled below original resolution (e.g. 512px/1280px on 3700px photo)
+ const nrDownRatio=Math.min(1,(nrCanvas.width||iw)/Math.max(1,iw));
+ const hdDownRatio=Math.min(1,(hdCanvas.width||iw)/Math.max(1,iw));
+ const isLowResAi=(nrDownRatio<0.82||hdDownRatio<0.85);
  const isPortraitMode=AI_HD.mode==='portrait',isUltraMode=AI_HD.mode==='ultra',isNatMode=AI_HD.mode==='natural';
+
  for(let y=0;y<ih;y++){
   const row=y*iw;
   for(let x=0;x<iw;x++){
    const i=(row+x)*4;
    let effD=md?(bgD+(fgD-bgD)*(md[i+3]/255)):bgD;
    let effH=aH;
-   if(mc){
+   // Protect eyes/eyelashes/brows from low-res AI smudging & deformation!
+   const eW=Math.max(inB(x,y,eyeBoxL)?softBoxW(x,y,eyeBoxL):0, inB(x,y,eyeBoxR)?softBoxW(x,y,eyeBoxR):0);
+   if(eW>0.01){
+    const dCap=isLowResAi?0.10:0.25;
+    const hCap=isLowResAi?0.0:0.18;
+    effD=effD*(1-eW*(1-dCap));
+    effH=effH*(1-eW*(1-hCap));
+   }else if(inB(x,y,lipBox)){
+    const lW=softBoxW(x,y,lipBox);
+    if(isLowResAi){effD*=1-lW*0.65;effH*=1-lW*0.75;}
+   }else if(mc){
     const wHair=sampleMcMap(mc.hair,mc.w,mc.h,x,y,iw,ih);
     const wSkin=sampleMcMap(mc.skin,mc.w,mc.h,x,y,iw,ih);
     const wBg=sampleMcMap(mc.bg,mc.w,mc.h,x,y,iw,ih);
-    if(isPortraitMode){
-     effH=clamp(aH*(1+wHair*0.22-wBg*0.25-wSkin*0.12),0,1);
-     effD=clamp(effD*(1-wHair*0.25+wBg*0.12),0,1);
+    if(isLowResAi){
+     // Keep original full-res hair strand lines instead of overwriting with 512px ESRGAN smear
+     effD=clamp(effD*(1-wHair*0.62+wBg*0.12),0,1);
+     effH=clamp(effH*(1-wHair*0.72-wSkin*0.35-wBg*0.20),0,1);
+    }else if(isPortraitMode){
+     effH=clamp(aH*(1+wHair*0.18-wBg*0.25-wSkin*0.18),0,1);
+     effD=clamp(effD*(1-wHair*0.30+wBg*0.12),0,1);
     }else if(isUltraMode){
-     effH=clamp(aH*(1+wHair*0.28-wBg*0.15),0,1);
+     effH=clamp(aH*(1+wHair*0.22-wBg*0.15-wSkin*0.10),0,1);
     }else if(isNatMode){
-     effH=clamp(aH*(0.85+wHair*0.12-wBg*0.30-wSkin*0.18),0,1);
+     effH=clamp(aH*(0.75-wBg*0.30-wSkin*0.22),0,1);
     }
    }
    // Decoupled fusion: O + effD*(D - O) + effH*(H - D)
@@ -13321,9 +13356,9 @@ $('panel')?.addEventListener('input',e=>{
 
 /* === AI HD Super-Resolution Engine (Real-ESRGAN general-x4v3 · WebGPU/WASM) === */
 const HD_MODE_PRESETS={
- natural:{label:'Natural HD',desc:'원본 디테일 최대한 보존 · 자연스러운 윤곽',nrMult:0.78,hdMult:0.72,fgRatio:32,eye:35,irisLift:25,hair:35,skinProt:35,bgCalm:35},
- portrait:{label:'Portrait HD',desc:'눈동자·속눈썹·모발 집중 복원 · 피부결 보호 (기본)',nrMult:1.00,hdMult:1.00,fgRatio:45,eye:72,irisLift:58,hair:72,skinProt:65,bgCalm:60},
- ultra:{label:'Ultra HD',desc:'고성능 AI 적극 디테일 재구성 · 망원·저조도용',nrMult:1.12,hdMult:1.24,fgRatio:52,eye:92,irisLift:74,hair:92,skinProt:78,bgCalm:78}
+ natural:{label:'Natural HD',desc:'원본 형태·질감 보존 + 은은한 눈·모발 라인 정리',nrMult:0.78,hdMult:0.65,fgRatio:28,eye:45,irisLift:22,hair:45,skinProt:35,bgCalm:35},
+ portrait:{label:'Portrait HD',desc:'원본 눈·속눈썹·모발 라인 집중 선예화 · 피부결 보호 (기본)',nrMult:0.95,hdMult:0.82,fgRatio:38,eye:78,irisLift:42,hair:78,skinProt:58,bgCalm:58},
+ ultra:{label:'Ultra HD',desc:'고선명 눈·속눈썹·모발 결 복원 · 망원·크롭 아이돌 사진용',nrMult:1.05,hdMult:0.96,fgRatio:44,eye:96,irisLift:55,hair:95,skinProt:70,bgCalm:72}
 };
 const AI_HD={
  enabled:false,strength:85,status:'idle',errorReason:'',
@@ -13380,20 +13415,20 @@ function applyPortraitPartDetail(ctx,iw,ih,p,pd){
  if(!pd||!pd.on)return;
  const mc=p?.cmMc||null,lm=p?.cmLm||null;
  if(!mc&&!lm)return;
- const eyeAmt=clamp((pd.eye??72)/100,0,1);
- const irisLift=clamp((pd.irisLift??58)/100,0,1);
- const hairAmt=clamp((pd.hair??72)/100,0,1);
- const skinProt=clamp((pd.skinProt??65)/100,0,1);
- const bgCalm=clamp((pd.bgCalm??60)/100,0,1);
+ const eyeAmt=clamp((pd.eye??78)/100,0,1);
+ const irisLift=clamp((pd.irisLift??42)/100,0,1);
+ const hairAmt=clamp((pd.hair??78)/100,0,1);
+ const skinProt=clamp((pd.skinProt??58)/100,0,1);
+ const bgCalm=clamp((pd.bgCalm??58)/100,0,1);
  if(eyeAmt<=0.01&&irisLift<=0.01&&hairAmt<=0.01&&skinProt<=0.01&&bgCalm<=0.01)return;
 
  const polys=buildFaceFeaturePolys(lm,iw,ih);
  const expandBox=(box,rx,ry)=>{
   const w=box[2]-box[0],h=box[3]-box[1];
-  return [Math.max(1,Math.floor(box[0]-w*rx)),Math.max(1,Math.floor(box[1]-h*ry)),Math.min(iw-2,Math.ceil(box[2]+w*rx)),Math.min(ih-2,Math.ceil(box[3]+h*ry))];
+  return [Math.max(2,Math.floor(box[0]-w*rx)),Math.max(2,Math.floor(box[1]-h*ry)),Math.min(iw-3,Math.ceil(box[2]+w*rx)),Math.min(ih-3,Math.ceil(box[3]+h*ry))];
  };
- const eyeLOut=polys?expandBox(polys.eyeLBox,0.18,0.34):null;
- const eyeROut=polys?expandBox(polys.eyeRBox,0.18,0.34):null;
+ const eyeLOut=polys?expandBox(polys.eyeLBox,0.28,0.52):null;
+ const eyeROut=polys?expandBox(polys.eyeRBox,0.28,0.52):null;
  const irisCircle=idxs=>{
   if(!lm||lm.length<478)return null;
   const cx=lm[idxs[0]].x*iw,cy=lm[idxs[0]].y*ih;
@@ -13407,58 +13442,87 @@ function applyPortraitPartDetail(ctx,iw,ih,p,pd){
 
  const imgData=ctx.getImageData(0,0,iw,ih),sd=imgData.data;
  const orig=new Uint8ClampedArray(sd);
+ const n=iw*ih;
+ // Precompute luminance buffer once for fast multi-scale optical line sharpening
+ const lum=new Float32Array(n);
+ for(let i=0,z=0;i<n;i++,z+=4)lum[i]=0.299*orig[z]+0.587*orig[z+1]+0.114*orig[z+2];
+
+ // Resolution-adaptive multi-scale radii: r1 for fine lashes/strands, r2 for anatomical eye/hair contours
+ const minDim=Math.min(iw,ih);
+ const r1=clamp(Math.round(minDim/1500),1,3);
+ const r2=clamp(Math.round(minDim/620),2,6);
+ const pad=r2;
  const inBox=(x,y,b)=>b&&x>=b[0]&&x<=b[2]&&y>=b[1]&&y<=b[3];
 
- // Single-pass weighted mask restoration (zero extra full-res buffers)
- for(let y=1;y<ih-1;y++){
+ for(let y=pad;y<ih-pad;y++){
   const row=y*iw;
-  for(let x=1;x<iw-1;x++){
-   const z=(row+x)*4;
+  for(let x=pad;x<iw-pad;x++){
+   const pIdx=row+x;
+   const z=pIdx*4;
    const r0=orig[z],g0=orig[z+1],b0=orig[z+2];
-   const y0=0.299*r0+0.587*g0+0.114*b0;
-   const zL=(row+x-1)*4,zR=(row+x+1)*4,zU=(row-iw+x)*4,zD=(row+iw+x)*4;
-   const yL=0.299*orig[zL]+0.587*orig[zL+1]+0.114*orig[zL+2];
-   const yR=0.299*orig[zR]+0.587*orig[zR+1]+0.114*orig[zR+2];
-   const yU=0.299*orig[zU]+0.587*orig[zU+1]+0.114*orig[zU+2];
-   const yD=0.299*orig[zD]+0.587*orig[zD+1]+0.114*orig[zD+2];
-   const yAvg=(yL+yR+yU+yD)*0.25;
-   const hp=y0-yAvg;
-   const absHp=Math.abs(hp);
-   const span=Math.max(y0,yL,yR,yU,yD)-Math.min(y0,yL,yR,yU,yD);
+   const y0=lum[pIdx];
+
+   // Fine radius (r1) 4-neighbor high-pass + span
+   const yL1=lum[pIdx-r1],yR1=lum[pIdx+r1],yU1=lum[pIdx-r1*iw],yD1=lum[pIdx+r1*iw];
+   const hp1=y0-(yL1+yR1+yU1+yD1)*0.25;
+   const span1=Math.max(y0,yL1,yR1,yU1,yD1)-Math.min(y0,yL1,yR1,yU1,yD1);
+
    const mx=Math.max(r0,g0,b0);
    const hlGuard=mx>228?clamp((252-mx)/24,0.12,1):1;
 
-   // 1. Eye / Iris / Eyelash region (highest priority)
+   // 1. Eye / Eyelash / Iris anatomical line restoration (NO milky haze!)
    const nearEyeL=inBox(x,y,eyeLOut), nearEyeR=inBox(x,y,eyeROut);
    if(nearEyeL||nearEyeR){
+    const yL2=lum[pIdx-r2],yR2=lum[pIdx+r2],yU2=lum[pIdx-r2*iw],yD2=lum[pIdx+r2*iw];
+    const hp2=y0-(yL2+yR2+yU2+yD2)*0.25;
+    const span2=Math.max(y0,yL2,yR2,yU2,yD2)-Math.min(y0,yL2,yR2,yU2,yD2);
     const insideEye=(nearEyeL&&inPolyBox(x,y,polys.eyeL,polys.eyeLBox))||(nearEyeR&&inPolyBox(x,y,polys.eyeR,polys.eyeRBox));
     let deltaY=0;
-    // Non-generative backlit iris shadow lift (keeps central pupil & deep eyeliner anchored)
-    if(insideEye&&irisLift>0.01&&y0>14&&y0<126){
-     let irisW=clamp((y0-14)/20,0,1)*clamp((126-y0)/34,0,1);
+
+    // Multi-scale crisp line & eyelash sharpening (both fine r1 lashes & structural r2 eyelid/iris rim)
+    if(eyeAmt>0.01){
+     const scleraDamp=y0>195?clamp((244-y0)/49,0.22,1):1;
+     const abs1=Math.abs(hp1),abs2=Math.abs(hp2);
+     if(abs1>1.8&&span1>4.5){
+      const g1=(abs1-1.8)/(abs1-1.8+2.2);
+      deltaY+=hp1*(0.65+eyeAmt*1.35)*g1*scleraDamp;
+     }
+     if(abs2>2.5&&span2>7.0){
+      const g2=(abs2-2.5)/(abs2-2.5+3.5);
+      deltaY+=hp2*(0.32+eyeAmt*0.72)*g2*scleraDamp;
+     }
+     // Deepen dark lash/eyeliner/pupil edges slightly when hp2 < -3 for crisp contrast instead of washed gray
+     if(hp2<-3.0&&y0<95){
+      deltaY+=hp2*eyeAmt*0.22;
+     }
+    }
+
+    // Contrast-preserving iris texture recovery (lifts ONLY local iris highlights/fibers, keeps pupil & dark rim crisp)
+    if(insideEye&&irisLift>0.01&&y0>18&&y0<135){
+     let irisW=clamp((y0-18)/20,0,1)*clamp((135-y0)/38,0,1);
      const ic=nearEyeL?irisL:irisR;
      if(ic){
       const d=Math.hypot(x-ic.cx,y-ic.cy)/ic.r;
-      if(d<0.34&&y0<28)irisW*=0.12; // anchor dark pupil center
-      else if(d<=1.12)irisW*=1.25;
-      else irisW*=0.25; // sclera / corner
+      if(d<0.38&&y0<38)irisW=0; // keep pupil pure dark
+      else if(d<=1.08)irisW*=1.15;
+      else irisW*=0.15;
      }
-     deltaY+=irisLift*0.24*irisW*(128-y0);
+     // Only lift where there is real local brightness/texture above the dark base (avoids milky fog!)
+     if(irisW>0.05){
+      const texBoost=hp2>0?hp2*irisLift*0.55:0;
+      const gentleMid=irisLift*0.11*irisW*Math.max(0,115-y0)*(hp2>-2?1:0.2);
+      deltaY+=gentleMid+texBoost*irisW;
+     }
     }
-    // Crisp eye & eyelash micro-clarity without haloing sclera
-    if(eyeAmt>0.01&&absHp>2.2){
-     const scleraDamp=y0>195?clamp((245-y0)/50,0.22,1):1;
-     const edgeGate=clamp((absHp-2.2)/(absHp-2.2+2.6),0,1);
-     deltaY+=clamp(hp*(0.38+eyeAmt*1.08)*edgeGate*scleraDamp,-26,26);
-    }
+
+    deltaY=clamp(deltaY,-38,42);
     if(Math.abs(deltaY)>0.2){
      const dY=deltaY*hlGuard;
-     // Preserve chroma ratio when lifting iris so it doesn't turn washed-out gray
-     if(deltaY>0&&y0>12){
-      const sc=clamp((y0+dY)/y0,1,1.38);
-      sd[z]=clamp(Math.round(r0+(r0*sc-r0)*0.72+dY*0.28),0,255);
-      sd[z+1]=clamp(Math.round(g0+(g0*sc-g0)*0.72+dY*0.28),0,255);
-      sd[z+2]=clamp(Math.round(b0+(b0*sc-b0)*0.72+dY*0.28),0,255);
+     if(dY>0&&y0>15){
+      const sc=clamp((y0+dY)/y0,1,1.32);
+      sd[z]=clamp(Math.round(r0+(r0*sc-r0)*0.65+dY*0.35),0,255);
+      sd[z+1]=clamp(Math.round(g0+(g0*sc-g0)*0.65+dY*0.35),0,255);
+      sd[z+2]=clamp(Math.round(b0+(b0*sc-b0)*0.65+dY*0.35),0,255);
      }else{
       sd[z]=clamp(Math.round(r0+dY),0,255);
       sd[z+1]=clamp(Math.round(g0+dY),0,255);
@@ -13474,34 +13538,36 @@ function applyPortraitPartDetail(ctx,iw,ih,p,pd){
    const wBg=sampleMcMap(mc.bg,mc.w,mc.h,x,y,iw,ih);
    let deltaY=0;
 
-   // 2. Hair strand micro-restoration (gated to ignore flat dark shadow noise)
-   if(hairAmt>0.01&&wHair>0.28&&y0>12&&y0<238){
-    if(span>8&&absHp>2.6){
-     const flatGate=clamp((span-8)/14,0,1);
-     const softE=(absHp-2.6)/(absHp-2.6+2.8);
-     let dH=hp*(0.45+hairAmt*1.32)*flatGate*softE*wHair;
-     // Subtle dark-strand separation so backlit bangs don't clump
-     if(y0>18&&y0<98&&hp>3.2)dH+=hairAmt*0.18*hp*flatGate*wHair;
-     deltaY+=clamp(dH,-34,34);
-    }else if(span<7&&absHp<4.5&&skinProt>0.01){
-     // Calm flat shadow grain inside dark hair mass
-     deltaY-=hp*0.18*wHair;
+   // 2. Hair strand multi-scale line restoration (fine r1 + structural r2, gated against flat shadow noise)
+   if(hairAmt>0.01&&wHair>0.26&&y0>12&&y0<238){
+    const yL2=lum[pIdx-r2],yR2=lum[pIdx+r2],yU2=lum[pIdx-r2*iw],yD2=lum[pIdx+r2*iw];
+    const hp2=y0-(yL2+yR2+yU2+yD2)*0.25;
+    const span2=Math.max(y0,yL2,yR2,yU2,yD2)-Math.min(y0,yL2,yR2,yU2,yD2);
+    if(span1>7||span2>11){
+     const fg1=clamp((span1-7)/12,0,1), fg2=clamp((span2-10)/16,0,1);
+     const abs1=Math.abs(hp1), abs2=Math.abs(hp2);
+     let dH=0;
+     if(abs1>2.2)dH+=hp1*(0.52+hairAmt*1.25)*fg1*((abs1-2.2)/(abs1-2.2+2.4));
+     if(abs2>2.8)dH+=hp2*(0.28+hairAmt*0.62)*fg2*((abs2-2.8)/(abs2-2.8+3.6));
+     deltaY+=clamp(dH*wHair,-38,38);
+    }else if(span1<6&&Math.abs(hp1)<4.2&&skinProt>0.01){
+     deltaY-=hp1*0.16*wHair;
     }
    }
 
    // 3. Skin texture protection & gentle flat-area residual noise calm (excludes lips)
    if(skinProt>0.01&&wSkin>0.35&&wHair<0.45){
     const inLip=polys&&inPolyBox(x,y,polys.lips,polys.lipsBox);
-    if(!inLip&&span<12&&absHp<6.5){
-     const flatW=clamp((12-span)/9,0,1);
-     deltaY-=hp*0.32*skinProt*flatW*wSkin;
+    if(!inLip&&span1<11&&Math.abs(hp1)<6.0){
+     const flatW=clamp((11-span1)/8,0,1);
+     deltaY-=hp1*0.30*skinProt*flatW*wSkin;
     }
    }
 
    // 4. Flat background residual noise calm
-   if(bgCalm>0.01&&wBg>0.50&&span<9&&absHp<5.5){
-    const flatW=clamp((9-span)/7,0,1);
-    deltaY-=hp*0.28*bgCalm*flatW*wBg;
+   if(bgCalm>0.01&&wBg>0.50&&span1<9&&Math.abs(hp1)<5.5){
+    const flatW=clamp((9-span1)/7,0,1);
+    deltaY-=hp1*0.28*bgCalm*flatW*wBg;
    }
 
    if(Math.abs(deltaY)>0.2){
@@ -14567,33 +14633,42 @@ function applyStageLightRemoval(ctx,iw,ih,sl,segCanvas=null){
 
     if(str>0){
      const proj=okA*ca+okB*cb;
-     if(proj>0.004){
+     if(proj>0.006){
       const [H,S,L]=rgbToHsl(r,gr,b);
       const dh=Math.abs(hueDist(H,castHue));
-      const wHue=Math.exp(-(dh*dh)/(2*48*48));
-      const wSat=clamp((S-0.04)/0.16,0,1);
-      const wLum=clamp(L/0.10,0,1)*clamp((1-L)/0.05,0,1);
-      const isWarmSkin=(H>=8&&H<=38&&S>0.08&&S<0.58&&L>0.24&&L<0.90)?clamp(1-Math.abs(H-22)/18,0,1):0;
-      const isLip=(H>=344||H<=14)&&L>0.18&&L<0.56&&S>0.22&&S<0.75?0.65:0;
-      const guard=1-skP*Math.max(isWarmSkin*0.58,isLip*0.62);
-      const effW=clamp(wHue*wSat*wLum*str*guard,0,0.92);
+      // Tighter hue selectivity (30 deg) so nearby clothes/skin/lips don't wash out to gray
+      const wHue=Math.exp(-(dh*dh)/(2*30*30));
+      const wSat=clamp((S-0.08)/0.20,0,1);
+      const wLum=clamp(L/0.12,0,1)*clamp((1-L)/0.06,0,1);
+      const isWarmSkin=(H>=8&&H<=40&&S>0.08&&S<0.58&&L>0.22&&L<0.90)?clamp(1-Math.abs(H-22)/18,0,1):0;
+      const isLip=(H>=342||H<=16)&&L>0.16&&L<0.58&&S>0.20&&S<0.78?0.78:0;
+      const guard=1-skP*Math.max(isWarmSkin*0.76,isLip*0.80);
+      const effW=clamp(wHue*wSat*wLum*str*guard,0,0.82);
       if(effW>0.005){
-       okA-=ca*proj*effW*0.86;
-       okB-=cb*proj*effW*0.86;
-       if(isWarmSkin>0.2&&skP>0.1){
-        okA+=0.006*isWarmSkin*skP*effW;
-        okB+=0.011*isWarmSkin*skP*effW;
+       // Remove only cast axis component cleanly (0.68 cap) and preserve orthogonal natural color richness
+       const perpA=-cb, perpB=ca;
+       const perpProj=okA*perpA+okB*perpB;
+       okA-=ca*proj*effW*0.68;
+       okB-=cb*proj*effW*0.68;
+       // Subtle orthogonal chroma retention so removed cast doesn't look flat/gray
+       const keepRich=effW*0.14;
+       okA+=perpA*perpProj*keepRich;
+       okB+=perpB*perpProj*keepRich;
+       if(isWarmSkin>0.15&&skP>0.1){
+        okA+=0.008*isWarmSkin*skP*effW;
+        okB+=0.014*isWarmSkin*skP*effW;
        }
-       okL=clamp(okL-proj*effW*0.055,0,1);
+       okL=clamp(okL-proj*effW*0.032,0,1);
        touched=true;
       }
      }
     }
 
-    if(blk>0&&okL<0.36){
-     const wBlk=Math.pow(1-okL/0.36,1.85);
-     okL=Math.max(0,okL-wBlk*blk*0.105);
-     const tintCut=1-wBlk*blk*0.42;
+    if(blk>0&&okL<0.32){
+     const wBlk=Math.pow(1-okL/0.32,1.95);
+     okL=Math.max(0,okL-wBlk*blk*0.095);
+     // Keep natural dark chroma instead of crushing shadows to flat gray
+     const tintCut=1-wBlk*blk*0.22;
      okA*=tintCut;okB*=tintCut;
      touched=true;
     }
@@ -15815,8 +15890,25 @@ async function applyColorMatch(showToast=false){
   let srcMc=null, srcLm=null;
   try{srcMc=await computeMulticlassMasks(srcImg);}catch{}
   try{srcLm=await detectFaceLandmarksSafe(srcImg);}catch{}
-  const srcStats=analyzeImageColorStats(srcImg,faceBox,srcSeg,srcMc);
-  const srcRegionStats=extractSixRegionStats(srcImg,srcMc,srcLm);
+  // Pipeline Sync: if Stage Light Removal or Face Shadow Lift is active, analyze the post-cleaned image
+  // so Color Match & 6-part regional match never double-correct or wash out colors!
+  let statsImg=srcImg, statsTmpCv=null;
+  const hasPreSL=!!(p?.stageLight?.on&&((p.stageLight.strength||0)>0||(p.stageLight.rimAmt||0)>0||(p.stageLight.blackDepth||0)>0||(p.stageLight.strokes?.length||0)>0));
+  const hasPreFL=!!(p?.faceLightMask?.canvas&&(p.faceLightAmt??0)>0);
+  if(hasPreSL||hasPreFL){
+   const rw=srcImg.naturalWidth||srcImg.width, rh=srcImg.naturalHeight||srcImg.height;
+   const sc=Math.min(1,960/Math.max(rw,rh));
+   const tw=Math.max(32,Math.round(rw*sc)), th=Math.max(32,Math.round(rh*sc));
+   statsTmpCv=cv(tw,th);
+   const sg=statsTmpCv.getContext('2d',{willReadFrequently:true});
+   sg.drawImage(srcImg,0,0,tw,th);
+   if(hasPreFL)applyFaceShadowLift(sg,tw,th,p.faceLightMask.canvas,p.faceLightAmt,p.faceLightDenoise??45,p.faceLightCool??35);
+   if(hasPreSL)applyStageLightRemoval(sg,tw,th,p.stageLight,srcSeg||null);
+   statsImg=statsTmpCv;
+  }
+  const srcStats=analyzeImageColorStats(statsImg,faceBox,srcSeg,srcMc);
+  const srcRegionStats=extractSixRegionStats(statsImg,srcMc,srcLm);
+  if(statsTmpCv){statsTmpCv.width=statsTmpCv.height=1;}
   if(p){p.cmMc=srcMc;p.cmLm=srcLm;p.cmRegionStats=srcRegionStats;}
   CM.srcStats=srcStats;CM.srcId=p?.id||null;
   const bothMc=!!(srcMc&&CM.ref.stats?.hasMc);
