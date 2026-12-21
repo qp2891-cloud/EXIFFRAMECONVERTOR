@@ -12550,13 +12550,16 @@ async function runQuickNr(){
  gradeCache.clear();panelUI();paint(true);
  say(rec.label+' 감지'+(hasSeg?' (AI 인물 보호 ON)':'')+' · 색노이즈 '+rec.nrCol+' / 휘도 '+rec.nrLum+' / 선명도 +'+rec.sharp+' 적용!',3400);
 }
+function qkOrderBar(){
+ return '<div class="qkOrderBar"><span><b>추천 순서</b> ① 조명 제거 → ② 피부결 → ③ 색감 → ④ 화질·노이즈 → ⑤ 크롭</span><button type="button" class="plain" data-act="tips" style="font-size:11px;padding:2px 6px;white-space:nowrap;flex:none">TIPS</button></div>';
+}
 function quickPanel(){
  const pct=QK.strength,nrPct=QKNR.strength;
  return gradeHistBox()+
- stageLightPanel(photo())+
- skinRetouchPanel(photo())+
+ stageLightPanel(photo(),true)+
+ skinRetouchPanel(photo(),true)+
  block(title('③ 딸깍 색감 보정',QK.applied?btn('quickClear','초기화','RotateCcw','plain'):'')+
-  '<div class="qkOrderBar"><span><b>추천 순서</b> ① 조명 제거 → ② 피부결 → ③ 색감 → ④ 화질·노이즈 → ⑤ 크롭</span><button type="button" class="plain" data-act="tips" style="font-size:11px;padding:2px 6px;white-space:nowrap;flex:none">TIPS</button></div>'+
+  qkOrderBar()+
   (CM.ref
    ?('<div class="cmCard"><img class="cmThumb" src="'+CM.ref.thumb+'" alt=""><div class="cmInfo"><span class="cmName" title="'+esc(CM.ref.name)+'">'+esc(CM.ref.name)+'</span><div class="cmSwatches">'+CM.ref.swatches.map(c=>'<i style="background:'+c+'"></i>').join('')+'</div></div></div>'+
      cols(btn('cmOpen','다른 레퍼런스','Image','btn'),btn('quickRun',QK.applied?'다시 딸깍!':'딸깍 보정 실행','WandSparkles','btn primary')))
@@ -12568,7 +12571,8 @@ function quickPanel(){
      hint('<b>레퍼런스 컬러 매칭 + 얼굴 기준 자동 WB·피부톤</b>'+(QK.withAiFusion?' + <b>AI 노이즈·HD</b>':'')+'가 한 번에 적용됐어요.'))
    :hint('레퍼런스 사진을 올린 뒤 버튼 한 번이면 <b>컬러 매칭 + 자동 WB·피부톤</b>이 자동 실행됩니다. 위 옵션을 켜면 <b>AI 노이즈·HD 복원</b>까지 한 번에 이어서 실행해요.'))
  )+
- block(title('딸깍 AI 화질 · 노이즈',QKNR.applied?btn('quickNrClear','필터 해제','X','plain'):'')+
+ block(title('④ 딸깍 AI 화질 · 노이즈',QKNR.applied?btn('quickNrClear','필터 해제','X','plain'):'')+
+  qkOrderBar()+
   aiUnifiedPanelHtml()+
   '<div style="margin-top:10px">'+btn('quickNrRun',QKNR.applied?'일반 필터 다시 분석':'일반 필터 빠른 노이즈 분석','Sliders','btn')+'</div>'+
   (QKNR.applied&&QKNR.rec
@@ -12581,7 +12585,8 @@ function quickPanel(){
   const cropped=isPhotoCropped(p);
   const qRatios=['free','custom','1:1','4:5','3:4','16:9'];
   const statusLbl=r.aspect==='custom'?'자유 비율 ('+Math.round(r.cw??100)+'% × '+Math.round(r.ch??100)+'%)':r.aspect==='free'?(cropped?'확대 '+r.zoom+'%':'원본 그대로'):(r.aspect+(r.zoom>100?' · '+r.zoom+'%':''));
-  return block(title('딸깍 크롭',cropped||cropDrawMode?btn('resetCrop','크롭 초기화','RotateCcw','plain'):'')+
+  return block(title('⑤ 딸깍 크롭',cropped||cropDrawMode?btn('resetCrop','크롭 초기화','RotateCcw','plain'):'')+
+   qkOrderBar()+
    div('tags',qRatios.map(v=>btn('quickRatio',v==='free'?'원본':v==='custom'?'자유':v,'','tag '+(r.aspect===v?'active':''),v)).join(''))+
    (cropDrawMode
     ?(cols(btn('cropApply','크롭 적용','Check','btn primary'),btn('cropCancel','취소','X','btn'))+
@@ -14461,14 +14466,15 @@ function openTipsModal(){
  show('tips','보정 추천 작업순서 · TIPS',(isQk?(qkHtml+detailHtml):(detailHtml+qkHtml))+proTips);
 }
 
-function stageLightPanel(p){
+function stageLightPanel(p,isQuick=false){
  const sl=p?.stageLight;
  const on=!!sl?.on;
  const swCss=sl?.castRgb?('rgb('+sl.castRgb[0]+','+sl.castRgb[1]+','+sl.castRgb[2]+')'):'rgb(224,64,196)';
  const manCss='rgb('+slManualColor[0]+','+slManualColor[1]+','+slManualColor[2]+')';
  const presets=[['auto','자동'],['magenta','마젠타'],['red','레드'],['blue','블루'],['green','그린'],['yellow','옐로']];
  const strokeCnt=sl?.strokes?.length||0;
- return block(title('무대조명 · 색조명 제거',on?btn('stageLightClear','해제','X','plain'):'')+
+ return block(title((isQuick?'① ':'')+'무대조명 · 색조명 제거',on?btn('stageLightClear','해제','X','plain'):'')+
+  (isQuick?qkOrderBar():'')+
   cols(btn('stageLightAuto',on?'조명 재분석 · 자동 적용':'원클릭 자동 조명 제거','Sparkles',on?'btn active':'btn primary'),btn('slPickCast',slToolMode==='castPick'?'조명 색 찍는 중…':'조명 스포이드','WandSparkles',slToolMode==='castPick'?'btn active':'btn'))+
   '<div class="adjScopeRow" style="margin-top:6px">'+presets.map(([k,l])=>'<button type="button" class="adjScopeBtn'+((sl?.castMode||'auto')===k&&on?' on':'')+'" data-act="slCastPreset" data-v="'+k+'">'+l+'</button>').join('')+'</div>'+
   (on?('<div style="display:flex;align-items:center;gap:8px;margin:6px 0 4px;padding:6px 8px;border-radius:8px;background:rgba(148,163,184,.1);font-size:11.5px">'+
@@ -17150,10 +17156,11 @@ async function runAiSkinRetouch(){
   task(false);
  }
 }
-function skinRetouchPanel(p){
+function skinRetouchPanel(p,isQuick=false){
  const sr=p?.skinRetouch;
  const on=!!(sr?.on&&p?.skinRetouchMask?.canvas);
- return block(title('AI 피부결 보정 (자연 질감 유지)',on?btn('aiSkinRetouchClear','해제','X','plain'):'')+
+ return block(title((isQuick?'② ':'')+'AI 피부결 보정 (자연 질감 유지)',on?btn('aiSkinRetouchClear','해제','X','plain'):'')+
+  (isQuick?qkOrderBar():'')+
   btn('aiSkinRetouch',on?'피부 영역 재분석':'원클릭 AI 피부결 보정','Sparkles',on?'btn active':'btn primary')+
   (on?('<div class="adjScopeRow" style="margin-top:6px">'+
     '<button type="button" class="adjScopeBtn'+(sr.mode==='highpass'?' on':'')+'" data-act="srMode" data-v="highpass">자연 피부결 (반전 하이패스)</button>'+
