@@ -17291,8 +17291,8 @@ function applyFaceShadowLift(ctx,iw,ih,maskCv,amtPct,denoisePct=45,coolPct=35){
    if(sel*ma<0.003)continue;
    const r0=d[i]/255,g0=d[i+1]/255,b0=d[i+2]/255;
    const [L0,a0,b0_]=rgbToOklab(r0,g0,b0);
-   // Protect deep dark details (eyelashes, pupils, eyebrows, nostrils)
-   const featGuard=clamp((L0-0.16)/0.22,0.10,1);
+   // Keep deep eyeliner/lashes anchored while allowing backlit iris & eye detail to lift naturally
+   const featGuard=clamp((L0-0.08)/0.20,0.28,1);
    const a=clamp(ma*sel*featGuard,0,1);
    if(a<0.002)continue;
    let L=L0;
@@ -17322,18 +17322,18 @@ function applyFaceShadowLift(ctx,iw,ih,maskCv,amtPct,denoisePct=45,coolPct=35){
    }
   }
  }
- // Pass 3: Edge-preserving bilateral luminance denoise strictly on lifted shadow pixels
+ // Pass 3: Strict edge-protected bilateral denoise on flat skin + micro-clarity on eyes/bangs/lips
  if(liftedMap && dnAmt>0.01){
   const nPix=iw*ih;
   const orig=new Uint8ClampedArray(d);
   const lumArr=new Float32Array(nPix);
   for(let p=0,z=0;p<nPix;p++,z+=4)lumArr[p]=0.299*orig[z]+0.587*orig[z+1]+0.114*orig[z+2];
-  const sigma=14+dnAmt*24;
+  const sigma=9+dnAmt*13;
   const invS2=1/(2*sigma*sigma);
   const expLUT=new Float32Array(256);
   for(let k=0;k<256;k++)expLUT[k]=Math.exp(-(k*k)*invS2);
   const o0=-iw-1,o1=-iw,o2=-iw+1,o3=-1,o4=1,o5=iw-1,o6=iw,o7=iw+1;
-  const str=dnAmt*0.78;
+  const str=dnAmt*0.72;
   for(let y=1;y<ih-1;y++){
    const row=y*iw;
    for(let x=1;x<iw-1;x++){
@@ -17341,16 +17341,31 @@ function applyFaceShadowLift(ctx,iw,ih,maskCv,amtPct,denoisePct=45,coolPct=35){
     const lw=liftedMap[idx];
     if(lw<0.04)continue;
     const y0=lumArr[idx];
-    let sum=y0,wSum=1,yk,w;
-    yk=lumArr[idx+o0];w=expLUT[Math.abs(yk-y0)|0];sum+=yk*w;wSum+=w;
-    yk=lumArr[idx+o1];w=expLUT[Math.abs(yk-y0)|0];sum+=yk*w;wSum+=w;
-    yk=lumArr[idx+o2];w=expLUT[Math.abs(yk-y0)|0];sum+=yk*w;wSum+=w;
-    yk=lumArr[idx+o3];w=expLUT[Math.abs(yk-y0)|0];sum+=yk*w;wSum+=w;
-    yk=lumArr[idx+o4];w=expLUT[Math.abs(yk-y0)|0];sum+=yk*w;wSum+=w;
-    yk=lumArr[idx+o5];w=expLUT[Math.abs(yk-y0)|0];sum+=yk*w;wSum+=w;
-    yk=lumArr[idx+o6];w=expLUT[Math.abs(yk-y0)|0];sum+=yk*w;wSum+=w;
-    yk=lumArr[idx+o7];w=expLUT[Math.abs(yk-y0)|0];sum+=yk*w;wSum+=w;
-    const delta=(sum/wSum-y0)*lw*str;
+    const yU=lumArr[idx+o1],yL=lumArr[idx+o3],yR=lumArr[idx+o4],yD=lumArr[idx+o6];
+    const span=Math.max(y0,yU,yL,yR,yD)-Math.min(y0,yU,yL,yR,yD);
+    // High-contrast features (eyes, lashes, iris catchlight, lip/teeth edges, hair strands): zero denoise blur + gentle crispness restore
+    const edgeKeep=clamp((24-span)/12,0,1);
+    let delta=0;
+    if(edgeKeep>0.02){
+     let sum=y0,wSum=1,yk,w;
+     yk=lumArr[idx+o0];w=expLUT[Math.abs(yk-y0)|0];sum+=yk*w;wSum+=w;
+     yk=yU;w=expLUT[Math.abs(yk-y0)|0];sum+=yk*w;wSum+=w;
+     yk=lumArr[idx+o2];w=expLUT[Math.abs(yk-y0)|0];sum+=yk*w;wSum+=w;
+     yk=yL;w=expLUT[Math.abs(yk-y0)|0];sum+=yk*w;wSum+=w;
+     yk=yR;w=expLUT[Math.abs(yk-y0)|0];sum+=yk*w;wSum+=w;
+     yk=lumArr[idx+o5];w=expLUT[Math.abs(yk-y0)|0];sum+=yk*w;wSum+=w;
+     yk=yD;w=expLUT[Math.abs(yk-y0)|0];sum+=yk*w;wSum+=w;
+     yk=lumArr[idx+o7];w=expLUT[Math.abs(yk-y0)|0];sum+=yk*w;wSum+=w;
+     delta=(sum/wSum-y0)*lw*str*edgeKeep;
+    }
+    if(span>16){
+     const hiDiff=y0-(yU+yL+yR+yD)*0.25;
+     const edgeWeight=clamp((span-16)/16,0,1);
+     const z0=idx*4, mx=Math.max(orig[z0],orig[z0+1],orig[z0+2]);
+     const hlGuard=mx>225?clamp((250-mx)/25,0.1,1):1;
+     delta+=clamp(hiDiff*0.34*lw*edgeWeight*hlGuard,-16,16);
+    }
+    if(Math.abs(delta)<0.2)continue;
     const z=idx*4;
     d[z]=clamp(Math.round(orig[z]+delta),0,255);
     d[z+1]=clamp(Math.round(orig[z+1]+delta),0,255);
