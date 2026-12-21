@@ -12500,29 +12500,45 @@ function loadScriptOnce(url,timeoutMs=8000){
  });
 }
 
+async function urlExistsOk(url){
+ try{
+  const r=await fetch(url,{method:'HEAD',cache:'no-store'});
+  return r.ok;
+ }catch{return false;}
+}
+
 async function loadOrtWeb(){
  if(AI_NR.ort)return AI_NR.ort;
- if(window.ort){AI_NR.ort=window.ort;return AI_NR.ort;}
- let loadedFrom='';
+ let localOrtBase='';
+ let hasLocalWasm=false;
  if(location.protocol==='https:'||location.protocol==='http:'){
-  try{
-   await loadScriptOnce(AI_NR_ORT_LOCAL);
-   if(window.ort){loadedFrom='local';window.ort.env.wasm.wasmPaths='./ai-models/ort/';}
-  }catch{}
+  localOrtBase=new URL('./ai-models/ort/',location.href).href;
+  const [okJs,okMjs,okWasm]=await Promise.all([
+   urlExistsOk(localOrtBase+'ort.webgpu.min.js'),
+   urlExistsOk(localOrtBase+'ort-wasm-simd-threaded.jsep.mjs'),
+   urlExistsOk(localOrtBase+'ort-wasm-simd-threaded.jsep.wasm')
+  ]);
+  hasLocalWasm=okMjs&&okWasm;
+  if(!window.ort&&okJs){
+   try{await loadScriptOnce(localOrtBase+'ort.webgpu.min.js');}catch{}
+  }
  }
  if(!window.ort){
   try{
    await loadScriptOnce(AI_NR_ORT_CDN);
-   if(window.ort){loadedFrom='cdn';window.ort.env.wasm.wasmPaths=AI_NR_ORT_CDN_WASM;}
   }catch{
    throw new Error('ONNX Runtime Web 엔진을 불러오지 못했습니다 (오프라인 또는 네트워크 차단).');
   }
  }
  if(!window.ort)throw new Error('ONNX Runtime Web 초기화에 실패했습니다.');
- // Crucial for Cloudflare Workers without COOP/COEP headers: single-threaded WASM avoids SharedArrayBuffer errors
- if(!window.crossOriginIsolated){
-  try{window.ort.env.wasm.numThreads=1;}catch{}
- }
+ // Always use an ABSOLUTE URL for wasmPaths (relative paths break inside ES module dynamic import / Workers)
+ // and fall back to CDN wasmPaths automatically if local .mjs/.wasm is missing
+ const wasmBase=hasLocalWasm?localOrtBase:AI_NR_ORT_CDN_WASM;
+ try{
+  window.ort.env.wasm.wasmPaths=wasmBase;
+  window.ort.env.wasm.proxy=false;
+  if(!window.crossOriginIsolated)window.ort.env.wasm.numThreads=1;
+ }catch{}
  AI_NR.ort=window.ort;
  return AI_NR.ort;
 }
@@ -12579,14 +12595,17 @@ async function ensureAiNrSession(token){
  const ort=await loadOrtWeb();
  if(token!==AI_NR.runToken)throw new Error('CANCELLED');
  AI_NR.modelName=name;
- let session=null,provider='';
+ let session=null,provider='',firstErr='';
  // 1. Try WebGPU first
  if(navigator.gpu){
   try{
    AI_NR.progressText='WebGPU 세션 초기화 중…';updateLoupeAiBadge();
    session=await ort.InferenceSession.create(bytes,{executionProviders:['webgpu'],graphOptimizationLevel:'all'});
    provider='webgpu';
-  }catch(e){console.warn('[AI_NR] WebGPU init failed, falling back to WASM:',e);}
+  }catch(e){
+   firstErr=e?.message||String(e);
+   console.warn('[AI_NR] WebGPU init failed, falling back to WASM:',e);
+  }
  }
  // 2. Fallback to WASM
  if(!session){
@@ -12595,7 +12614,9 @@ async function ensureAiNrSession(token){
    session=await ort.InferenceSession.create(bytes,{executionProviders:['wasm'],graphOptimizationLevel:'all'});
    provider='wasm';
   }catch(e){
-   throw new Error('WebGPU/WASM 세션 생성 실패: '+(e?.message||'지원되지 않는 모델 형식'));
+   const msg=e?.message||String(e);
+   const detail=(/previous call to 'initWasm/i.test(msg)&&firstErr)?firstErr:msg;
+   throw new Error('WebGPU/WASM 세션 생성 실패: '+detail);
   }
  }
  if(token!==AI_NR.runToken){try{session.release?.()}catch{}throw new Error('CANCELLED');}
