@@ -1030,8 +1030,14 @@ body.light #rawModeBadge,body.light #mobRawBadge{
  margin-top:8px;padding:9px 10px;border-radius:10px;
  background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.1);
 }
-.aiNrHead{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px;flex-wrap:wrap}
+.aiNrHead{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:8px;flex-wrap:wrap}
 .aiNrHead strong{font-size:12px}
+.aiNrBox>.btn{width:100%;justify-content:center}
+.aiNrBox .field{margin-top:10px}
+.aiNrBox .field .row{margin-bottom:4px}
+.aiNrProtRow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;padding:6px 2px;min-height:34px;font-size:12px;line-height:1.35;color:var(--ink);cursor:pointer;border-top:1px solid rgba(148,163,184,.18);padding-top:10px}
+.aiNrProtRow span{flex:1;min-width:0}
+.aiNrProtRow input[type=checkbox]{flex:none;margin:0}
 .aiNrSubRow{display:flex;gap:6px;margin-top:6px}
 .aiNrSubRow .btn{flex:1;font-size:11px;padding:5px 6px}
 .aiNrMsg{margin-top:6px;font-size:11px;line-height:1.45;color:var(--muted)}
@@ -12415,10 +12421,12 @@ function drawAiWithSubjectProtect(ctx,aiCanvas,sx,sy,sw,sh,dx,dy,dw,dh,p,strengt
  const tw=Math.max(1,Math.round(dw)),th=Math.max(1,Math.round(dh));
  const tmp=cv(tw,th),tg=tmp.getContext('2d');
  tg.drawImage(aiCanvas,sx,sy,sw,sh,0,0,tw,th);
- // Apply mask alpha map: background keeps bgA, subject keeps fgA
+ // Apply softly feathered mask alpha map: background keeps bgA, subject keeps fgA (no hard hair/crown seam)
  const mCv=cv(tw,th),mg=mCv.getContext('2d',{willReadFrequently:true});
- const iw=p.w||aiCanvas.width,ih=p.h||aiCanvas.height;
+ const featherPx=Math.max(2,Math.round(Math.min(tw,th)*0.008));
+ mg.filter='blur('+featherPx+'px)';
  mg.drawImage(seg,0,0,seg.width,seg.height,0,0,tw,th);
+ mg.filter='none';
  const md=mg.getImageData(0,0,tw,th).data;
  const id=tg.getImageData(0,0,tw,th),td=id.data;
  for(let i=0;i<md.length;i+=4){
@@ -12451,9 +12459,9 @@ function aiNrPanelHtml(){
   btn(fullBtnAct,fullBtnLbl,'Sparkles',fullBtnCls)+
   (AI_NR.fullRunning?'<div style="margin-top:6px;height:6px;border-radius:999px;background:rgba(148,163,184,.25);overflow:hidden"><div style="height:100%;width:'+pct+'%;background:#10b981;transition:width .18s ease"></div></div>':'')+
   (AI_NR.enabled
-   ?('<div class="field" style="margin-top:7px"><div class="row"><span>AI 디노이즈 강도 (배경 기준)</span><b id="aiNrStrVal">'+AI_NR.strength+'%</b></div><input type="range" id="aiNrStrIn" min="0" max="100" step="1" value="'+AI_NR.strength+'" style="--fill:'+AI_NR.strength+'%"></div>'+
-     '<label class="setCheck" style="margin-top:6px;padding:4px 0;font-size:11.5px"><span>인물 디테일 보호 (얼굴·머리카락)</span><input type="checkbox" id="aiNrFgProtChk"'+(AI_NR.fgProtect?' checked':'')+'></label>'+
-     (AI_NR.fgProtect?'<div class="field" style="margin-top:4px"><div class="row"><span>인물 AI 강도 비율</span><b id="aiNrFgVal">'+AI_NR.fgRatio+'%</b></div><input type="range" id="aiNrFgIn" min="0" max="100" step="1" value="'+AI_NR.fgRatio+'" style="--fill:'+AI_NR.fgRatio+'%"></div>':''))
+   ?('<div class="field"><div class="row"><span>AI 디노이즈 강도 (배경 기준)</span><b id="aiNrStrVal">'+AI_NR.strength+'%</b></div><input type="range" id="aiNrStrIn" min="0" max="100" step="1" value="'+AI_NR.strength+'" style="--fill:'+AI_NR.strength+'%"></div>'+
+     '<label class="check aiNrProtRow"><span>인물 디테일 보호 (얼굴·머리카락)</span><input type="checkbox" id="aiNrFgProtChk"'+(AI_NR.fgProtect?' checked':'')+'></label>'+
+     (AI_NR.fgProtect?'<div class="field"><div class="row"><span>인물 AI 강도 비율</span><b id="aiNrFgVal">'+AI_NR.fgRatio+'%</b></div><input type="range" id="aiNrFgIn" min="0" max="100" step="1" value="'+AI_NR.fgRatio+'" style="--fill:'+AI_NR.fgRatio+'%"></div>':''))
    :'')+
   msgHtml+
  '</div>';
@@ -12756,6 +12764,7 @@ async function runAiFullImage(){
     AI_NR.progressText='인물 보호 마스크 생성 중…';updateLoupeAiBadge();
     const alphaCv=await computePersonAlphaCanvas(srcImg);
     p.segMask={id:++_segIdSeq,canvas:alphaCv};
+    if(p.bokehAmt==null)p.bokehAmt=0;
    }catch{}
   }
   AI_NR.status='ready';
@@ -12850,6 +12859,7 @@ $('panel')?.addEventListener('change',async e=>{
      say('인물 보호 마스크 생성 중…',1800);
      const alphaCv=await computePersonAlphaCanvas(srcImg);
      p.segMask={id:++_segIdSeq,canvas:alphaCv};
+     if(p.bokehAmt==null)p.bokehAmt=0;
     }
    }catch{}
   }
@@ -15368,8 +15378,12 @@ async function computeModnetAlphaCanvas(img){
  try{
   const iw=img.naturalWidth||img.width,ih=img.naturalHeight||img.height;
   const sz=512;
+  const scIn=Math.min(sz/iw,sz/ih);
+  const rw=Math.max(1,Math.round(iw*scIn)),rh=Math.max(1,Math.round(ih*scIn));
+  const ox=Math.floor((sz-rw)/2),oy=Math.floor((sz-rh)/2);
   const inCv=cv(sz,sz),inCtx=inCv.getContext('2d',{willReadFrequently:true});
   inCtx.drawImage(img,0,0,sz,sz);
+  inCtx.drawImage(img,ox,oy,rw,rh);
   const id=inCtx.getImageData(0,0,sz,sz).data;
   const plane=sz*sz;
   const tensor=new Float32Array(3*plane);
@@ -15395,7 +15409,7 @@ async function computeModnetAlphaCanvas(img){
   const tw=Math.max(32,Math.round(iw*sc)),th=Math.max(32,Math.round(ih*sc));
   const outCv=cv(tw,th),oCtx=outCv.getContext('2d');
   oCtx.imageSmoothingEnabled=true;
-  oCtx.drawImage(rawCv,0,0,tw,th);
+  oCtx.drawImage(rawCv,ox,oy,rw,rh,0,0,tw,th);
   inCv.width=inCv.height=1;rawCv.width=rawCv.height=1;
   return outCv;
  }finally{MODNET.inFlight=false;}
