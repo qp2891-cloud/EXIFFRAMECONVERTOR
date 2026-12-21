@@ -12422,7 +12422,10 @@ const AI_NR={
  runToken:0,
  localBytes:null,
  tileCache:null,       // { pid, iw, ih, tileX0, tileY0, tileSize, canvas, provider, ms }
- debounceTimer:0
+ debounceTimer:0,
+ inFlight:false,
+ pendingArgs:null,
+ initPromise:null
 };
 
 function aiNrBadgeState(){
@@ -12594,6 +12597,8 @@ async function fetchAiModelBytes(token){
 
 async function ensureAiNrSession(token){
  if(AI_NR.session)return AI_NR.session;
+ if(AI_NR.initPromise)return AI_NR.initPromise;
+ const p=(async()=>{
  AI_NR.status='loading';AI_NR.errorReason='';AI_NR.progressText='ONNX 런타임 준비 중…';
  updateLoupeAiBadge();panelUI();
  const {bytes,name}=await fetchAiModelBytes(token);
@@ -12631,6 +12636,9 @@ async function ensureAiNrSession(token){
  AI_NR.status='ready';
  AI_NR.progressText='';
  return session;
+ })();
+ AI_NR.initPromise=p;
+ try{return await p;}finally{if(AI_NR.initPromise===p)AI_NR.initPromise=null;}
 }
 
 function mirrorIdx(i,len){
@@ -12644,6 +12652,11 @@ function mirrorIdx(i,len){
 }
 
 async function runAiLoupeTile(srcImg,p,iw,ih,sx0,sy0,viewW,viewH){
+ if(AI_NR.inFlight){
+  AI_NR.pendingArgs=[srcImg,p,iw,ih,sx0,sy0,viewW,viewH];
+  return;
+ }
+ AI_NR.inFlight=true;
  const token=++AI_NR.runToken;
  try{
   const session=await ensureAiNrSession(token);
@@ -12714,27 +12727,46 @@ async function runAiLoupeTile(srcImg,p,iw,ih,sx0,sy0,viewW,viewH){
   renderLoupe();
   panelUI();
  }catch(err){
-  if(err?.message==='CANCELLED'||token!==AI_NR.runToken)return;
+  const emsg=err?.message||String(err||'');
+  if(emsg==='CANCELLED'||token!==AI_NR.runToken)return;
+  // ONNX Runtime Web throws "Session already started" if two run() calls overlap — retry with latest pending tile instead of failing!
+  if(/session already started/i.test(emsg)){
+   console.warn('[AI_NR] Overlapping session.run() detected; queueing retry.');
+   AI_NR.pendingArgs=[srcImg,p,iw,ih,sx0,sy0,viewW,viewH];
+   return;
+  }
   console.warn('[AI_NR] Fallback to General Mode:',err);
   clearAiTileCache();
+  AI_NR.pendingArgs=null;
   AI_NR.enabled=false;
   AI_NR.status='fallback';
   AI_NR.applied=false;
   AI_NR.progressText='';
-  AI_NR.errorReason=err?.message||'AI 모델 로딩 또는 추론 중 오류가 발생했습니다.';
+  AI_NR.errorReason=emsg||'AI 모델 로딩 또는 추론 중 오류가 발생했습니다.';
   updateLoupeAiBadge();
   renderLoupe();
   panelUI();
   say('AI 모델 로드 실패 → 일반 모드로 전환했습니다.',3400);
+ }finally{
+  AI_NR.inFlight=false;
+  const next=AI_NR.pendingArgs;
+  AI_NR.pendingArgs=null;
+  if(next&&AI_NR.enabled&&LOUPE.on&&AI_NR.status!=='fallback'){
+   setTimeout(()=>{if(AI_NR.enabled&&LOUPE.on&&!AI_NR.inFlight)runAiLoupeTile(...next);},60);
+  }
  }
 }
 
 function scheduleAiLoupeTile(srcImg,p,iw,ih,sx0,sy0,viewW,viewH){
+ if(AI_NR.inFlight){
+  AI_NR.pendingArgs=[srcImg,p,iw,ih,sx0,sy0,viewW,viewH];
+  return;
+ }
  clearTimeout(AI_NR.debounceTimer);
  AI_NR.debounceTimer=setTimeout(()=>{
   if(!AI_NR.enabled||!LOUPE.on)return;
   runAiLoupeTile(srcImg,p,iw,ih,sx0,sy0,viewW,viewH);
- },140);
+ },180);
 }
 
 async function toggleAiNr(force){
@@ -12742,6 +12774,7 @@ async function toggleAiNr(force){
  clearTimeout(AI_NR.debounceTimer);
  AI_NR.runToken++;
  if(!next){
+  AI_NR.pendingArgs=null;
   AI_NR.enabled=false;
   AI_NR.applied=false;
   if(AI_NR.status!=='fallback')AI_NR.status='idle';
@@ -12760,6 +12793,7 @@ async function toggleAiNr(force){
 
 function cancelAiNrRun(){
  clearTimeout(AI_NR.debounceTimer);
+ AI_NR.pendingArgs=null;
  AI_NR.runToken++;
  AI_NR.enabled=false;
  AI_NR.applied=false;
@@ -12937,7 +12971,7 @@ function renderLoupe(){
    if(segCrop)segCrop.width=segCrop.height=1;
   }
  }
- if(AI_NR.enabled&&!aiHit&&AI_NR.status!=='loading'&&AI_NR.status!=='fallback'){
+ if(AI_NR.enabled&&!aiHit&&AI_NR.status!=='loading'&&AI_NR.status!=='running'&&AI_NR.status!=='fallback'){
   scheduleAiLoupeTile(srcImg,p,iw,ih,sx0,sy0,viewW,viewH);
  }
  updateLoupeAiBadge();
