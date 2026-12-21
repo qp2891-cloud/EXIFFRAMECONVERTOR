@@ -10905,7 +10905,36 @@ $('pmPanel').addEventListener('change',e=>{
   pmInvalidate();pmSync();pmQueue()
  }
 });
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&PM.playing)pausePm()});
+let _resumeTimer=0;
+function recoverStageAfterResume(){
+ try{gradeCache.clear();}catch{}
+ try{
+  if(AI_NR.fullCache?.canvas&&AI_NR.fullCache?.imgData){
+   const fc=AI_NR.fullCache.canvas;
+   if(fc.width!==AI_NR.fullCache.w||fc.height!==AI_NR.fullCache.h){fc.width=AI_NR.fullCache.w;fc.height=AI_NR.fullCache.h;}
+   fc.getContext('2d')?.putImageData(AI_NR.fullCache.imgData,0,0);
+  }
+ }catch{}
+ try{
+  for(const ph of (S.photos||[])){
+   const sc=ph?.segMask?.canvas;
+   if(sc&&sc._imgData){
+    if(sc.width!==sc._imgData.width||sc.height!==sc._imgData.height){sc.width=sc._imgData.width;sc.height=sc._imgData.height;}
+    sc.getContext('2d')?.putImageData(sc._imgData,0,0);
+   }
+  }
+ }catch{}
+ if(photo()){fit();paint(true);}
+ clearTimeout(_resumeTimer);
+ _resumeTimer=setTimeout(()=>{try{gradeCache.clear();if(photo()){fit();paint(true);}}catch{}},220);
+}
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden){if(PM.playing)pausePm();}
+ else{recoverStageAfterResume();}
+});
+window.addEventListener('pageshow',()=>recoverStageAfterResume());
+$('preview')?.addEventListener('contextlost',e=>{e.preventDefault();});
+$('preview')?.addEventListener('contextrestored',()=>recoverStageAfterResume());
 document.addEventListener('fullscreenchange',()=>{if(pmActive())pmQueue()});
 
 // === Folder Photo Import + Pure-JS Animated WebP Muxer & GIF->WebP Converter ===
@@ -12756,7 +12785,7 @@ async function runAiFullImage(){
   oCtx.putImageData(outImg,0,0);
   if(AI_NR.fullCache?.canvas){try{AI_NR.fullCache.canvas.width=AI_NR.fullCache.canvas.height=1}catch{}}
   AI_NR.fullCache={
-   pid:p.id,seq:++AI_NR.fullSeq,canvas:outCv,w,h,
+   pid:p.id,seq:++AI_NR.fullSeq,canvas:outCv,imgData:outImg,w,h,
    provider:AI_NR.provider,ms:+(performance.now()-tAll).toFixed(1),tiles:total,tileSize
   };
   if(AI_NR.fgProtect&&!p.segMask?.canvas){
@@ -15410,6 +15439,7 @@ async function computeModnetAlphaCanvas(img){
   const outCv=cv(tw,th),oCtx=outCv.getContext('2d');
   oCtx.imageSmoothingEnabled=true;
   oCtx.drawImage(rawCv,ox,oy,rw,rh,0,0,tw,th);
+  try{outCv._imgData=oCtx.getImageData(0,0,tw,th);}catch{}
   inCv.width=inCv.height=1;rawCv.width=rawCv.height=1;
   return outCv;
  }finally{MODNET.inFlight=false;}
@@ -15459,6 +15489,7 @@ async function computePersonAlphaCanvas(img){
   const k=i*4;od[k]=255;od[k+1]=255;od[k+2]=255;od[k+3]=Math.round(s*255);
  }
  oCtx.putImageData(outId,0,0);
+ outCv._imgData=outId;
  rawCv.width=rawCv.height=1;upCv.width=upCv.height=1;inCv.width=inCv.height=1;
  return outCv;
 }
