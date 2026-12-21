@@ -16219,23 +16219,41 @@ function applyFaceShadowLift(ctx,iw,ih,maskCv,amtPct){
  if(amt<=0.005||!maskCv)return;
  const imgData=ctx.getImageData(0,0,iw,ih),d=imgData.data;
  const mCv=cv(iw,ih),mg=mCv.getContext('2d',{willReadFrequently:true});
- const fPx=Math.max(3,Math.round(Math.min(iw,ih)*0.012));
+ const fPx=Math.max(3,Math.round(Math.min(iw,ih)*0.014));
  mg.filter='blur('+fPx+'px)';
  mg.drawImage(maskCv,0,0,maskCv.width,maskCv.height,0,0,iw,ih);
  mg.filter='none';
  const md=mg.getImageData(0,0,iw,ih).data;
  mCv.width=mCv.height=1;
- // Pass 1: Estimate lit-skin reference luminance (80th percentile) so partial cast shadows
- // on one side of the face lift cleanly while sunlit cheeks stay untouched.
+ // Low-frequency (macro) illumination map: lift broad cast shadows while keeping
+ // pixel-level skin texture, pores, and micro-contrast 100% crisp (avoids flat HDR/beauty-filter look).
+ const lScale=Math.min(1,160/Math.max(iw,ih));
+ const lw=Math.max(16,Math.round(iw*lScale)),lh=Math.max(16,Math.round(ih*lScale));
+ const lCv=cv(lw,lh),lg=lCv.getContext('2d',{willReadFrequently:true});
+ const lBlur=Math.max(3,Math.round(Math.min(lw,lh)*0.055));
+ lg.filter='blur('+lBlur+'px)';
+ lg.drawImage(ctx.canvas,0,0,iw,ih,0,0,lw,lh);
+ lg.filter='none';
+ const ld=lg.getImageData(0,0,lw,lh).data;
+ lCv.width=lCv.height=1;
+ const macroLumAt=(px,py)=>{
+  const lx=Math.min(lw-1,(px*lw/iw)|0),ly=Math.min(lh-1,(py*lh/ih)|0);
+  const k=(ly*lw+lx)*4;
+  return (0.299*ld[k]+0.587*ld[k+1]+0.114*ld[k+2])/255;
+ };
+ // Pass 1: Estimate lit-skin reference luminance (80th percentile of macro luminance)
  const hist=new Uint32Array(256);
  let skinCnt=0;
- for(let i=0;i<d.length;i+=4){
-  if(md[i+3]<64)continue;
-  const lum=Math.round(0.299*d[i]+0.587*d[i+1]+0.114*d[i+2]);
-  hist[lum<0?0:lum>255?255:lum]++;
-  skinCnt++;
+ for(let y=0;y<ih;y++){
+  const rowOff=y*iw;
+  for(let x=0;x<iw;x++){
+   if(md[(rowOff+x)*4+3]<64)continue;
+   const ml=Math.round(macroLumAt(x,y)*255);
+   hist[ml<0?0:ml>255?255:ml]++;
+   skinCnt++;
+  }
  }
- let litLum=0.75;
+ let litLum=0.74;
  if(skinCnt>16){
   const target=skinCnt*0.80;
   let acc=0;
@@ -16244,49 +16262,46 @@ function applyFaceShadowLift(ctx,iw,ih,maskCv,amtPct){
    if(acc>=target){litLum=b/255;break;}
   }
  }
- // Floor at 0.72 so uniformly backlit dark faces still lift naturally
- const refLum=Math.max(litLum,0.72);
- // Pass 2: Photoshop Inverted-Luminosity Mask (1 - L) x Stacked Screen Blending (0..3 layers)
- // Screen(B, C) with opacity a: B_next = B + a * C * (1 - B)
- // Preserves deep dark features (eyelashes, pupils, eyebrows) and prevents highlight clipping.
- const layers=amt*3.0;
+ // Floor at 0.68 so uniformly backlit dark faces still lift gently without over-brightening
+ const refLum=Math.max(litLum,0.68);
+ // Pass 2: Optical OKLab Luminance-only Stacked Screen (0..2.2 layers)
+ // Preserves exact skin hue angle (no RGB channel shift / pastel beauty tint) and keeps directional depth.
+ const layers=amt*2.2;
  const fullPasses=Math.floor(layers);
  const fracPass=layers-fullPasses;
- for(let i=0;i<d.length;i+=4){
-  const ma=md[i+3]/255;
-  if(ma<0.02)continue;
-  const r0=d[i]/255,g0=d[i+1]/255,b0=d[i+2]/255;
-  const lum=0.299*r0+0.587*g0+0.114*b0;
-  // Inverted RGB luminosity selection (Ctrl+Click RGB -> Ctrl+Shift+I)
-  const invL=1-lum;
-  // Local shade emphasis: stronger on shaded cheek/under-eye/bangs shadow, gentle on lit skin
-  const relShade=clamp((refLum-lum)/Math.max(0.22,refLum),0,1);
-  const sel=invL*(0.42+0.58*Math.pow(relShade,0.85));
-  // Protect very dark non-skin details (eyelashes, pupils, nostrils) inside face mask
-  const featGuard=clamp((lum-0.04)/0.12,0.12,1);
-  const a=clamp(ma*sel*featGuard,0,1);
-  if(a<0.002)continue;
-  let r=r0,g=g0,b=b0;
-  for(let p=0;p<fullPasses;p++){
-   r+=a*r0*(1-r);
-   g+=a*g0*(1-g);
-   b+=a*b0*(1-b);
+ const depthAllowance=0.45+0.55*amt;
+ for(let y=0;y<ih;y++){
+  const rowOff=y*iw;
+  for(let x=0;x<iw;x++){
+   const i=(rowOff+x)*4;
+   const ma=md[i+3]/255;
+   if(ma<0.02)continue;
+   const mLum=macroLumAt(x,y);
+   const invL=1-mLum;
+   const relShade=clamp((refLum-mLum)/Math.max(0.22,refLum),0,1);
+   const sel=invL*(0.36+0.64*Math.pow(relShade,0.9));
+   if(sel*ma<0.003)continue;
+   const r0=d[i]/255,g0=d[i+1]/255,b0=d[i+2]/255;
+   const [L0,a0,b0_]=rgbToOklab(r0,g0,b0);
+   // Protect deep dark details (eyelashes, pupils, eyebrows, nostrils)
+   const featGuard=clamp((L0-0.16)/0.22,0.10,1);
+   const a=clamp(ma*sel*featGuard,0,1);
+   if(a<0.002)continue;
+   let L=L0;
+   for(let p=0;p<fullPasses;p++){L+=a*L0*(1-L);}
+   if(fracPass>0.001){L+=a*fracPass*L0*(1-L);}
+   // Preserve ~25% of natural directional shading so the face never flattens like phone HDR
+   const maxGain=(Math.max(0.06,(refLum-mLum)*0.72+0.06))*depthAllowance;
+   const dL=Math.min(L-L0,maxGain);
+   if(dL<=0.001)continue;
+   const Lnew=clamp(L0+dL,0,0.98);
+   // Optical chroma coupling: keep exact skin hue angle, slightly ease chroma as lightness rises
+   const cKeep=1-0.16*dL;
+   const [nr,ng,nb]=oklabToRgb(Lnew,a0*cKeep,b0_*cKeep);
+   d[i]=clamp(Math.round(nr*255),0,255);
+   d[i+1]=clamp(Math.round(ng*255),0,255);
+   d[i+2]=clamp(Math.round(nb*255),0,255);
   }
-  if(fracPass>0.001){
-   const af=a*fracPass;
-   r+=af*r0*(1-r);
-   g+=af*g0*(1-g);
-   b+=af*b0*(1-b);
-  }
-  // Subtle warmth compensation to counter slight desaturation on multi-pass Screen
-  const dl=(0.299*(r-r0)+0.587*(g-g0)+0.114*(b-b0));
-  if(dl>0.005){
-   r=clamp(r+dl*0.035,0,1);
-   b=clamp(b-dl*0.025,0,1);
-  }
-  d[i]=clamp(Math.round(r*255),0,255);
-  d[i+1]=clamp(Math.round(g*255),0,255);
-  d[i+2]=clamp(Math.round(b*255),0,255);
  }
  ctx.putImageData(imgData,0,0);
 }
@@ -16346,7 +16361,7 @@ async function runAiFaceShadow(){
   }
   checkpoint();
   p.faceLightMask={id:++_segIdSeq,canvas:maskCv};
-  if(p.faceLightAmt==null||p.faceLightAmt===0)p.faceLightAmt=55;
+  if(p.faceLightAmt==null||p.faceLightAmt===0)p.faceLightAmt=40;
   gradeCache.clear();panelUI();paint(true);
   say('['+modeTag+'] 얼굴 반사광 적용 완료! 슬라이더로 밝기를 자연스럽게 조절해 보세요.',3200);
  }catch(e){
