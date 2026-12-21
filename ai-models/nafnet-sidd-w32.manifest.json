@@ -1,0 +1,31 @@
+{
+  "modelName": "NAFNet-SIDD-width32 (FP16)",
+  "license": "MIT",
+  "source": "https://huggingface.co/tomfl/obscura-models (upstream: megvii-research/NAFNet)",
+  "input": {
+    "name": "input",
+    "dtype": "float32",
+    "layout": "NCHW",
+    "range": [
+      0,
+      1
+    ]
+  },
+  "output": {
+    "name": "output",
+    "dtype": "float32",
+    "layout": "NCHW",
+    "range": [
+      0,
+      1
+    ]
+  },
+  "totalBytes": 58957563,
+  "chunkLimitBytes": 20971520,
+  "sha256": "74bb136d6e78ebab8490c7db29b5bda37c270bd382a03990c66d9cc17271f581",
+  "parts": [
+    "nafnet-sidd-w32-fp16.onnx.part00",
+    "nafnet-sidd-w32-fp16.onnx.part01",
+    "nafnet-sidd-w32-fp16.onnx.part02"
+  ]
+}
