@@ -5691,7 +5691,7 @@ function task(on){
 }
 function progress(text,value){$('busyText').textContent=text;$('prog').value=value}
 function snapshot(){
- return {photos:S.photos.map(p=>({...p,m:{...p.m},origins:{...p.origins},crop:{...p.crop},masks:clone(p.masks||[]),adjMasks:clone(p.adjMasks||[]),redEyes:p.redEyes?clone(p.redEyes):null,stageLight:p.stageLight?clone(p.stageLight):null})),g:clone(S.g),lut:S.lut,matchState:{...CM,srcStats:CM.srcStats?clone(CM.srcStats):null},i:S.i,f:clone(S.f),c:clone(S.c),w:clone(S.w),logo:S.logo,logoName:S.logoName,co:S.co,tab:S.tab}
+ return {photos:S.photos.map(p=>({...p,m:{...p.m},origins:{...p.origins},crop:{...p.crop},masks:clone(p.masks||[]),adjMasks:clone(p.adjMasks||[]),redEyes:p.redEyes?clone(p.redEyes):null,stageLight:p.stageLight?clone(p.stageLight):null,skinRetouch:p.skinRetouch?clone(p.skinRetouch):null})),g:clone(S.g),lut:S.lut,matchState:{...CM,srcStats:CM.srcStats?clone(CM.srcStats):null},i:S.i,f:clone(S.f),c:clone(S.c),w:clone(S.w),logo:S.logo,logoName:S.logoName,co:S.co,tab:S.tab}
 }
 function checkpoint(key=''){
  const now=Date.now();
@@ -5924,7 +5924,9 @@ async function decode(file){
  }finally{URL.revokeObjectURL(u)}
 }
 function remember(p,img){cache.delete(p.id);cache.set(p.id,img);while(cache.size>5)cache.delete(cache.keys().next().value)}
+const failedPreviewReads=new WeakSet();
 function isDrawableAlive(d){
+ if(d instanceof HTMLCanvasElement&&canvasUnavailable(d))return false;
  return !!(d&&((d.naturalWidth>0&&d.naturalHeight>0)||(d.width>0&&d.height>0)));
 }
 function previewFor(p,priority=false){
@@ -5934,13 +5936,13 @@ function previewFor(p,priority=false){
   if(isDrawableAlive(cached))return cached;
   cache.delete(p.id);
  }
- if(priority&&!fetching.has(p.id)&&(p.rawBlob||p.file)){
+ if(priority&&!failedPreviewReads.has(p)&&!fetching.has(p.id)&&(p.rawBlob||p.file)){
   fetching.add(p.id);
   decode(p.rawBlob||p.file).then(img=>{
-   try{const r=resized(img,2100);if(isDrawableAlive(r))remember(p,r);}
+   try{const r=resized(img,2100);if(!isDrawableAlive(r))throw Error('미리보기를 만들지 못했습니다.');remember(p,r);}
    finally{img.close?.();}
    if(photo()===p||S.co){gradeCache.clear();paint(true);}
-  }).catch(e=>{if(p.src){restoreThumbFromSrc(p,true)}say(e.message);}).finally(()=>fetching.delete(p.id));
+  }).catch(e=>{failedPreviewReads.add(p);if(p.src){restoreThumbFromSrc(p,true)}say(e.message+' 맞춤을 눌러 다시 시도해 주세요.');}).finally(()=>fetching.delete(p.id));
  }
  if(isDrawableAlive(p._srcImg))return p._srcImg;
  return isDrawableAlive(p.thumb)?p.thumb:null;
@@ -6034,6 +6036,7 @@ function collageAsPhoto(l,i){
  return {...base,composite:true,w:l.width,h:l.height,crop:{rot:0,aspect:'free',x:50,y:50,zoom:100}};
 }
 function paintNow(){
+ if(_stageLost||canvasUnavailable(preview)){waitForPreviewContext();return}
  const p=photo(),out=$('preview');if(!p){$('dimensions').textContent='';out.width=out.height=1;return}
  const img=previewFor(p,true);
  try{
@@ -6770,6 +6773,9 @@ async function action(k,v,el=null){
  case 'cmExportCube':exportColorMatchCube();break;
  case 'aiFaceShadow':{await runAiFaceShadow();break}
  case 'aiFaceShadowClear':{const p=photo();if(p){checkpoint();p.faceLightMask=null;p.faceLightAmt=0;gradeCache.clear();panelUI();paint(true);say('얼굴 반사광을 해제했습니다.')}break}
+ case 'aiSkinRetouch':{await runAiSkinRetouch();break}
+ case 'aiSkinRetouchClear':{const p=photo();if(p){checkpoint();p.skinRetouchMask=null;p.skinRetouch=null;gradeCache.clear();panelUI();paint(true);say('AI 피부결 보정을 해제했습니다.')}break}
+ case 'srMode':{const p=photo();if(!p)break;checkpoint();const sr=ensureSkinRetouch(p);sr.mode=v==='gaussian'?'gaussian':'highpass';gradeCache.clear();panelUI();paint(true);break}
  case 'tips':{openTipsModal();break}
  case 'stageLightAuto':{await runAutoStageLight();break}
  case 'stageLightClear':{const p=photo();if(p&&p.stageLight){checkpoint();p.stageLight=null;slToolMode=null;slDrag=null;gradeCache.clear();panelUI();paint(true);say('무대조명 제거를 해제했습니다.')}break}
@@ -6849,7 +6855,7 @@ async function action(k,v,el=null){
  case 'undo':undo();break;case 'redo':undo(true);break;
  case 'compare':if(!S.co){compare=!compare;fileUI();paint()}break;
  case 'expand':{let full=document.body.classList.toggle('full');act('expand').innerHTML=ico(full?'Minimize':'Maximize');act('expand').title=full?'작게 보기 (Esc)':'크게 보기 (F)';resetView();paint();break}
- case 'in':setZoom(zoom*1.25);break;case 'out':setZoom(zoom/1.25);break;case 'fit':setZoom(1);break;
+ case 'in':setZoom(zoom*1.25);break;case 'out':setZoom(zoom/1.25);break;case 'fit':setZoom(1);if(_stageLost||failedPreviewReads.has(photo())||isPreviewCanvasBlank(preview))recoverStageAfterResume();break;
  case 'light':light(!document.body.classList.contains('light'));break;
  case 'help':help();break;
  case 'settings':openSettingsDialog();break;
@@ -7128,8 +7134,10 @@ $('stage').addEventListener('wheel',e=>{
  }
  setZoom(zoom*(e.deltaY<0?1.12:1/1.12));
 },{passive:false});
-const preview=$('preview');
-preview.addEventListener('dblclick',()=>{if(!isCropEditing()&&!adjDrawMode&&!compare&&!redEyePickMode&&!maskDrawMode)setZoom(zoom===1?Math.max(1.5,+preview.dataset.width/fitWidth):1)});
+let preview=$('preview');
+const previewBindings=[];
+function onPreview(...args){previewBindings.push(args);preview.addEventListener(...args)}
+onPreview('dblclick',()=>{if(!isCropEditing()&&!adjDrawMode&&!compare&&!redEyePickMode&&!maskDrawMode)setZoom(zoom===1?Math.max(1.5,+preview.dataset.width/fitWidth):1)});
 // Helper: map client pointer coords -> collage layout coordinates (even when EXIF frame is enabled!)
 function clientToCollagePt(e,l){
  const rect=preview.getBoundingClientRect();
@@ -7150,7 +7158,7 @@ function hitCollageCell(l,x,y){
  }
  return -1;
 }
-preview.addEventListener('pointerdown',e=>{
+onPreview('pointerdown',e=>{
  if(!photo()||busy||e.button!==0||(!S.co&&(compare||isCropEditing()||S.tab==='grade'&&(redEyePickMode||maskDrawMode||!!adjDrawMode))))return;
  const rect=preview.getBoundingClientRect();
  const coEditActive=S.co&&(S.c.editMode==='cut'||S.c.editMode==='shape'||S.c.editMode==='merge');
@@ -7260,7 +7268,7 @@ preview.addEventListener('pointerdown',e=>{
  }
  if(drag){drag.a=e.clientX;drag.b=e.clientY;preview.setPointerCapture(e.pointerId)}
 });
-preview.addEventListener('pointermove',e=>{
+onPreview('pointermove',e=>{
  if(!drag||!photo())return;
  const a=e.clientX-drag.a,b=e.clientY-drag.b;
  if(drag.type==='pan'){dx=drag.x+a;dy=drag.y+b;fit();return}
@@ -7312,7 +7320,7 @@ preview.addEventListener('pointermove',e=>{
  const x=Math.abs(drag.w)>.1?clamp(Math.round(drag.x-a*100/drag.w),0,100):drag.x,y=Math.abs(drag.h)>.1?clamp(Math.round(drag.y-b*100/drag.h),0,100):drag.y;
  if(drag.type==='cell')Object.assign(photo(),{cx:x,cy:y});else Object.assign(photo().crop,{x,y});paint()
 });
-for(const ev of ['pointerup','pointercancel','lostpointercapture'])preview.addEventListener(ev,()=>{
+for(const ev of ['pointerup','pointercancel','lostpointercapture'])onPreview(ev,()=>{
  if(drag?.type==='coCut'&&coCutLine){
   const ln=coCutLine;coCutLine=null;
   if(Math.hypot(ln.x2-ln.x1,ln.y2-ln.y1)>0.04)applyCollageCutLine(ln.x1,ln.y1,ln.x2,ln.y2);
@@ -10971,7 +10979,7 @@ $('pmPanel').addEventListener('change',e=>{
   pmInvalidate();pmSync();pmQueue()
  }
 });
-let _resumeTimer=0,_wasBgHidden=false,_lastResumeAt=0;
+
 function restoreThumbFromSrc(p,forcePaint=false){
  if(!p||!p.src)return;
  const im=new Image();
@@ -10986,89 +10994,108 @@ function restoreThumbFromSrc(p,forcePaint=false){
  };
  im.src=p.src;
 }
-function isPreviewCanvasBlank(el){
+// The 2D contextlost event MUST NOT be canceled: that disables native recovery.
+let _resumeTimer=0, _restoreWatch=0, _wasBgHidden=false, _stageLost=false;
+function canvasUnavailable(c){
+ try{const g=c?.getContext('2d');return !g||!!g.isContextLost?.()}catch{return true}
+}
+function isPreviewCanvasBlank(c){
+ if(!c||!c.width||!c.height||canvasUnavailable(c))return true;
  try{
-  if(!el||!el.width||!el.height)return true;
-  const ctx=el.getContext('2d',{willReadFrequently:true});
-  if(!ctx)return true;
-  const pts=[[0.5,0.5],[0.25,0.25],[0.75,0.25],[0.25,0.75],[0.75,0.75]];
-  for(const [rx,ry] of pts){
-   const px=ctx.getImageData(Math.floor(el.width*rx),Math.floor(el.height*ry),1,1).data;
-   if(px[3]>0)return false;
+  const g=c.getContext('2d');
+  for(const [x,y] of [[.5,.5],[.25,.25],[.75,.25],[.25,.75],[.75,.75]]){
+   if(g.getImageData(Math.floor(c.width*x),Math.floor(c.height*y),1,1).data[3])return false;
   }
   return true;
- }catch{return false;}
+ }catch{return false}
 }
-function recoverStageAfterResume(forceEvict=true){
- const now=Date.now();
- if(!forceEvict&&now-_lastResumeAt<400)return;
- _lastResumeAt=now;
- try{gradeCache.clear();}catch{}
- // Android/Samsung Internet can evict GPU-backed 2D canvas pixels while backgrounded
- // while keeping width/height > 0. Clear decoded preview cache and rebuild from File/src.
- if(forceEvict){
-  try{cache.clear();fetching.clear();}catch{}
-  try{if(typeof lastKey!=='undefined')lastKey='';}catch{}
-  try{
-   const out=$('preview');
-   if(out){out.width=1;out.height=1;}
-  }catch{}
- }
+function restoreStoredPixels(c,data){
+ if(!c||!data)return c;
  try{
-  if(AI_NR.fullCache?.canvas&&AI_NR.fullCache?.imgData){
-   const fc=AI_NR.fullCache.canvas;
-   if(fc.width!==AI_NR.fullCache.w||fc.height!==AI_NR.fullCache.h){fc.width=AI_NR.fullCache.w;fc.height=AI_NR.fullCache.h;}
-   fc.getContext('2d')?.putImageData(AI_NR.fullCache.imgData,0,0);
-  }
-  if(AI_HD.fullCache?.canvas&&AI_HD.fullCache?.imgData){
-   const hc=AI_HD.fullCache.canvas;
-   if(hc.width!==AI_HD.fullCache.w||hc.height!==AI_HD.fullCache.h){hc.width=AI_HD.fullCache.w;hc.height=AI_HD.fullCache.h;}
-   hc.getContext('2d')?.putImageData(AI_HD.fullCache.imgData,0,0);
-  }
- }catch{}
- try{
-  for(const ph of (S.photos||[])){
-   const sc=ph?.segMask?.canvas;
-   if(sc&&sc._imgData){
-    if(sc.width!==sc._imgData.width||sc.height!==sc._imgData.height){sc.width=sc._imgData.width;sc.height=sc._imgData.height;}
-    sc.getContext('2d')?.putImageData(sc._imgData,0,0);
+  if(c.width===data.width&&c.height===data.height&&!isPreviewCanvasBlank(c))return c;
+  const dst=canvasUnavailable(c)?cv(data.width,data.height):c;
+  if(dst.width!==data.width||dst.height!==data.height){dst.width=data.width;dst.height=data.height;}
+  if(canvasUnavailable(dst))return c;
+  dst.getContext('2d').putImageData(data,0,0);
+  if(c._imgData)dst._imgData=data;
+  return dst;
+ }catch{return c}
+}
+function waitForPreviewContext(){
+ _stageLost=true;
+ if(document.hidden||_restoreWatch)return;
+ _restoreWatch=setTimeout(()=>{
+  _restoreWatch=0;
+  if(document.hidden||!_stageLost)return;
+  // Some browsers restore without a callback. Only replace a still unusable surface.
+  if(canvasUnavailable(preview)){
+   const next=preview.cloneNode(false);
+   next.width=next.height=1;
+   if(canvasUnavailable(next)){
+    say('미리보기 메모리가 부족해요. 다른 앱을 닫고 맞춤을 눌러 다시 시도해 주세요.',5000);
+    return;
    }
-   const fc2=ph?.faceLightMask?.canvas;
-   if(fc2&&fc2._imgData){
-    if(fc2.width!==fc2._imgData.width||fc2.height!==fc2._imgData.height){fc2.width=fc2._imgData.width;fc2.height=fc2._imgData.height;}
-    fc2.getContext('2d')?.putImageData(fc2._imgData,0,0);
+   for(const args of previewBindings){
+    preview.removeEventListener(...args);
+    next.addEventListener(...args);
    }
-   if(forceEvict&&ph?.src)restoreThumbFromSrc(ph,ph===photo());
+   preview.replaceWith(next);
+   preview=next;
   }
- }catch{}
- const cur=photo();
- if(cur){
-  if(forceEvict&&(cur.rawBlob||cur.file)){
-   // Kick off fresh full-res re-decode from original File/Blob
-   previewFor(cur,true);
-  }
-  fit();paint(true);
- }
+  _stageLost=false;
+  recoverStageAfterResume();
+ },1500);
+}
+function recoverStageAfterResume(){
+ if(document.hidden)return;
  clearTimeout(_resumeTimer);
  _resumeTimer=setTimeout(()=>{
-  try{
-   gradeCache.clear();
-   const p=photo();
-   if(p){
-    if(!cache.has(p.id)&&(p.rawBlob||p.file))previewFor(p,true);
-    fit();paint(true);
+  if(document.hidden)return;
+  if(_stageLost||canvasUnavailable(preview)){waitForPreviewContext();return}
+  const cur=photo();if(!cur)return;
+  // Keep healthy sources and all pending file reads. Only a lost source needs decoding.
+  gradeCache.clear();
+  lastKey='';
+  for(const [id,c] of cache){
+   if(c instanceof HTMLCanvasElement&&isPreviewCanvasBlank(c))cache.delete(id);
+  }
+  for(const tool of [AI_NR,AI_HD]){
+   const fc=tool.fullCache;
+   if(fc?.canvas&&fc.imgData)fc.canvas=restoreStoredPixels(fc.canvas,fc.imgData);
+  }
+  for(const ph of S.photos){
+   for(const m of [ph.segMask,ph.faceLightMask]){
+    if(m?.canvas?._imgData)m.canvas=restoreStoredPixels(m.canvas,m.canvas._imgData);
    }
-  }catch{}
- },280);
+   if((ph===cur||S.co)&&ph.src&&ph.thumb instanceof HTMLCanvasElement&&isPreviewCanvasBlank(ph.thumb)){
+    restoreThumbFromSrc(ph,ph===cur||S.co);
+   }
+  }
+  failedPreviewReads.delete(cur);
+  if(queued){cancelAnimationFrame(queued);queued=0}
+  paint(true);
+ },48);
 }
-document.addEventListener('visibilitychange',()=>{
- if(document.hidden){_wasBgHidden=true;if(PM.playing)pausePm();}
- else{recoverStageAfterResume(true);_wasBgHidden=false;}
+function suspendPreview(){
+ _wasBgHidden=true;
+ clearTimeout(_resumeTimer);clearTimeout(_restoreWatch);_restoreWatch=0;
+ if(PM.playing)pausePm();
+}
+function resumePreview(){
+ if(document.hidden)return;
+ _wasBgHidden=false;
+ recoverStageAfterResume();
+}
+document.addEventListener('visibilitychange',()=>document.hidden?suspendPreview():resumePreview());
+window.addEventListener('pagehide',suspendPreview);
+window.addEventListener('pageshow',e=>{if(e.persisted||_wasBgHidden||_stageLost)resumePreview()});
+window.addEventListener('focus',()=>{
+ if(!document.hidden&&(_wasBgHidden||_stageLost||isPreviewCanvasBlank(preview)))resumePreview();
 });
-window.addEventListener('pageshow',e=>{recoverStageAfterResume(!!e.persisted||_wasBgHidden||isPreviewCanvasBlank($('preview')));_wasBgHidden=false;});
-window.addEventListener('focus',()=>{if(_wasBgHidden||isPreviewCanvasBlank($('preview'))){recoverStageAfterResume(true);_wasBgHidden=false;}});
-$('preview')?.addEventListener('contextlost',e=>{e.preventDefault();});
-$('preview')?.addEventListener('contextrestored',()=>recoverStageAfterResume(true));
+onPreview('contextlost',()=>{waitForPreviewContext()});
+onPreview('contextrestored',()=>{
+ clearTimeout(_restoreWatch);_restoreWatch=0;_stageLost=false;resumePreview();
+});
 
 // === Universal Tap-to-Type Inline Numeric Input (0.1 precision) for ALL Sliders ===
 (function initSliderInlineTyping(){
@@ -12527,8 +12554,9 @@ function quickPanel(){
  const pct=QK.strength,nrPct=QKNR.strength;
  return gradeHistBox()+
  stageLightPanel(photo())+
- block(title('② 딸깍 색감 보정',QK.applied?btn('quickClear','초기화','RotateCcw','plain'):'')+
-  '<div class="qkOrderBar"><span><b>추천 순서</b> ① 조명 제거 → ② 색감 → ③ 화질·노이즈 → ④ 크롭</span><button type="button" class="plain" data-act="tips" style="font-size:11px;padding:2px 6px;white-space:nowrap;flex:none">TIPS</button></div>'+
+ skinRetouchPanel(photo())+
+ block(title('③ 딸깍 색감 보정',QK.applied?btn('quickClear','초기화','RotateCcw','plain'):'')+
+  '<div class="qkOrderBar"><span><b>추천 순서</b> ① 조명 제거 → ② 피부결 → ③ 색감 → ④ 화질·노이즈 → ⑤ 크롭</span><button type="button" class="plain" data-act="tips" style="font-size:11px;padding:2px 6px;white-space:nowrap;flex:none">TIPS</button></div>'+
   (CM.ref
    ?('<div class="cmCard"><img class="cmThumb" src="'+CM.ref.thumb+'" alt=""><div class="cmInfo"><span class="cmName" title="'+esc(CM.ref.name)+'">'+esc(CM.ref.name)+'</span><div class="cmSwatches">'+CM.ref.swatches.map(c=>'<i style="background:'+c+'"></i>').join('')+'</div></div></div>'+
      cols(btn('cmOpen','다른 레퍼런스','Image','btn'),btn('quickRun',QK.applied?'다시 딸깍!':'딸깍 보정 실행','WandSparkles','btn primary')))
@@ -13991,6 +14019,7 @@ block(title('색감 보정',btn('gradeReset','초기화','RotateCcw','plain'))+
   range('g.sat','채도',-100,100,1,'')+
   hint('<b>Space</b>를 누르고 있으면 전체 원본↔보정본으로 즉시 전환되고, 상단 <b>원본 비교</b>를 클릭하면 좌우 분할 슬라이드로 비교할 수 있어요.'))+
  stageLightPanel(p)+
+ skinRetouchPanel(p)+
  block(title('디테일 · 노이즈 · 비네팅',btn('detailReset','초기화','RotateCcw','plain'))+
   btn('gradeNrAuto','노이즈 자동 분석 · 추천값 적용','Sparkles','btn')+
   aiUnifiedPanelHtml()+
@@ -14401,19 +14430,20 @@ async function runAutoStageLight(keepMode=false){
 function openTipsModal(){
  const isQk=!!S.quickMode;
  const qkHtml='<div class="tipsSec'+(isQk?' hl':'')+'">'+
-  '<h4>✨ 딸깍 보정 추천 순서 (초보자용 ① → ④)'+(isQk?' <span style="font-size:11px;color:#60a5fa">(현재 모드)</span>':'')+'</h4>'+
+  '<h4>✨ 딸깍 보정 추천 순서 (초보자용 ① → ⑤)'+(isQk?' <span style="font-size:11px;color:#60a5fa">(현재 모드)</span>':'')+'</h4>'+
   '<ol class="tipsSteps">'+
-   '<li><span class="tipsNum">1</span><div><b>조명 제거 (색조명이 있을 때만)</b> — 마젠타·레드·블루 등 강한 무대조명이나 안개가 있으면 <b>가장 먼저</b> 실행하세요. 색피폭을 먼저 빼야 다음 색감 매칭과 피부톤이 틀어지지 않습니다.</div></li>'+
-   '<li><span class="tipsNum">2</span><div><b>색감 (딸깍 보정)</b> — 원하는 분위기의 레퍼런스 사진을 올리고 <b>딸깍 보정 실행</b>을 누르세요. 컬러 매칭 + 얼굴 기준 자동 WB·피부톤이 한 번에 적용됩니다.</div></li>'+
-   '<li><span class="tipsNum">3</span><div><b>화질 · 노이즈</b> — 고감도 노이즈나 흔들림·압축 뭉개짐이 보이면 <b>AI 노이즈 + HD 자동 복원</b>을 실행하세요. (<b>인물 디테일 보호</b> 체크 권장)</div></li>'+
-   '<li><span class="tipsNum">4</span><div><b>크롭 · 저장</b> — 구도를 정리한 뒤 상단 <b>저장</b> 버튼으로 내보내면 끝!</div></li>'+
+   '<li><span class="tipsNum">1</span><div><b>조명 제거 (색조명이 있을 때만)</b> — 마젠타·레드·블루 등 강한 무대조명이나 안개가 있으면 <b>가장 먼저</b> 실행하세요. 색피폭을 먼저 빼야 다음 피부결과 색감 매칭이 틀어지지 않습니다.</div></li>'+
+   '<li><span class="tipsNum">2</span><div><b>피부결 (AI 피부결 보정)</b> — <b>원클릭 AI 피부결 보정</b>으로 눈·코·입·머리카락을 자동 보호하고 얼굴·목·팔 잔요철만 자연스럽게 정돈합니다. (모공 유지·그레인 복원 자동 포함)</div></li>'+
+   '<li><span class="tipsNum">3</span><div><b>색감 (딸깍 보정)</b> — 원하는 분위기의 레퍼런스 사진을 올리고 <b>딸깍 보정 실행</b>을 누르세요. 컬러 매칭 + 얼굴 기준 자동 WB·피부톤이 한 번에 적용됩니다.</div></li>'+
+   '<li><span class="tipsNum">4</span><div><b>화질 · 노이즈</b> — 고감도 노이즈나 흔들림·압축 뭉개짐이 보이면 <b>AI 노이즈 + HD 자동 복원</b>을 실행하세요. (<b>인물 디테일 보호</b> 체크 권장)</div></li>'+
+   '<li><span class="tipsNum">5</span><div><b>크롭 · 저장</b> — 구도를 정리한 뒤 상단 <b>저장</b> 버튼으로 내보내면 끝!</div></li>'+
   '</ol>'+
  '</div>';
  const detailHtml='<div class="tipsSec'+(!isQk?' hl':'')+'">'+
   '<h4>🎛️ 프레임/보정 (상세 모드) 추천 순서 (1 → 6)'+(!isQk?' <span style="font-size:11px;color:#60a5fa">(현재 모드)</span>':'')+'</h4>'+
   '<ol class="tipsSteps">'+
    '<li><span class="tipsNum">1</span><div><b>조명 제거</b> — 무대 색조명·안개를 가장 먼저 중화하고, 머리카락·옷에 남은 스팟만 <b>자동 주변색 브러시</b>로 1~2회 마무리합니다.</div></li>'+
-   '<li><span class="tipsNum">2</span><div><b>얼굴 반사광 · 적목</b> — 얼굴 그늘 완화(AI 얼굴 반사광)와 적목·캐치라이트 보정을 먼저 정리합니다.</div></li>'+
+   '<li><span class="tipsNum">2</span><div><b>얼굴 반사광 · 피부결 · 적목</b> — 얼굴 그늘 완화, <b>AI 피부결 보정(반전 하이패스/질감 복원)</b>, 적목·캐치라이트를 먼저 정리합니다.</div></li>'+
    '<li><span class="tipsNum">3</span><div><b>색감 매칭 · 기본 색감 · LUT</b> — 레퍼런스 컬러 매칭 후 노출·대비·하이라이트·피부톤을 다듬습니다.</div></li>'+
    '<li><span class="tipsNum">4</span><div><b>디테일 · AI 노이즈/HD</b> — 노이즈 제거와 HD 디테일 복원으로 질감을 살립니다.</div></li>'+
    '<li><span class="tipsNum">5</span><div><b>부분 보정 · 배경 아웃포커싱</b> — 필요한 영역만 국부 밝기·배경 블러로 시선을 모읍니다.</div></li>'+
@@ -14820,13 +14850,14 @@ function getGradedImage(img,p){
  const hasBokeh=!!(p?.segMask&&(p.bokehAmt??45)>0);
  const hasFaceLight=!!(p?.faceLightMask?.canvas&&(p.faceLightAmt??0)>0);
  const hasStageLight=!!(p?.stageLight?.on&&((p.stageLight.strength||0)>0||(p.stageLight.rimAmt||0)>0||(p.stageLight.blackDepth||0)>0||(p.stageLight.strokes?.length||0)>0));
+ const hasSkinRetouch=!!(p?.skinRetouch?.on&&p?.skinRetouchMask?.canvas&&((p.skinRetouch.amt||0)>0||(p.skinRetouch.grain||0)>0));
  const hasRedEye=!!(p?.redEyes?.some(s=>!s.off&&(((s.amt??p.redEyeAmt??100)>0)||((s.clAmt??p.clAmt??0)>0))));
  const hasAiNrBase=(typeof hasActiveFullAi==='function'&&hasActiveFullAi(p));
  const hasAiHdBase=(typeof hasActiveAiHd==='function'&&hasActiveAiHd(p));
  const hasAiFull=hasAiNrBase&&(AI_NR.strength??0)>0;
  const hasAiHd=hasAiHdBase&&(AI_HD.strength??0)>0;
  const useAiFusion=hasAiNrBase&&hasAiHdBase&&AI_HD.fullCache.basedOnDenoise&&((AI_NR.strength??0)>0||(AI_HD.strength??0)>0);
- if(!hasColor&&!hasLut&&!masks.length&&!adjMasks.length&&!hasBokeh&&!hasRedEye&&!hasAiFull&&!hasAiHd&&!hasFaceLight&&!hasStageLight)return img;
+ if(!hasColor&&!hasLut&&!masks.length&&!adjMasks.length&&!hasBokeh&&!hasRedEye&&!hasAiFull&&!hasAiHd&&!hasFaceLight&&!hasStageLight&&!hasSkinRetouch)return img;
  if(_fastDrag&&img)img=getDragProxy(img);
  const baseW=img.width||img.naturalWidth,baseH=img.height||img.naturalHeight;
  const upHd=hasAiHd&&!_fastDrag&&AI_HD.fullCache.w>baseW;
@@ -14834,7 +14865,7 @@ function getGradedImage(img,p){
  const layerVals=l=>GRADE_LAYER_KEYS.map(k=>l[k]||0).join(',');
  const eyeKey=hasRedEye?((p.redEyeId||1)+':'+(p.redEyeAmt??100)+':'+(p.irisLight??20)+':'+(p.clStyle??'natural')+','+(p.clAmt??0)+','+(p.clSize??100)+','+(p.clAng??315)+','+(p.clWarm??5)+':'+p.redEyes.map(s=>(s.off?0:1)+','+(s.amt??'')+','+(s.glint??'')+','+(s.scale??1)+','+(s.dx??0)+','+(s.dy??0)+','+(s.clStyle??'')+','+(s.clAmt??'')+','+(s.clSize??'')+','+(s.clAng??'')+','+(s.clWarm??'')).join('|')):'';
  const adjKey=adjMasks.length?JSON.stringify(adjMasks.map(m=>[m.id,m.type,m.inv,m.feather,m.brushSize,m.cx,m.cy,m.rx,m.ry,m.pts?.length||0,m.exp,m.con,m.high,m.shad,m.sat,m.temp,m.sharp])):'';
- const key=(p?.id||0)+':'+iw+'x'+ih+':'+(hasAiFull?('aif:'+AI_NR.fullCache.seq+':'+AI_NR.strength+':'+(AI_NR.fgProtect&&p?.segMask?('fg'+AI_NR.fgRatio+'_'+p.segMask.id):'all')):'')+':'+(hasAiHd?('aihd:'+AI_HD.fullCache.seq+':'+AI_HD.strength):'')+':'+layerVals(g)+':'+(hasFg?layerVals(fgLayer):'')+':'+(hasBg?layerVals(bgLayer):'')+':'+[g.lutPreset,g.lutAmt,S.lut?.name||''].join(',')+':'+(g.nrAiProtect?1:0)+':'+((hasBokeh||hasFg||hasBg||g.nrAiProtect)&&p?.segMask?(p.segMask.id+':'+(p.bokehAmt??45)):'')+':'+(hasFaceLight?('fl:'+p.faceLightMask.id+':'+p.faceLightAmt):'')+':'+(hasStageLight?('sl:'+p.stageLight.castHue+','+p.stageLight.strength+','+p.stageLight.rimAmt+','+p.stageLight.blackDepth+','+p.stageLight.skinProt+','+(p.stageLight.strokes?.map(s=>s.id+':'+s.opacity+':'+s.pts.length).join('|')||'')):'')+':'+eyeKey+':'+adjKey+':'+JSON.stringify(masks);
+ const key=(p?.id||0)+':'+iw+'x'+ih+':'+(hasAiFull?('aif:'+AI_NR.fullCache.seq+':'+AI_NR.strength+':'+(AI_NR.fgProtect&&p?.segMask?('fg'+AI_NR.fgRatio+'_'+p.segMask.id):'all')):'')+':'+(hasAiHd?('aihd:'+AI_HD.fullCache.seq+':'+AI_HD.strength):'')+':'+layerVals(g)+':'+(hasFg?layerVals(fgLayer):'')+':'+(hasBg?layerVals(bgLayer):'')+':'+[g.lutPreset,g.lutAmt,S.lut?.name||''].join(',')+':'+(g.nrAiProtect?1:0)+':'+((hasBokeh||hasFg||hasBg||g.nrAiProtect)&&p?.segMask?(p.segMask.id+':'+(p.bokehAmt??45)):'')+':'+(hasFaceLight?('fl:'+p.faceLightMask.id+':'+p.faceLightAmt):'')+':'+(hasStageLight?('sl:'+p.stageLight.castHue+','+p.stageLight.strength+','+p.stageLight.rimAmt+','+p.stageLight.blackDepth+','+p.stageLight.skinProt+','+(p.stageLight.strokes?.map(s=>s.id+':'+s.opacity+':'+s.pts.length).join('|')||'')):'')+(hasSkinRetouch?(':sr:'+p.skinRetouchMask.id+','+p.skinRetouch.mode+','+p.skinRetouch.amt+','+p.skinRetouch.hpRadius+','+p.skinRetouch.texKeep+','+p.skinRetouch.edgeProt+','+p.skinRetouch.grain):'')+':'+eyeKey+':'+adjKey+':'+JSON.stringify(masks);
  const hit=gradeCache.get(key);
  if(hit)return hit;
  const c=cv(iw,ih),ctx=c.getContext('2d',{willReadFrequently:true});
@@ -14854,6 +14885,7 @@ function getGradedImage(img,p){
  }
  if(hasFaceLight)applyFaceShadowLift(ctx,iw,ih,p.faceLightMask.canvas,p.faceLightAmt);
  if(hasStageLight)applyStageLightRemoval(ctx,iw,ih,p.stageLight,p?.segMask?.canvas||null);
+ if(hasSkinRetouch)applySkinRetouch(ctx,iw,ih,p.skinRetouch,p.skinRetouchMask.canvas);
  if(hasRedEye)applyRedSpots(ctx,p.redEyes,iw,ih,clamp((p.redEyeAmt??100)/100,0,1),(p.irisLight??20)/100,{amt:p.clAmt??0,style:p.clStyle??'natural',size:p.clSize??100,ang:p.clAng??315,warm:p.clWarm??5});
  if(hasBokeh){
   try{
@@ -16670,7 +16702,7 @@ function beginPick(e,pt){
  ring.style.cssText='position:fixed;pointer-events:none;z-index:98;border:1.5px solid #fff;box-shadow:0 0 0 1px #0c1428,inset 0 0 0 1px #0c142880;border-radius:50%;transform:translate(-50%,-50%);width:12px;height:12px;left:'+e.clientX+'px;top:'+e.clientY+'px';
  document.body.appendChild(ring);
  eyeDrag={p,pt,id:e.pointerId,x:e.clientX,y:e.clientY,ring};
- if(e.isTrusted)prevEl.setPointerCapture(e.pointerId);
+ if(e.isTrusted)preview.setPointerCapture(e.pointerId);
 }
 function endPick(e){
  const a=eyeDrag;if(!a||a.id!==e.pointerId)return;
@@ -16858,6 +16890,297 @@ function sampleMcMap(arr,mw,mh,px,py,w,h){
  const my=clamp(Math.floor(py/h*mh),0,mh-1);
  return arr[my*mw+mx]||0;
 }
+
+
+// === Auto Skin Retouch Engine (Inverted High Pass + Gaussian Soft Tone + 50% Gray Monochromatic Grain) ===
+function defaultSkinRetouch(){
+ return {on:false,mode:'highpass',amt:0,hpRadius:9,texKeep:1.0,edgeProt:75,grain:18,modeTag:''};
+}
+function ensureSkinRetouch(p){
+ if(!p.skinRetouch)p.skinRetouch=defaultSkinRetouch();
+ return p.skinRetouch;
+}
+function _fillPoly(ctx,lms,idxs,w,h){
+ if(!lms||!idxs?.length)return;
+ ctx.beginPath();
+ for(let i=0;i<idxs.length;i++){
+  const pt=lms[idxs[i]];if(!pt)continue;
+  if(i===0)ctx.moveTo(pt.x*w,pt.y*h);
+  else ctx.lineTo(pt.x*w,pt.y*h);
+ }
+ ctx.closePath();ctx.fill();
+}
+const _MP_FACE_OVAL=[10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109];
+const _MP_L_EYE=[33,7,163,144,145,153,154,155,133,173,157,158,159,160,161,246];
+const _MP_R_EYE=[362,382,381,380,374,373,390,249,263,466,388,387,386,385,384,398];
+const _MP_L_BROW=[70,63,105,66,107,55,65,52,53,46];
+const _MP_R_BROW=[300,293,334,296,336,285,295,282,283,276];
+const _MP_LIPS=[61,146,91,181,84,17,314,405,321,375,291,409,270,269,267,0,37,39,40,185];
+const _MP_NOSE_TIPS=[98,97,2,326,327,294,278,344,440,275,4,45,220,115,48,64];
+
+function punchFaceFeaturesOut(maskCv,landmarks,mw,mh){
+ if(!maskCv||!landmarks?.length)return;
+ const mg=maskCv.getContext('2d');
+ mg.save();
+ const fPx=Math.max(1.5,Math.min(mw,mh)*0.008);
+ mg.filter='blur('+fPx+'px)';
+ mg.globalCompositeOperation='destination-out';
+ mg.fillStyle='#fff';
+ for(const lms of landmarks){
+  _fillPoly(mg,lms,_MP_L_EYE,mw,mh);
+  _fillPoly(mg,lms,_MP_R_EYE,mw,mh);
+  _fillPoly(mg,lms,_MP_L_BROW,mw,mh);
+  _fillPoly(mg,lms,_MP_R_BROW,mw,mh);
+  _fillPoly(mg,lms,_MP_LIPS,mw,mh);
+  _fillPoly(mg,lms,_MP_NOSE_TIPS,mw,mh);
+ }
+ mg.restore();
+}
+function overlayBlend(b,s){
+ return b<0.5?(2*b*s):(1-2*(1-b)*(1-s));
+}
+function softLightBlend(b,s){
+ return (1-2*s)*b*b+2*s*b;
+}
+function _srHash(x,y){
+ let n=(x*374761393+y*668265263)|0;
+ n=(n^(n>>13))*1274126177;
+ n=n^(n>>16);
+ return ((n&0xffff)/32767.5)-1.0; // -1..1 deterministic
+}
+function applySkinRetouch(ctx,iw,ih,sr,maskCv){
+ if(!sr||!sr.on||!maskCv)return;
+ const amt=clamp((sr.amt??0)/100,0,1);
+ const grainAmt=clamp((sr.grain??0)/100,0,1);
+ if(amt<=0.005&&grainAmt<=0.005)return;
+ const srcId=ctx.getImageData(0,0,iw,ih),sd=srcId.data;
+ const mCv=cv(iw,ih),mg=mCv.getContext('2d',{willReadFrequently:true});
+ const mFeather=Math.max(2,Math.round(Math.min(iw,ih)*0.006));
+ mg.filter='blur('+mFeather+'px)';
+ mg.drawImage(maskCv,0,0,maskCv.width,maskCv.height,0,0,iw,ih);
+ mg.filter='none';
+ const md=mg.getImageData(0,0,iw,ih).data;
+ mCv.width=mCv.height=1;
+
+ const scale=Math.max(0.5,Math.min(iw,ih)/900);
+ const hpR=clamp(sr.hpRadius??9,2,24);
+ const texK=clamp(sr.texKeep??1.0,0,3.0);
+ const edgeP=clamp((sr.edgeProt??75)/100,0,1);
+
+ let bd=null,gd=null;
+ if(amt>0.005){
+  if(sr.mode==='gaussian'){
+   // Tutorial 2: Large Gaussian Blur smoothed skin layer
+   const bCv=cv(iw,ih),bg=bCv.getContext('2d',{willReadFrequently:true});
+   const rBlur=Math.max(2,Math.round(hpR*scale*1.9));
+   bg.filter='blur('+rBlur+'px)';
+   bg.drawImage(ctx.canvas,0,0,iw,ih);
+   bg.filter='none';
+   bd=bg.getImageData(0,0,iw,ih).data;
+   bCv.width=bCv.height=1;
+  }else{
+   // Tutorial 1: Inverted High Pass + Micro Gaussian Blur (preserves natural pores!)
+   const bCv=cv(iw,ih),bg=bCv.getContext('2d',{willReadFrequently:true});
+   const rBlur=Math.max(2,Math.round(hpR*scale));
+   bg.filter='blur('+rBlur+'px)';
+   bg.drawImage(ctx.canvas,0,0,iw,ih);
+   bg.filter='none';
+   bd=bg.getImageData(0,0,iw,ih).data;
+   bCv.width=bCv.height=1;
+   if(texK>0.05){
+    const hCv=cv(iw,ih),hg=hCv.getContext('2d',{willReadFrequently:true});
+    const hId=hg.createImageData(iw,ih),hd=hId.data;
+    for(let i=0;i<sd.length;i+=4){
+     hd[i]=clamp(Math.round(127.5+(bd[i]-sd[i])),0,255);
+     hd[i+1]=clamp(Math.round(127.5+(bd[i+1]-sd[i+1])),0,255);
+     hd[i+2]=clamp(Math.round(127.5+(bd[i+2]-sd[i+2])),0,255);
+     hd[i+3]=255;
+    }
+    hg.putImageData(hId,0,0);
+    const gCv=cv(iw,ih),gg=gCv.getContext('2d',{willReadFrequently:true});
+    const gBlur=Math.max(0.6,texK*scale*1.05);
+    gg.filter='blur('+gBlur.toFixed(2)+'px)';
+    gg.drawImage(hCv,0,0,iw,ih);
+    gg.filter='none';
+    gd=gg.getImageData(0,0,iw,ih).data;
+    hCv.width=hCv.height=1;gCv.width=gCv.height=1;
+   }
+  }
+ }
+
+ const lum=(idx)=>(0.299*sd[idx]+0.587*sd[idx+1]+0.114*sd[idx+2])/255;
+ const edgeThresh=0.055;
+ const grainAmp=grainAmt*0.095; // subtle realistic camera micro-grain (2.5% PS equivalent around mid)
+
+ for(let y=0;y<ih;y++){
+  const row=y*iw;
+  for(let x=0;x<iw;x++){
+   const i=(row+x)*4;
+   const ma=md[i+3]/255;
+   if(ma<0.01)continue;
+   // Contour / Edge Protection (keeps eyes, nose bridge, nostrils, lips, hairline crisp)
+   let eProt=1;
+   if(edgeP>0&&x>0&&x<iw-1&&y>0&&y<ih-1){
+    const gx=Math.abs(lum(i+4)-lum(i-4));
+    const gy=Math.abs(lum(i+iw*4)-lum(i-iw*4));
+    const gMag=Math.hypot(gx,gy);
+    if(gMag>edgeThresh){
+     eProt=clamp(1-((gMag-edgeThresh)/0.14)*edgeP,0.06,1);
+    }
+   }
+   const effW=ma*eProt;
+   if(effW<0.01)continue;
+
+   let r=sd[i]/255,gr=sd[i+1]/255,b=sd[i+2]/255;
+
+   if(amt>0.005&&bd){
+    const mMix=effW*amt;
+    if(sr.mode==='gaussian'){
+     r=r+(bd[i]/255-r)*mMix;
+     gr=gr+(bd[i+1]/255-gr)*mMix;
+     b=b+(bd[i+2]/255-b)*mMix;
+    }else{
+     const hr=gd?(gd[i]/255):clamp(0.5+(bd[i]-sd[i])/255,0,1);
+     const hg=gd?(gd[i+1]/255):clamp(0.5+(bd[i+1]-sd[i+1])/255,0,1);
+     const hb=gd?(gd[i+2]/255):clamp(0.5+(bd[i+2]-sd[i+2])/255,0,1);
+     r=r+(overlayBlend(r,hr)-r)*mMix;
+     gr=gr+(overlayBlend(gr,hg)-gr)*mMix;
+     b=b+(overlayBlend(b,hb)-b)*mMix;
+    }
+   }
+
+   // Tutorial 2: 50% Gray Monochromatic Noise (Soft Light) for natural skin pores/texture
+   if(grainAmt>0.005){
+    const gMix=effW*0.85;
+    const nVal=clamp(0.5+_srHash(x,y)*grainAmp*1.6,0,1);
+    r=r+(softLightBlend(r,nVal)-r)*gMix;
+    gr=gr+(softLightBlend(gr,nVal)-gr)*gMix;
+    b=b+(softLightBlend(b,nVal)-b)*gMix;
+   }
+
+   sd[i]=clamp(Math.round(r*255),0,255);
+   sd[i+1]=clamp(Math.round(gr*255),0,255);
+   sd[i+2]=clamp(Math.round(b*255),0,255);
+  }
+ }
+ ctx.putImageData(srcId,0,0);
+}
+async function runAiSkinRetouch(){
+ const p=photo();if(!p||S.co){say('먼저 단일 사진을 선택해 주세요.');return;}
+ task(true);let ref=null;
+ try{
+  ref=await resolvePhotoSrc(p,false);
+  if(!ref?.img){say('사진을 불러오는 중입니다.');return;}
+  progress('AI 피부 영역(얼굴·목·팔) 분석 중…',0.4);await tick();
+  const srcImg=ref.img;
+  const iw=srcImg.naturalWidth||srcImg.width,ih=srcImg.naturalHeight||srcImg.height;
+  let maskCv=null,modeTag='';
+  // 1. Multiclass skin mask (face + neck + shoulders + arms, excluding hair & clothes)
+  try{
+   const mc=await computeMulticlassMasks(srcImg);
+   const mw=mc.w,mh=mc.h;
+   maskCv=cv(mw,mh);
+   const mg=maskCv.getContext('2d');
+   const id=mg.createImageData(mw,mh),od=id.data;
+   let hit=0;
+   for(let i=0;i<mc.skin.length;i++){
+    const a=clamp(mc.skin[i]*(1-mc.hair[i]*0.85)*(1-mc.clothes[i]*0.85),0,1);
+    if(a>0.2)hit++;
+    const k=i*4;od[k]=255;od[k+1]=255;od[k+2]=255;od[k+3]=Math.round(a*255);
+   }
+   if(hit>Math.max(12,mw*mh*0.002)){
+    mg.putImageData(id,0,0);
+    modeTag='6클래스 AI 피부';
+   }else{
+    maskCv.width=maskCv.height=1;maskCv=null;
+   }
+  }catch{}
+
+  // 2. FaceLandmarker: punch out eyes, brows, lips, nostrils (or build face-oval fallback)
+  let lms=null;
+  try{
+   const fl=await ensureFaceLandmarker();
+   const det=fl?.detect?.(srcImg);
+   if(det?.faceLandmarks?.length)lms=det.faceLandmarks;
+  }catch{}
+
+  if(maskCv&&lms){
+   punchFaceFeaturesOut(maskCv,lms,maskCv.width,maskCv.height);
+   modeTag+=' + 눈·코·입 제외';
+  }else if(!maskCv&&lms){
+   const mw=Math.min(360,Math.max(80,Math.round(iw*0.32))),mh=Math.max(80,Math.round(mw*(ih/iw)));
+   maskCv=cv(mw,mh);
+   const mg=maskCv.getContext('2d');
+   mg.fillStyle='#fff';
+   for(const lm of lms)_fillPoly(mg,lm,_MP_FACE_OVAL,mw,mh);
+   punchFaceFeaturesOut(maskCv,lms,mw,mh);
+   modeTag='얼굴 랜드마크 피부';
+  }else if(!maskCv){
+   const fb=await detectMainFaceBoxSafe(srcImg);
+   if(fb){
+    const mw=Math.min(320,Math.max(64,Math.round(iw*0.3))),mh=Math.max(64,Math.round(mw*(ih/iw)));
+    maskCv=cv(mw,mh);
+    const mg=maskCv.getContext('2d');
+    const cx=(fb.x+fb.w*0.5)*mw,cy=(fb.y+fb.h*0.52)*mh;
+    const rx=fb.w*0.55*mw,ry=fb.h*0.62*mh;
+    const gr=mg.createRadialGradient(cx,cy,Math.min(rx,ry)*0.15,cx,cy,Math.max(rx,ry));
+    gr.addColorStop(0,'rgba(255,255,255,0.95)');
+    gr.addColorStop(0.65,'rgba(255,255,255,0.55)');
+    gr.addColorStop(1,'rgba(255,255,255,0)');
+    mg.fillStyle=gr;mg.fillRect(0,0,mw,mh);
+    modeTag='얼굴 영역 보조';
+   }
+  }
+  if(!maskCv){
+   say('피부 영역을 찾지 못했어요. 인물이 보이는 사진에서 다시 시도해 주세요.',3200);
+   return;
+  }
+  checkpoint();
+  p.skinRetouchMask={id:++_segIdSeq,canvas:maskCv};
+  const sr=ensureSkinRetouch(p);
+  sr.on=true;sr.modeTag=modeTag;
+  if(!sr.amt||sr.amt<=0)sr.amt=52;
+  if(sr.grain==null)sr.grain=18;
+  gradeCache.clear();panelUI();paint(true);
+  say('['+modeTag+'] AI 피부결 보정 적용 완료! 질감·강도 슬라이더로 다듬어 보세요.',3400);
+ }catch(e){
+  say('AI 피부결 보정 실패 · '+(e?.message||'오류'),3200);
+ }finally{
+  if(ref?.owned)ref.img?.close?.();
+  task(false);
+ }
+}
+function skinRetouchPanel(p){
+ const sr=p?.skinRetouch;
+ const on=!!(sr?.on&&p?.skinRetouchMask?.canvas);
+ return block(title('AI 피부결 보정 (자연 질감 유지)',on?btn('aiSkinRetouchClear','해제','X','plain'):'')+
+  btn('aiSkinRetouch',on?'피부 영역 재분석':'원클릭 AI 피부결 보정','Sparkles',on?'btn active':'btn primary')+
+  (on?('<div class="adjScopeRow" style="margin-top:6px">'+
+    '<button type="button" class="adjScopeBtn'+(sr.mode==='highpass'?' on':'')+'" data-act="srMode" data-v="highpass">자연 피부결 (반전 하이패스)</button>'+
+    '<button type="button" class="adjScopeBtn'+(sr.mode==='gaussian'?' on':'')+'" data-act="srMode" data-v="gaussian">부드러운 톤 (가우시안)</button>'+
+   '</div>'+
+   '<div class="field"><div class="row"><span>피부 보정 강도</span><b id="srAmtVal">'+(sr.amt??52)+'%</b></div><input type="range" id="srAmtIn" min="0" max="100" step="0.1" value="'+(sr.amt??52)+'" style="--fill:'+(sr.amt??52)+'%"></div>'+
+   '<div class="field"><div class="row"><span>잡티 · 얼룩 완화 범위 (반경)</span><b id="srHpVal">'+(sr.hpRadius??9)+'</b></div><input type="range" id="srHpIn" min="2" max="24" step="0.1" value="'+(sr.hpRadius??9)+'" style="--fill:'+(((sr.hpRadius??9)-2)/22*100)+'%"></div>'+
+   (sr.mode==='highpass'?'<div class="field"><div class="row"><span>원본 모공 · 질감 유지 (블러)</span><b id="srTexVal">'+(sr.texKeep??1.0)+'</b></div><input type="range" id="srTexIn" min="0" max="3" step="0.1" value="'+(sr.texKeep??1.0)+'" style="--fill:'+((sr.texKeep??1.0)/3*100)+'%"></div>':'')+
+   '<div class="field"><div class="row"><span>윤곽선 보호 (눈·코·입·머리카락)</span><b id="srEdgeVal">'+(sr.edgeProt??75)+'%</b></div><input type="range" id="srEdgeIn" min="0" max="100" step="0.1" value="'+(sr.edgeProt??75)+'" style="--fill:'+(sr.edgeProt??75)+'%"></div>'+
+   '<div class="field"><div class="row"><span>미세 피부 질감 복원 (그레인)</span><b id="srGrainVal">'+(sr.grain??18)+'%</b></div><input type="range" id="srGrainIn" min="0" max="100" step="0.1" value="'+(sr.grain??18)+'" style="--fill:'+(sr.grain??18)+'%"></div>'+
+   hint('<b>'+esc(sr.modeTag||'AI 피부 마스크')+'</b> · 눈·눈썹·입술·콧구멍·윤곽선을 자동 보호하고 얼굴·목·팔 피부결만 정돈합니다.'))
+   :hint('<b>반전 하이패스</b>(모공 유지·잔요철 정돈)와 <b>가우시안 블러 + 미세 단색 그레인</b>(넓은 피부톤 정돈·마네킹 느낌 방지)을 터치 0 자동으로 적용합니다.')));
+}
+$('panel')?.addEventListener('input',e=>{
+ const id=e.target?.id;
+ if(!id||!id.startsWith('sr'))return;
+ const p=photo();if(!p)return;
+ const sr=ensureSkinRetouch(p);
+ const v=+e.target.value||0;
+ if(id==='srAmtIn'){checkpoint('sr.amt');sr.amt=clamp(Math.round(v*10)/10,0,100);e.target.style.setProperty('--fill',sr.amt+'%');if($('srAmtVal'))$('srAmtVal').textContent=sr.amt+'%';}
+ else if(id==='srHpIn'){checkpoint('sr.hp');sr.hpRadius=clamp(Math.round(v*10)/10,2,24);e.target.style.setProperty('--fill',((sr.hpRadius-2)/22*100)+'%');if($('srHpVal'))$('srHpVal').textContent=sr.hpRadius;}
+ else if(id==='srTexIn'){checkpoint('sr.tex');sr.texKeep=clamp(Math.round(v*10)/10,0,3);e.target.style.setProperty('--fill',(sr.texKeep/3*100)+'%');if($('srTexVal'))$('srTexVal').textContent=sr.texKeep;}
+ else if(id==='srEdgeIn'){checkpoint('sr.edge');sr.edgeProt=clamp(Math.round(v*10)/10,0,100);e.target.style.setProperty('--fill',sr.edgeProt+'%');if($('srEdgeVal'))$('srEdgeVal').textContent=sr.edgeProt+'%';}
+ else if(id==='srGrainIn'){checkpoint('sr.grain');sr.grain=clamp(Math.round(v*10)/10,0,100);e.target.style.setProperty('--fill',sr.grain+'%');if($('srGrainVal'))$('srGrainVal').textContent=sr.grain+'%';}
+ else return;
+ gradeCache.clear();paint(!_fastDrag);scheduleGradeHist();
+});
 
 function applyFaceShadowLift(ctx,iw,ih,maskCv,amtPct){
  const amt=clamp((amtPct??0)/100,0,1);
@@ -17584,20 +17907,20 @@ function hitCropHandle(rx,ry,box,rect){
 function cropModeCursor(mode){
  return ({nw:'nwse-resize',se:'nwse-resize',ne:'nesw-resize',sw:'nesw-resize',n:'ns-resize',s:'ns-resize',w:'ew-resize',e:'ew-resize',move:'move',draw:'crosshair'})[mode]||'crosshair';
 }
-const prevEl=$('preview');
-prevEl.addEventListener('pointerdown',e=>{
+
+onPreview('pointerdown',e=>{
  if(S.co||!photo()||busy||e.button!==0||e.isTrusted&&!e.isPrimary)return;
- const rect=prevEl.getBoundingClientRect();
+ const rect=preview.getBoundingClientRect();
  if(compare){
   compareDrag=true;comparePos=clamp((e.clientX-rect.left)/Math.max(1,rect.width),0.02,0.98);
-  prevEl.setPointerCapture(e.pointerId);paint();e.stopPropagation();return;
+  preview.setPointerCapture(e.pointerId);paint();e.stopPropagation();return;
  }
  if(redEyePickMode&&S.tab==='grade'){
   beginPick(e,previewToNorm(e));e.stopPropagation();return;
  }
  if(isCropEditing()){
   const p=photo();if(!p)return;
-  const rect=prevEl.getBoundingClientRect();
+  const rect=preview.getBoundingClientRect();
   const rx=clamp((e.clientX-rect.left)/Math.max(1,rect.width),0,1);
   const ry=clamp((e.clientY-rect.top)/Math.max(1,rect.height),0,1);
   if(e.clientX<rect.left-16||e.clientX>rect.right+16||e.clientY<rect.top-16||e.clientY>rect.bottom+16)return;
@@ -17608,7 +17931,7 @@ prevEl.addEventListener('pointerdown',e=>{
    if(p.crop.aspect==='free')p.crop.aspect='custom';
    cropDraft={x:rx,y:ry,w:0.001,h:0.001};
   }
-  prevEl.setPointerCapture(e.pointerId);e.stopPropagation();paint();return;
+  preview.setPointerCapture(e.pointerId);e.stopPropagation();paint();return;
  }
  if(slToolMode&&(S.tab==='grade'||S.quickMode)){
   const p=photo(),{nx,ny,inside}=previewToNorm(e);if(!inside||!p)return;
@@ -17638,7 +17961,7 @@ prevEl.addEventListener('pointerdown',e=>{
   }
   if(slToolMode==='brushAuto'||slToolMode==='brushManual'){
    slDrag={mode:slToolMode==='brushAuto'?'auto':'manual',brushSize:slBrushSize,opacity:slBrushOpacity,color:slManualColor.slice(),pts:[{x:nx,y:ny}]};
-   prevEl.setPointerCapture(e.pointerId);e.stopPropagation();paint();return;
+   preview.setPointerCapture(e.pointerId);e.stopPropagation();paint();return;
   }
  }
  if(adjDrawMode&&S.tab==='grade'){
@@ -17649,7 +17972,7 @@ prevEl.addEventListener('pointerdown',e=>{
   }else{
    adjDrag={type:'radial',sx:nx,sy:ny,ex:nx,ey:ny};
   }
-  prevEl.setPointerCapture(e.pointerId);e.stopPropagation();paint();return;
+  preview.setPointerCapture(e.pointerId);e.stopPropagation();paint();return;
  }
  if(maskDrawMode&&S.tab==='grade'){
   const p=photo(),{nx,ny,inside}=previewToNorm(e);if(!inside)return;
@@ -17667,7 +17990,7 @@ prevEl.addEventListener('pointerdown',e=>{
    }else{
     maskEditAct=hit;
    }
-   prevEl.setPointerCapture(e.pointerId);panelUI();paint();e.stopPropagation();return;
+   preview.setPointerCapture(e.pointerId);panelUI();paint();e.stopPropagation();return;
   }
   if(sh==='edit'){maskSelIdx=-1;panelUI();paint();return}
   if(sh==='free'){
@@ -17675,15 +17998,15 @@ prevEl.addEventListener('pointerdown',e=>{
   }else{
    maskDrag={shape:sh,sx:nx,sy:ny,x:nx,y:ny,w:0,h:0};
   }
-  prevEl.setPointerCapture(e.pointerId);e.stopPropagation();
+  preview.setPointerCapture(e.pointerId);e.stopPropagation();
  }
 });
-prevEl.addEventListener('pointermove',e=>{
+onPreview('pointermove',e=>{
  if(eyeDrag&&e.pointerId===eyeDrag.id){
   const d=Math.max(6,Math.hypot(e.clientX-eyeDrag.x,e.clientY-eyeDrag.y)*2);
   eyeDrag.ring.style.width=eyeDrag.ring.style.height=d+'px';return
  }
- const rect=prevEl.getBoundingClientRect();
+ const rect=preview.getBoundingClientRect();
  if(compareDrag){
   comparePos=clamp((e.clientX-rect.left)/Math.max(1,rect.width),0.02,0.98);paint();return;
  }
@@ -17737,13 +18060,13 @@ prevEl.addEventListener('pointermove',e=>{
    }
    cropDraft={x:clamp(x1,0,1-minS),y:clamp(y1,0,1-minS),w:clamp(x2-x1,minS,1),h:clamp(y2-y1,minS,1)};
   }
-  prevEl.style.cursor=cropModeCursor(d.mode);
+  preview.style.cursor=cropModeCursor(d.mode);
   paint();return;
  }
  if(isCropEditing()&&!cropDrag&&cropDraft){
   const rx=clamp((e.clientX-rect.left)/Math.max(1,rect.width),0,1);
   const ry=clamp((e.clientY-rect.top)/Math.max(1,rect.height),0,1);
-  prevEl.style.cursor=cropModeCursor(hitCropHandle(rx,ry,cropDraft,rect));
+  preview.style.cursor=cropModeCursor(hitCropHandle(rx,ry,cropDraft,rect));
  }
  if(slDrag&&photo()){
   const {nx,ny}=previewToNorm(e);
@@ -17858,10 +18181,10 @@ function finishPrevDrag(){
   paint();
  }
 }
-for(const event of ['pointerup','pointercancel','lostpointercapture'])prevEl.addEventListener(event,endPick);
-prevEl.addEventListener('pointerup',finishPrevDrag);
-prevEl.addEventListener('pointercancel',finishPrevDrag);
-prevEl.addEventListener('dblclick',e=>{
+for(const event of ['pointerup','pointercancel','lostpointercapture'])onPreview(event,endPick);
+onPreview('pointerup',finishPrevDrag);
+onPreview('pointercancel',finishPrevDrag);
+onPreview('dblclick',e=>{
  if(S.co||!photo()||!maskDrawMode||S.tab!=='grade')return;
  const p=photo(),{nx,ny}=previewToNorm(e);
  const hit=hitMaskControl(nx,ny,p);
@@ -18812,7 +19135,7 @@ const mobileUI=(()=>{
  const editor=()=>!C.active&&!G.active&&!CV.active&&!PDF.active;
  const mainTools=[['tab-frame','프레임','Frame','frame'],['tab-grade','보정','SlidersHorizontal','grade'],['tab-crop','크롭','Crop','crop'],['tab-exif','EXIF','Camera','meta'],['tab-mark','워터마크','Stamp','mark']];
  const coTools=[['co-layout','레이아웃','Grid2X2','grid'],['co-frame','프레임','Frame','frame'],['co-mark','워터마크','Stamp','mark']];
- const quickTools=[['qk-stage','조명 제거','Sun','stage'],['qk-color','색감','WandSparkles','color'],['qk-nr','화질·노이즈','Sparkles','nr'],['qk-crop','크롭','Crop','crop'],['qk-hist','히스토그램','SlidersHorizontal','hist']];
+ const quickTools=[['qk-stage','조명','Sun','stage'],['qk-skin','피부결','Sparkles','skin'],['qk-color','색감','WandSparkles','color'],['qk-nr','화질·노이즈','SlidersHorizontal','nr'],['qk-crop','크롭','Crop','crop']];
  const toolList=()=>S.co?coTools:S.quickMode?quickTools:mainTools;
  let group='',tab='',sheet='',lastMode='',zoomText='',height=0;
  const trayOn=()=>cl.contains('mob-tray-open');
@@ -18823,15 +19146,17 @@ const mobileUI=(()=>{
   if(S.quickMode){
    if(has('#gHistCanvas'))return ['hist','히스토그램'];
    if(has('[data-act="stageLightAuto"]'))return ['stage','① 조명 제거'];
-   if(has('[data-act="cmOpen"]'))return ['color','② 색감 보정'];
-   if(has('[data-act="quickNrRun"]'))return ['nr','③ 화질·노이즈'];
-   return ['crop','④ 크롭'];
+   if(has('[data-act="aiSkinRetouch"]'))return ['skin','② 피부결'];
+   if(has('[data-act="cmOpen"]'))return ['color','③ 색감 보정'];
+   if(has('[data-act="quickNrRun"]'))return ['nr','④ 화질·노이즈'];
+   return ['crop','⑤ 크롭'];
   }
   if(S.tab==='grade'){
    if(has('#gHistCanvas'))return ['hist','히스토그램'];
    if(has('[data-act="cmOpen"]'))return ['ref','색감 매칭'];
    if(has('[data-act="gradeReset"]'))return ['color','색감'];
    if(has('[data-act="stageLightAuto"]'))return ['stage','조명 제거'];
+   if(has('[data-act="aiSkinRetouch"]'))return ['skin','피부결'];
    if(has('[data-act="detailReset"]'))return ['details','디테일'];
    if(has('[data-act="adjModeRadial"]'))return ['part','부분 보정'];
    if(el.id==='irisPanel')return ['iris','적목'];
