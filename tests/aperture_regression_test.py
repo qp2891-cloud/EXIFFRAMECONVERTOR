@@ -192,15 +192,15 @@ def run_tests(html_path: Path, image_path: Path, out_dir: Path, is_mobile: bool,
         )
         page.screenshot(path=str(out_dir / "01_loaded.png"))
 
-        # 2. 딸깍 보정 모드 진입 & 5개 메뉴 모두 추천 순서 배너(.qkOrderBar) 표시 여부
+        # 2. 딸깍 보정 모드 진입 & 6개 메뉴 모두 추천 순서 배너(.qkOrderBar) 표시 여부
         entered = enter_quick_mode(page, is_mobile)
         page.wait_for_timeout(600)
         bar_count = page.locator(".qkOrderBar").count()
         record(
             results,
-            "딸깍 보정 5개 메뉴 추천 순서 배너 노출",
-            entered and bar_count >= 5,
-            f"모드 진입={entered}, 감지된 .qkOrderBar 개수={bar_count} (기대값: 5)",
+            "딸깍 보정 6개 메뉴 추천 순서 배너 노출",
+            entered and bar_count >= 6,
+            f"모드 진입={entered}, 감지된 .qkOrderBar 개수={bar_count} (기대값: 6)",
         )
         page.screenshot(path=str(out_dir / "02_quick_mode.png"))
 
