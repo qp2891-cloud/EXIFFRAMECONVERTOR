@@ -1,4 +1,3 @@
-```python
 #!/usr/bin/env python3
 """
 Aperture World 자동 회귀 테스트 스크립트 (Playwright 기반)
@@ -327,4 +326,3 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-```
