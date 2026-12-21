@@ -49,8 +49,21 @@ def create_fallback_sample_png(path: Path) -> Path:
     return path
 
 
+def is_any_visible(page: Page, selectors: list[str]) -> bool:
+    """셀렉터 목록 중 화면에 보이는 요소가 하나라도 있는지 확인합니다."""
+    for sel in selectors:
+        loc = page.locator(sel)
+        for i in range(loc.count()):
+            try:
+                if loc.nth(i).is_visible():
+                    return True
+            except Exception:
+                continue
+    return False
+
+
 def click_first_visible(page: Page, selectors: list[str], timeout: int = 5000) -> bool:
-    """여러 셀렉터 중 실제로 화면에 보이는 첫 번째 요소를 찾아 클릭합니다."""
+    """여러 셀렉터 중 실제로 화면에 보이는 첫 번째 요소를 스크롤 후 클릭합니다."""
     for sel in selectors:
         loc = page.locator(sel)
         count = loc.count()
@@ -58,6 +71,7 @@ def click_first_visible(page: Page, selectors: list[str], timeout: int = 5000) -
             el = loc.nth(i)
             try:
                 if el.is_visible():
+                    el.scroll_into_view_if_needed(timeout=timeout)
                     el.click(timeout=timeout)
                     return True
             except Exception:
@@ -252,16 +266,27 @@ def run_tests(html_path: Path, image_path: Path, out_dir: Path, is_mobile: bool,
 
         # 6. 선택적 핵심 보정 스모크 테스트 (--run-edits)
         if run_edits:
-            for act_name, label in [
-                ("stageLightAuto", "원클릭 자동 조명 제거 실행"),
-                ("quickNrRun", "일반 필터 빠른 노이즈 분석 실행"),
+            for act_name, label, mob_card_id in [
+                ("stageLightAuto", "원클릭 자동 조명 제거 실행", "qk-stage"),
+                ("quickNrRun", "일반 필터 빠른 노이즈 분석 실행", "qk-nr"),
             ]:
-                if click_first_visible(page, [f'[data-act="{act_name}"]']):
+                btn_sel = [f'[data-act="{act_name}"]']
+                if is_mobile and not is_any_visible(page, btn_sel):
+                    # 모바일 시트가 열려 있으면 하단 독(#mobToolDock)이 숨겨지므로 먼저 닫기
+                    if is_any_visible(page, ['#mobTrayDone']):
+                        click_first_visible(page, ['#mobTrayDone'])
+                        page.wait_for_timeout(250)
+                    click_first_visible(page, [f'[data-mob-card="{mob_card_id}"]'])
+                    page.wait_for_timeout(450)
+                if click_first_visible(page, btn_sel):
                     page.wait_for_timeout(1500)
                     snap = snapshot_canvas(page)
                     record(results, label, not snap["blank"] and snap["width"] > 1, f"{snap['width']}x{snap['height']}")
                 else:
                     record(results, label, False, f"화면에 보이는 버튼([data-act={act_name}]) 미발견")
+            if is_mobile and is_any_visible(page, ['#mobTrayDone']):
+                click_first_visible(page, ['#mobTrayDone'])
+                page.wait_for_timeout(250)
             page.screenshot(path=str(out_dir / "04_after_edits.png"))
 
         # 7. JS 런타임 에러 0건 체크
