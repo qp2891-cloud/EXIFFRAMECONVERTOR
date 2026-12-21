@@ -12551,14 +12551,15 @@ async function runQuickNr(){
  say(rec.label+' 감지'+(hasSeg?' (AI 인물 보호 ON)':'')+' · 색노이즈 '+rec.nrCol+' / 휘도 '+rec.nrLum+' / 선명도 +'+rec.sharp+' 적용!',3400);
 }
 function qkOrderBar(){
- return '<div class="qkOrderBar"><span><b>추천 순서</b> ① 조명 제거 → ② 피부결 → ③ 색감 → ④ 화질·노이즈 → ⑤ 크롭</span><button type="button" class="plain" data-act="tips" style="font-size:11px;padding:2px 6px;white-space:nowrap;flex:none">TIPS</button></div>';
+ return '<div class="qkOrderBar"><span><b>추천 순서</b> ① 조명 제거 → ② 그림자 제거 → ③ 피부결 → ④ 색감 → ⑤ 화질·노이즈 → ⑥ 크롭</span><button type="button" class="plain" data-act="tips" style="font-size:11px;padding:2px 6px;white-space:nowrap;flex:none">TIPS</button></div>';
 }
 function quickPanel(){
  const pct=QK.strength,nrPct=QKNR.strength;
  return gradeHistBox()+
  stageLightPanel(photo(),true)+
+ faceShadowPanel(photo(),true)+
  skinRetouchPanel(photo(),true)+
- block(title('③ 딸깍 색감 보정',QK.applied?btn('quickClear','초기화','RotateCcw','plain'):'')+
+ block(title('④ 딸깍 색감 보정',QK.applied?btn('quickClear','초기화','RotateCcw','plain'):'')+
   qkOrderBar()+
   (CM.ref
    ?('<div class="cmCard"><img class="cmThumb" src="'+CM.ref.thumb+'" alt=""><div class="cmInfo"><span class="cmName" title="'+esc(CM.ref.name)+'">'+esc(CM.ref.name)+'</span><div class="cmSwatches">'+CM.ref.swatches.map(c=>'<i style="background:'+c+'"></i>').join('')+'</div></div></div>'+
@@ -12571,7 +12572,7 @@ function quickPanel(){
      hint('<b>레퍼런스 컬러 매칭 + 얼굴 기준 자동 WB·피부톤</b>'+(QK.withAiFusion?' + <b>AI 노이즈·HD</b>':'')+'가 한 번에 적용됐어요.'))
    :hint('레퍼런스 사진을 올린 뒤 버튼 한 번이면 <b>컬러 매칭 + 자동 WB·피부톤</b>이 자동 실행됩니다. 위 옵션을 켜면 <b>AI 노이즈·HD 복원</b>까지 한 번에 이어서 실행해요.'))
  )+
- block(title('④ 딸깍 AI 화질 · 노이즈',QKNR.applied?btn('quickNrClear','필터 해제','X','plain'):'')+
+ block(title('⑤ 딸깍 AI 화질 · 노이즈',QKNR.applied?btn('quickNrClear','필터 해제','X','plain'):'')+
   qkOrderBar()+
   aiUnifiedPanelHtml()+
   '<div style="margin-top:10px">'+btn('quickNrRun',QKNR.applied?'일반 필터 다시 분석':'일반 필터 빠른 노이즈 분석','Sliders','btn')+'</div>'+
@@ -12585,7 +12586,7 @@ function quickPanel(){
   const cropped=isPhotoCropped(p);
   const qRatios=['free','custom','1:1','4:5','3:4','16:9'];
   const statusLbl=r.aspect==='custom'?'자유 비율 ('+Math.round(r.cw??100)+'% × '+Math.round(r.ch??100)+'%)':r.aspect==='free'?(cropped?'확대 '+r.zoom+'%':'원본 그대로'):(r.aspect+(r.zoom>100?' · '+r.zoom+'%':''));
-  return block(title('⑤ 딸깍 크롭',cropped||cropDrawMode?btn('resetCrop','크롭 초기화','RotateCcw','plain'):'')+
+  return block(title('⑥ 딸깍 크롭',cropped||cropDrawMode?btn('resetCrop','크롭 초기화','RotateCcw','plain'):'')+
    qkOrderBar()+
    div('tags',qRatios.map(v=>btn('quickRatio',v==='free'?'원본':v==='custom'?'자유':v,'','tag '+(r.aspect===v?'active':''),v)).join(''))+
    (cropDrawMode
@@ -14008,7 +14009,7 @@ function gradePanel(){
      hint('참고 사진을 올리면 인물 피부톤과 배경을 분리하고 8개 색상군(HSL)별로 색감을 매칭해 줍니다.<br><b>추천 조합:</b> 매칭 후 <b>얼굴 기준 자동 WB · 피부톤 보정</b>을 이어서 실행하면 노출과 피부톤이 훨씬 자연스러워집니다.')))
  )+
 block(title('색감 보정',btn('gradeReset','초기화','RotateCcw','plain'))+
-  btn('aiAutoWb','얼굴 기준 자동 WB · 피부톤 보정 (실험적인 기능)','WandSparkles','btn')+cols(btn('aiFaceShadow',p?.faceLightMask?'얼굴 반사광 재분석':'AI 얼굴 반사광 (그림자 완화)','Sun',p?.faceLightMask?'btn active':'btn'),(p?.faceLightMask?btn('aiFaceShadowClear','반사광 해제','X','btn'):''))+(p?.faceLightMask?'<div class="field"><div class="row"><span>얼굴 반사광 강도</span><b id="faceLightVal">'+(p.faceLightAmt??55)+'%</b></div><input type="range" id="faceLightIn" min="0" max="100" step="0.1" value="'+(p.faceLightAmt??55)+'" style="--fill:'+(p.faceLightAmt??55)+'%"></div>':'')+
+  btn('aiAutoWb','얼굴 기준 자동 WB · 피부톤 보정 (실험적인 기능)','WandSparkles','btn')+
   '<div class="adjScopeRow">'+[['all','전체'],['fg','인물만'],['bg','배경만']].map(([k,l])=>{const has=hasGradeLayerVals(gradeLayerObj(k));const cur=(S.g.gradeScope||'all')===k;return '<button type="button" class="adjScopeBtn'+(cur?' on':'')+'" data-act="gradeScope" data-v="'+k+'">'+l+(has?' ●':'')+'</button>'}).join('')+'</div>'+
   (((S.g.gradeScope||'all')!=='all'&&!p?.segMask)?btn('aiSegBokehScope','인물 · 배경 자동 분리 실행','WandSparkles','btn primary'):'')+
   hint('레퍼런스 컬러 매칭을 적용한 직후 이 보정을 이어서 하면 피부톤과 노출 균형이 훨씬 자연스러워집니다.')+
@@ -14024,6 +14025,7 @@ block(title('색감 보정',btn('gradeReset','초기화','RotateCcw','plain'))+
   range('g.sat','채도',-100,100,1,'')+
   hint('<b>Space</b>를 누르고 있으면 전체 원본↔보정본으로 즉시 전환되고, 상단 <b>원본 비교</b>를 클릭하면 좌우 분할 슬라이드로 비교할 수 있어요.'))+
  stageLightPanel(p)+
+ faceShadowPanel(p)+
  skinRetouchPanel(p)+
  block(title('디테일 · 노이즈 · 비네팅',btn('detailReset','초기화','RotateCcw','plain'))+
   btn('gradeNrAuto','노이즈 자동 분석 · 추천값 적용','Sparkles','btn')+
@@ -14435,20 +14437,21 @@ async function runAutoStageLight(keepMode=false){
 function openTipsModal(){
  const isQk=!!S.quickMode;
  const qkHtml='<div class="tipsSec'+(isQk?' hl':'')+'">'+
-  '<h4>✨ 딸깍 보정 추천 순서 (초보자용 ① → ⑤)'+(isQk?' <span style="font-size:11px;color:#60a5fa">(현재 모드)</span>':'')+'</h4>'+
+  '<h4>✨ 딸깍 보정 추천 순서 (초보자용 ① → ⑥)'+(isQk?' <span style="font-size:11px;color:#60a5fa">(현재 모드)</span>':'')+'</h4>'+
   '<ol class="tipsSteps">'+
-   '<li><span class="tipsNum">1</span><div><b>조명 제거 (색조명이 있을 때만)</b> — 마젠타·레드·블루 등 강한 무대조명이나 안개가 있으면 <b>가장 먼저</b> 실행하세요. 색피폭을 먼저 빼야 다음 피부결과 색감 매칭이 틀어지지 않습니다.</div></li>'+
-   '<li><span class="tipsNum">2</span><div><b>피부결 (AI 피부결 보정)</b> — <b>원클릭 AI 피부결 보정</b>으로 눈·코·입·머리카락을 자동 보호하고 얼굴·목·팔 잔요철만 자연스럽게 정돈합니다. (모공 유지·그레인 복원 자동 포함)</div></li>'+
-   '<li><span class="tipsNum">3</span><div><b>색감 (딸깍 보정)</b> — 원하는 분위기의 레퍼런스 사진을 올리고 <b>딸깍 보정 실행</b>을 누르세요. 컬러 매칭 + 얼굴 기준 자동 WB·피부톤이 한 번에 적용됩니다.</div></li>'+
-   '<li><span class="tipsNum">4</span><div><b>화질 · 노이즈</b> — 고감도 노이즈나 흔들림·압축 뭉개짐이 보이면 <b>AI 노이즈 + HD 자동 복원</b>을 실행하세요. (<b>인물 디테일 보호</b> 체크 권장)</div></li>'+
-   '<li><span class="tipsNum">5</span><div><b>크롭 · 저장</b> — 구도를 정리한 뒤 상단 <b>저장</b> 버튼으로 내보내면 끝!</div></li>'+
+   '<li><span class="tipsNum">1</span><div><b>조명 제거 (색조명이 있을 때만)</b> — 마젠타·레드·블루 등 강한 무대조명이나 안개가 있으면 <b>가장 먼저</b> 실행하세요. 색피폭을 먼저 빼야 이후 그림자·피부결·색감 매칭이 틀어지지 않습니다.</div></li>'+
+   '<li><span class="tipsNum">2</span><div><b>그림자 제거 (AI 얼굴 반사광)</b> — 역광이나 강한 탑라이트로 얼굴·목에 짙은 그늘이 졌으면 <b>원클릭 AI 그림자 제거</b>로 명암 균형을 먼저 맞춰 주세요. (눈·속눈썹 깊이 및 R 채널 하이라이트 보호 포함)</div></li>'+
+   '<li><span class="tipsNum">3</span><div><b>피부결 (AI 피부결 보정)</b> — 명암이 정돈된 상태에서 <b>원클릭 AI 피부결 보정</b>으로 눈·코·입·머리카락을 자동 보호하고 얼굴·목·팔 잔요철만 자연스럽게 정돈합니다.</div></li>'+
+   '<li><span class="tipsNum">4</span><div><b>색감 (딸깍 보정)</b> — 원하는 분위기의 레퍼런스 사진을 올리고 <b>딸깍 보정 실행</b>을 누르세요. 컬러 매칭 + 얼굴 기준 자동 WB·피부톤이 한 번에 적용됩니다.</div></li>'+
+   '<li><span class="tipsNum">5</span><div><b>화질 · 노이즈</b> — 고감도 노이즈나 흔들림·압축 뭉개짐이 보이면 <b>AI 노이즈 + HD 자동 복원</b>을 실행하세요. (<b>인물 디테일 보호</b> 체크 권장)</div></li>'+
+   '<li><span class="tipsNum">6</span><div><b>크롭 · 저장</b> — 구도를 정리한 뒤 상단 <b>저장</b> 버튼으로 내보내면 끝!</div></li>'+
   '</ol>'+
  '</div>';
  const detailHtml='<div class="tipsSec'+(!isQk?' hl':'')+'">'+
   '<h4>🎛️ 프레임/보정 (상세 모드) 추천 순서 (1 → 6)'+(!isQk?' <span style="font-size:11px;color:#60a5fa">(현재 모드)</span>':'')+'</h4>'+
   '<ol class="tipsSteps">'+
    '<li><span class="tipsNum">1</span><div><b>조명 제거</b> — 무대 색조명·안개를 가장 먼저 중화하고, 머리카락·옷에 남은 스팟만 <b>자동 주변색 브러시</b>로 1~2회 마무리합니다.</div></li>'+
-   '<li><span class="tipsNum">2</span><div><b>얼굴 반사광 · 피부결 · 적목</b> — 얼굴 그늘 완화, <b>AI 피부결 보정(반전 하이패스/질감 복원)</b>, 적목·캐치라이트를 먼저 정리합니다.</div></li>'+
+   '<li><span class="tipsNum">2</span><div><b>그림자 제거 · 피부결 · 적목</b> — 별도 분리된 <b>그림자 제거(AI 얼굴 반사광)</b>로 얼굴 그늘을 먼저 완화한 뒤, <b>AI 피부결 보정</b>과 적목·캐치라이트를 정리합니다.</div></li>'+
    '<li><span class="tipsNum">3</span><div><b>색감 매칭 · 기본 색감 · LUT</b> — 레퍼런스 컬러 매칭 후 노출·대비·하이라이트·피부톤을 다듬습니다.</div></li>'+
    '<li><span class="tipsNum">4</span><div><b>디테일 · AI 노이즈/HD</b> — 노이즈 제거와 HD 디테일 복원으로 질감을 살립니다.</div></li>'+
    '<li><span class="tipsNum">5</span><div><b>부분 보정 · 배경 아웃포커싱</b> — 필요한 영역만 국부 밝기·배경 블러로 시선을 모읍니다.</div></li>'+
@@ -17164,10 +17167,19 @@ async function runAiSkinRetouch(){
   task(false);
  }
 }
+function faceShadowPanel(p,isQuick=false){
+ const on=!!p?.faceLightMask;
+ const amt=p?.faceLightAmt??55;
+ return block(title((isQuick?'② ':'')+'AI 그림자 제거 (얼굴 반사광)',on?btn('aiFaceShadowClear','해제','X','plain'):'')+
+  (isQuick?qkOrderBar():'')+
+  btn('aiFaceShadow',on?'그림자 영역 재분석':'원클릭 AI 그림자 제거','Contrast',on?'btn active':'btn primary')+
+  (on?('<div class="field" style="margin-top:8px"><div class="row"><span>그림자 완화 강도</span><b id="faceLightVal">'+amt+'%</b></div><input type="range" id="faceLightIn" min="0" max="100" step="0.1" value="'+amt+'" style="--fill:'+amt+'%"></div>'):'')+
+  div('note',on?'눈·속눈썹·머리카락 깊이는 유지하면서 얼굴·목의 강한 그림자만 부드럽게 완화합니다. (R 채널 하이라이트 보호 적용)':'역광이나 강한 탑라이트로 생긴 얼굴·목 그늘을 AI로 감지해 반사광처럼 자연스럽게 밝혀 줍니다.'));
+}
 function skinRetouchPanel(p,isQuick=false){
  const sr=p?.skinRetouch;
  const on=!!(sr?.on&&p?.skinRetouchMask?.canvas);
- return block(title((isQuick?'② ':'')+'AI 피부결 보정 (자연 질감 유지)',on?btn('aiSkinRetouchClear','해제','X','plain'):'')+
+ return block(title((isQuick?'③ ':'')+'AI 피부결 보정 (자연 질감 유지)',on?btn('aiSkinRetouchClear','해제','X','plain'):'')+
   (isQuick?qkOrderBar():'')+
   btn('aiSkinRetouch',on?'피부 영역 재분석':'원클릭 AI 피부결 보정','Sparkles',on?'btn active':'btn primary')+
   (on?('<div class="adjScopeRow" style="margin-top:6px">'+
@@ -19151,7 +19163,7 @@ const mobileUI=(()=>{
  const editor=()=>!C.active&&!G.active&&!CV.active&&!PDF.active;
  const mainTools=[['tab-frame','프레임','Frame','frame'],['tab-grade','보정','SlidersHorizontal','grade'],['tab-crop','크롭','Crop','crop'],['tab-exif','EXIF','Camera','meta'],['tab-mark','워터마크','Stamp','mark']];
  const coTools=[['co-layout','레이아웃','Grid2X2','grid'],['co-frame','프레임','Frame','frame'],['co-mark','워터마크','Stamp','mark']];
- const quickTools=[['qk-stage','조명','Sun','stage'],['qk-skin','피부결','Sparkles','skin'],['qk-color','색감','WandSparkles','color'],['qk-nr','화질·노이즈','SlidersHorizontal','nr'],['qk-crop','크롭','Crop','crop']];
+ const quickTools=[['qk-stage','조명','Sun','stage'],['qk-shadow','그림자','Contrast','shadow'],['qk-skin','피부결','Sparkles','skin'],['qk-color','색감','WandSparkles','color'],['qk-nr','화질·노이즈','SlidersHorizontal','nr'],['qk-crop','크롭','Crop','crop']];
  const toolList=()=>S.co?coTools:S.quickMode?quickTools:mainTools;
  let group='',tab='',sheet='',lastMode='',zoomText='',height=0;
  const trayOn=()=>cl.contains('mob-tray-open');
@@ -19162,16 +19174,18 @@ const mobileUI=(()=>{
   if(S.quickMode){
    if(has('#gHistCanvas'))return ['hist','히스토그램'];
    if(has('[data-act="stageLightAuto"]'))return ['stage','① 조명 제거'];
-   if(has('[data-act="aiSkinRetouch"]'))return ['skin','② 피부결'];
-   if(has('[data-act="cmOpen"]'))return ['color','③ 색감 보정'];
-   if(has('[data-act="quickNrRun"]'))return ['nr','④ 화질·노이즈'];
-   return ['crop','⑤ 크롭'];
+   if(has('[data-act="aiFaceShadow"]'))return ['shadow','② 그림자 제거'];
+   if(has('[data-act="aiSkinRetouch"]'))return ['skin','③ 피부결'];
+   if(has('[data-act="cmOpen"]'))return ['color','④ 색감 보정'];
+   if(has('[data-act="quickNrRun"]'))return ['nr','⑤ 화질·노이즈'];
+   return ['crop','⑥ 크롭'];
   }
   if(S.tab==='grade'){
    if(has('#gHistCanvas'))return ['hist','히스토그램'];
    if(has('[data-act="cmOpen"]'))return ['ref','색감 매칭'];
    if(has('[data-act="gradeReset"]'))return ['color','색감'];
    if(has('[data-act="stageLightAuto"]'))return ['stage','조명 제거'];
+   if(has('[data-act="aiFaceShadow"]'))return ['shadow','그림자 제거'];
    if(has('[data-act="aiSkinRetouch"]'))return ['skin','피부결'];
    if(has('[data-act="detailReset"]'))return ['details','디테일'];
    if(has('[data-act="adjModeRadial"]'))return ['part','부분 보정'];
