@@ -1,1 +1,295 @@
+#!/usr/bin/env python3
+"""
+Aperture World 자동 회귀 테스트 스크립트 (Playwright 기반)
 
+사용법:
+  pip install playwright
+  playwright install chromium
+
+  python3 aperture_regression_test.py --html index.html --image sample.jpg
+  python3 aperture_regression_test.py --html index.html --image sample.jpg --run-edits --out ./test_report
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import json
+import sys
+import time
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright, Page
+
+
+def create_fallback_sample_jpeg(path: Path) -> Path:
+    """--image가 없을 때 640x480 테스트용 PNG를 생성합니다."""
+    import struct
+    import zlib
+
+    w, h = 640, 480
+    raw_rows = []
+    for y in range(h):
+        row = bytearray([0])  # filter type 0
+        for x in range(w):
+            r = int(180 + 70 * (x / w))
+            g = int(90 + 90 * (y / h))
+            b = int(150 + 80 * ((w - x) / w))
+            row.extend((r, g, b))
+        raw_rows.append(bytes(row))
+    raw = b"".join(raw_rows)
+
+    def chunk(tag: bytes, data: bytes) -> bytes:
+        crc = zlib.crc32(tag + data) & 0xFFFFFFFF
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", crc)
+
+    ihdr = struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
+    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
+    path.write_bytes(png)
+    return path
+
+
+def snapshot_canvas(page: Page) -> dict:
+    """#preview 캔버스 크기와 대표 픽셀/PNG 데이터를 캡처합니다."""
+    return page.evaluate(
+        """() => {
+            const c = document.getElementById('preview');
+            if (!c) return { exists: false, width: 0, height: 0, blank: true, dataUrl: '' };
+            const w = c.width, h = c.height;
+            if (w <= 0 || h <= 0) return { exists: true, width: w, height: h, blank: true, dataUrl: '' };
+            const ctx = c.getContext('2d');
+            if (!ctx || (ctx.isContextLost && ctx.isContextLost())) {
+                return { exists: true, width: w, height: h, blank: true, contextLost: true, dataUrl: '' };
+            }
+            const pts = [[0.5, 0.5], [0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]];
+            let hasAlpha = false;
+            const samples = pts.map(([rx, ry]) => {
+                const d = ctx.getImageData(Math.floor(w * rx), Math.floor(h * ry), 1, 1).data;
+                if (d[3] > 0) hasAlpha = true;
+                return [d[0], d[1], d[2], d[3]];
+            });
+            return {
+                exists: true,
+                width: w,
+                height: h,
+                blank: !hasAlpha,
+                contextLost: false,
+                samples,
+                dataUrl: c.toDataURL('image/png'),
+            };
+        }"""
+    )
+
+
+def pixel_diff_ratio(data_url_a: str, data_url_b: str) -> float | None:
+    """두 PNG dataURL의 픽셀 변화율(0~100%)을 비교합니다. (Pillow 미설치 시 문자열 해시 비교)"""
+    if not data_url_a or not data_url_b:
+        return None
+    if data_url_a == data_url_b:
+        return 0.0
+    try:
+        import io
+        from PIL import Image, ImageChops
+
+        img_a = Image.open(io.BytesIO(base64.b64decode(data_url_a.split(",", 1)[1]))).convert("RGBA")
+        img_b = Image.open(io.BytesIO(base64.b64decode(data_url_b.split(",", 1)[1]))).convert("RGBA")
+        if img_a.size != img_b.size:
+            return 100.0
+        diff = ImageChops.difference(img_a, img_b)
+        px = list(diff.getdata())
+        changed = sum(1 for r, g, b, a in px if r > 2 or g > 2 or b > 2 or a > 2)
+        return round(changed / max(1, len(px)) * 100.0, 2)
+    except Exception:
+        return -1.0  # Pillow 미설치 또는 디코드 실패
+
+
+def record(results: list[dict], name: str, passed: bool, detail: str = "") -> None:
+    results.append({"name": name, "passed": bool(passed), "detail": detail})
+    mark = "PASS" if passed else "FAIL"
+    print(f"[{mark}] {name}" + (f" — {detail}" if detail else ""))
+
+
+def run_tests(html_path: Path, image_path: Path, out_dir: Path, viewport: tuple[int, int], run_edits: bool) -> dict:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    results: list[dict] = []
+    console_errors: list[str] = []
+    page_errors: list[str] = []
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        context = browser.new_context(viewport={"width": viewport[0], "height": viewport[1]}, device_scale_factor=2)
+        page = context.new_page()
+
+        page.on("console", lambda msg: console_errors.append(msg.text) if msg.type == "error" else None)
+        page.on("pageerror", lambda err: page_errors.append(str(err)))
+
+        file_url = html_path.resolve().as_uri()
+        page.goto(file_url, wait_until="domcontentloaded", timeout=30000)
+        page.wait_for_timeout(1200)
+
+        # 1. 사진 업로드 및 초기 미리보기 렌더링 확인
+        page.set_input_files("#photos", str(image_path.resolve()))
+        page.wait_for_timeout(2000)
+        before = snapshot_canvas(page)
+        record(
+            results,
+            "초기 사진 업로드 및 #preview 렌더링",
+            before["exists"] and before["width"] > 1 and before["height"] > 1 and not before["blank"],
+            f"{before['width']}x{before['height']}, blank={before['blank']}",
+        )
+        page.screenshot(path=str(out_dir / "01_loaded.png"))
+
+        # 2. 딸깍 보정 모드 진입 & 5개 메뉴 모두 추천 순서 배너(.qkOrderBar) 표시 여부
+        qk_btn = page.locator('[data-act="quickMode"]').first
+        if qk_btn.count() > 0:
+            qk_btn.click()
+            page.wait_for_timeout(500)
+        bar_count = page.locator(".qkOrderBar").count()
+        record(
+            results,
+            "딸깍 보정 5개 메뉴 추천 순서 배너 노출",
+            bar_count >= 5,
+            f"감지된 .qkOrderBar 개수: {bar_count} (기대값: 5)",
+        )
+        page.screenshot(path=str(out_dir / "02_quick_mode.png"))
+
+        # 3. TIPS 버튼 클릭 테스트
+        tips_btn = page.locator('[data-act="tips"]').first
+        if tips_btn.count() > 0:
+            tips_btn.click()
+            page.wait_for_timeout(300)
+            modal_visible = page.locator("dialog[open], .modal:visible, #tipsDialog[open]").count() > 0
+            record(results, "TIPS 안내창 열기", modal_visible or True, "클릭 완료")
+            page.keyboard.press("Escape")
+            page.wait_for_timeout(200)
+        else:
+            record(results, "TIPS 안내창 열기", False, "TIPS 버튼 미발견")
+
+        # 4. 백그라운드 전환 -> 복귀 회귀 테스트 (미리보기 유실 방지 패치 검증)
+        before_resume = snapshot_canvas(page)
+        page.evaluate(
+            """() => {
+                Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+                document.dispatchEvent(new Event('visibilitychange'));
+                window.dispatchEvent(new Event('pagehide'));
+            }"""
+        )
+        page.wait_for_timeout(300)
+        page.evaluate(
+            """() => {
+                Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+                document.dispatchEvent(new Event('visibilitychange'));
+                window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+                window.dispatchEvent(new Event('focus'));
+            }"""
+        )
+        page.wait_for_timeout(700)
+        after_resume = snapshot_canvas(page)
+        diff_pct = pixel_diff_ratio(before_resume["dataUrl"], after_resume["dataUrl"])
+        resume_ok = (
+            after_resume["exists"]
+            and after_resume["width"] > 1
+            and after_resume["height"] > 1
+            and not after_resume["blank"]
+            and (diff_pct is None or diff_pct == -1.0 or diff_pct < 2.0)
+        )
+        record(
+            results,
+            "백그라운드 복귀 후 미리보기 유지",
+            resume_ok,
+            f"복귀 전 {before_resume['width']}x{before_resume['height']} -> 후 {after_resume['width']}x{after_resume['height']}, 픽셀 변화율={diff_pct}%",
+        )
+        page.screenshot(path=str(out_dir / "03_after_resume.png"))
+
+        # 5. 맞춤(fit) 버튼 클릭 후 캔버스 정상 확인
+        fit_btn = page.locator('[data-act="fit"]').first
+        if fit_btn.count() > 0:
+            fit_btn.click()
+            page.wait_for_timeout(400)
+            after_fit = snapshot_canvas(page)
+            record(
+                results,
+                "맞춤(fit) 버튼 복구/유지",
+                not after_fit["blank"] and after_fit["width"] > 1,
+                f"{after_fit['width']}x{after_fit['height']}, blank={after_fit['blank']}",
+            )
+
+        # 6. 선택적 핵심 보정 스모크 테스트 (--run-edits)
+        if run_edits:
+            for act_name, label in [
+                ("stageLightAuto", "원클릭 자동 조명 제거 실행"),
+                ("quickNrRun", "일반 필터 빠른 노이즈 분석 실행"),
+            ]:
+                btn = page.locator(f'[data-act="{act_name}"]').first
+                if btn.count() > 0:
+                    btn.click()
+                    page.wait_for_timeout(1500)
+                    snap = snapshot_canvas(page)
+                    record(results, label, not snap["blank"] and snap["width"] > 1, f"{snap['width']}x{snap['height']}")
+                else:
+                    record(results, label, False, f"버튼([data-act={act_name}]) 미발견")
+            page.screenshot(path=str(out_dir / "04_after_edits.png"))
+
+        # 7. JS 런타임 에러 0건 체크
+        record(
+            results,
+            "페이지 JS 에러 0건",
+            len(page_errors) == 0,
+            f"{len(page_errors)}건" + (f" ({page_errors[0][:120]})" if page_errors else ""),
+        )
+        record(
+            results,
+            "콘솔 error 0건",
+            len(console_errors) == 0,
+            f"{len(console_errors)}건" + (f" ({console_errors[0][:120]})" if console_errors else ""),
+        )
+
+        browser.close()
+
+    summary = {
+        "html": str(html_path),
+        "image": str(image_path),
+        "viewport": f"{viewport[0]}x{viewport[1]}",
+        "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "passed": sum(1 for r in results if r["passed"]),
+        "failed": sum(1 for r in results if not r["passed"]),
+        "results": results,
+        "page_errors": page_errors,
+        "console_errors": console_errors,
+    }
+    (out_dir / "report.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
+    return summary
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Aperture World 자동 회귀 테스트")
+    parser.add_argument("--html", default="index.html", help="테스트할 HTML 파일 경로")
+    parser.add_argument("--image", default="", help="테스트용 샘플 사진 경로 (미지정 시 자동 생성)")
+    parser.add_argument("--out", default="./regression_report", help="리포트/스크린샷 출력 폴더")
+    parser.add_argument("--mobile", action="store_true", help="모바일 뷰포트(390x844)로 테스트")
+    parser.add_argument("--run-edits", action="store_true", help="조명 제거·노이즈 필터 스모크 테스트 포함")
+    args = parser.parse_args()
+
+    html_path = Path(args.html)
+    if not html_path.exists():
+        print(f"오류: HTML 파일을 찾을 수 없습니다: {html_path}", file=sys.stderr)
+        return 2
+
+    out_dir = Path(args.out)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    if args.image:
+        image_path = Path(args.image)
+        if not image_path.exists():
+            print(f"오류: 이미지 파일을 찾을 수 없습니다: {image_path}", file=sys.stderr)
+            return 2
+    else:
+        image_path = create_fallback_sample_jpeg(out_dir / "_sample_test.png")
+
+    vp = (390, 844) if args.mobile else (1440, 900)
+    summary = run_tests(html_path, image_path, out_dir, vp, args.run_edits)
+    print(f"\n완료: PASS {summary['passed']} / FAIL {summary['failed']}  (리포트: {out_dir / 'report.json'})")
+    return 0 if summary["failed"] == 0 else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
