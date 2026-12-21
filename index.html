@@ -14285,7 +14285,33 @@ function skinProbability(L,A,B,H,S){
  return clamp(wH*(0.55*wA+0.45*wB)*wL*wS,0,1);
 }
 
-function analyzeImageColorStats(img,faceBox=null){
+
+function srgbToLin(c){return c<=0.04045?c/12.92:Math.pow((c+0.055)/1.055,2.4);}
+function linToSrgb(c){return c<=0.0031308?c*12.92:1.055*Math.pow(Math.max(0,c),1/2.4)-0.055;}
+function rgbToOklab(r,g,b){
+ const lr=srgbToLin(r),lg=srgbToLin(g),lb=srgbToLin(b);
+ const l=Math.cbrt(0.4122214708*lr+0.5363325363*lg+0.0514459929*lb);
+ const m=Math.cbrt(0.2119034982*lr+0.6806995451*lg+0.1073969566*lb);
+ const s=Math.cbrt(0.0883024619*lr+0.2817188376*lg+0.6299787005*lb);
+ return [
+  0.2104542553*l+0.7936177850*m-0.0040720468*s,
+  1.9779984951*l-2.4285922050*m+0.4505937099*s,
+  0.0259040371*l+0.7827717662*m-0.8086757660*s
+ ];
+}
+function oklabToRgb(L,a,b){
+ const l_=L+0.3963377774*a+0.2158037573*b;
+ const m_=L-0.1055613458*a-0.0638541728*b;
+ const s_=L-0.0894841775*a-1.2914855480*b;
+ const l=l_*l_*l_,m=m_*m_*m_,s=s_*s_*s_;
+ return [
+  clamp(linToSrgb(4.0767416621*l-3.3077115913*m+0.2309699292*s),0,1),
+  clamp(linToSrgb(-1.2684380046*l+2.6097574011*m-0.3413193965*s),0,1),
+  clamp(linToSrgb(-0.0041960863*l-0.7034186147*m+1.7076147010*s),0,1)
+ ];
+}
+
+function analyzeImageColorStats(img,faceBox=null,segCanvas=null){
  const maxW=220;
  const iw=img.naturalWidth||img.width||220,ih=img.naturalHeight||img.height||220;
  const scale=Math.min(1,maxW/Math.max(iw,ih));
@@ -14294,11 +14320,20 @@ function analyzeImageColorStats(img,faceBox=null){
  const ctx=cvEl.getContext('2d',{willReadFrequently:true});
  ctx.drawImage(img,0,0,w,h);
  const d=ctx.getImageData(0,0,w,h).data;
+ let segD=null;
+ if(segCanvas){
+  const sc=document.createElement('canvas');sc.width=w;sc.height=h;
+  const sg=sc.getContext('2d',{willReadFrequently:true});
+  sg.drawImage(segCanvas,0,0,segCanvas.width,segCanvas.height,0,0,w,h);
+  segD=sg.getImageData(0,0,w,h).data;
+  sc.width=sc.height=1;
+ }
  const n=w*h;
  let sL=0,sA=0,sB=0,qL=0,qA=0,qB=0;
  let bgW=0,bgA=0,bgB=0,bgQA=0,bgQB=0;
  let skW=0,skL=0,skA=0,skB=0,skQL=0;
  const zCnt=[0,0,0],zA=[0,0,0],zB=[0,0,0];
+ const okZCnt=[0,0,0],okZA=[0,0,0],okZB=[0,0,0];
  const histL=new Uint32Array(64);
  const binsR=new Float64Array(5),binsG=new Float64Array(5),binsB=new Float64Array(5),binsN=new Uint32Array(5);
  // 8-Hue HSL accumulators (circular hue mean via cos/sin + sat + luma)
@@ -14312,17 +14347,21 @@ function analyzeImageColorStats(img,faceBox=null){
    const [H,S,Lu]=rgbToHsl(r,g,b);
    sL+=L;sA+=A;sB+=B;
    qL+=L*L;qA+=A*A;qB+=B*B;
+   const [oL,oA,oB]=rgbToOklab(r,g,b);
+   const fgAlpha=segD?(segD[i+3]/255):0;
    const sp=skinProbability(L,A,B,H,S);
    const inFace=faceBox&&(px>=fx0&&px<=fx1&&py>=fy0&&py<=fy1);
-   const skinWeight=inFace?Math.max(sp,0.45*(L>28&&L<92?1:0)):(faceBox?sp*0.25:sp);
+   const segSkinGate=segD?(0.25+0.75*fgAlpha):1;
+   const skinWeight=(inFace?Math.max(sp,0.45*(L>28&&L<92?1:0)):(faceBox?sp*0.25:sp))*segSkinGate;
    if(skinWeight>0.12){
     skW+=skinWeight;skL+=L*skinWeight;skA+=A*skinWeight;skB+=B*skinWeight;skQL+=L*L*skinWeight;
    }
-   const bgWeight=1-sp*0.85;
+   const bgWeight=segD?((1-fgAlpha*0.92)*(1-sp*0.4)):(1-sp*0.85);
    if(bgWeight>0.05){
     bgW+=bgWeight;bgA+=A*bgWeight;bgB+=B*bgWeight;bgQA+=A*A*bgWeight;bgQB+=B*B*bgWeight;
     const z=L<33?0:L<67?1:2;
     zCnt[z]+=bgWeight;zA[z]+=A*bgWeight;zB[z]+=B*bgWeight;
+    okZCnt[z]+=bgWeight;okZA[z]+=oA*bgWeight;okZB[z]+=oB*bgWeight;
    }
    if(S>0.08&&Lu>0.07&&Lu<0.94){
     const cw=S*(1-Math.abs(Lu-0.5)*1.2);
@@ -14353,6 +14392,8 @@ function analyzeImageColorStats(img,faceBox=null){
  for(let i=0;i<64;i++){acc+=histL[i];cdf[i]=acc/n}
  const zoneA=zCnt.map((c,k)=>c>5?zA[k]/c:mBgA);
  const zoneB=zCnt.map((c,k)=>c>5?zB[k]/c:mBgB);
+ const okZoneA=okZCnt.map((c,k)=>c>5?okZA[k]/c:0);
+ const okZoneB=okZCnt.map((c,k)=>c>5?okZB[k]/c:0);
  const hues=[];
  for(let k=0;k<8;k++){
   const wSum=hW[k];
@@ -14373,7 +14414,7 @@ function analyzeImageColorStats(img,faceBox=null){
   const c=binsN[k]||1;
   swatches.push('rgb('+Math.round(binsR[k]/c)+','+Math.round(binsG[k]/c)+','+Math.round(binsB[k]/c)+')');
  }
- return {mL,mA:mBgA,mB:mBgB,sdL,sdA:sdBgA,sdB:sdBgB,cdf,zoneA,zoneB,hues,skin,swatches};
+ return {mL,mA:mBgA,mB:mBgB,sdL,sdA:sdBgA,sdB:sdBgB,cdf,zoneA,zoneB,okZoneA,okZoneB,hasSeg:!!segD,hues,skin,swatches};
 }
 
 function buildLumaMap(srcCdf,refCdf){
@@ -14410,6 +14451,9 @@ function buildColorMatchLut(srcStats,refStats,toneAmt,colorAmt,skinProtAmt,name)
  // Shadow/highlight split-tone atmosphere (background-only stats)
  const dZA=[clamp(refStats.zoneA[0]-srcStats.zoneA[0],-18,18),clamp(refStats.zoneA[1]-srcStats.zoneA[1],-12,12),clamp(refStats.zoneA[2]-srcStats.zoneA[2],-16,16)];
  const dZB=[clamp(refStats.zoneB[0]-srcStats.zoneB[0],-22,22),clamp(refStats.zoneB[1]-srcStats.zoneB[1],-14,14),clamp(refStats.zoneB[2]-srcStats.zoneB[2],-18,18)];
+ const hasOk=!!(srcStats.okZoneA&&refStats.okZoneA);
+ const dOkA=hasOk?[clamp(refStats.okZoneA[0]-srcStats.okZoneA[0],-0.055,0.055),clamp(refStats.okZoneA[1]-srcStats.okZoneA[1],-0.038,0.038),clamp(refStats.okZoneA[2]-srcStats.okZoneA[2],-0.048,0.048)]:[0,0,0];
+ const dOkB=hasOk?[clamp(refStats.okZoneB[0]-srcStats.okZoneB[0],-0.065,0.065),clamp(refStats.okZoneB[1]-srcStats.okZoneB[1],-0.042,0.042),clamp(refStats.okZoneB[2]-srcStats.okZoneB[2],-0.055,0.055)]:[0,0,0];
  // Dedicated skin-to-skin shift (only if BOTH photos contain skin; otherwise protect original skin!)
  const canSkinMatch=!!(srcStats.skin&&refStats.skin);
  const skDL=canSkinMatch?clamp(refStats.skin.mL-srcStats.skin.mL,-14,16):0;
@@ -14473,7 +14517,14 @@ function buildColorMatchLut(srcStats,refStats,toneAmt,colorAmt,skinProtAmt,name)
     const outA=clamp(bgOutA*(1-protW)+skOutA*protW,-85,85);
     const outB=clamp(bgOutB*(1-protW)+skOutB*protW,-85,85);
 
-    const [frR,frG,frB]=labToRgb(outL,outA,outB);
+    let [frR,frG,frB]=labToRgb(outL,outA,outB);
+    if(hasOk&&cW>0.001){
+     const [okL,okA,okB]=rgbToOklab(frR,frG,frB);
+     const okBgW=cW*(1-protW*0.85)*0.45;
+     const shOkA=wSh*dOkA[0]+wMid*dOkA[1]+wHi*dOkA[2];
+     const shOkB=wSh*dOkB[0]+wMid*dOkB[1]+wHi*dOkB[2];
+     [frR,frG,frB]=oklabToRgb(okL,okA+shOkA*okBgW,okB+shOkB*okBgW);
+    }
     data[idx++]=frR;data[idx++]=frG;data[idx++]=frB;
    }
   }
@@ -14520,13 +14571,24 @@ async function applyColorMatch(showToast=false){
  let faceBox=null;
  task(true);
  try{
-  progress('인물 피부톤·8색상 HSL 분석 중…',0.55);await tick();
+  progress('AI 인물·배경 분리 및 OKLab 3구간 색감 분석 중…',0.45);await tick();
   faceBox=await detectMainFaceBoxSafe(srcImg);
-  const srcStats=analyzeImageColorStats(srcImg,faceBox);
+  let srcSeg=p?.segMask?.canvas||null;
+  if(!srcSeg){
+   try{
+    const aCv=await computePersonAlphaCanvas(srcImg);
+    if(p){p.segMask={id:++_segIdSeq,canvas:aCv};if(p.bokehAmt==null)p.bokehAmt=0;}
+    srcSeg=aCv;
+   }catch{}
+  }
+  const srcStats=analyzeImageColorStats(srcImg,faceBox,srcSeg);
   CM.srcStats=srcStats;CM.srcId=p?.id||null;
+  const bothSeg=!!(srcSeg&&CM.ref.stats?.hasSeg);
   const bothFace=!!(faceBox&&CM.ref.stats?.skin?.fromFace);
   const anySkin=!!(srcStats.skin&&CM.ref.stats?.skin);
-  CM.modeNote=bothFace?'AI 얼굴 분리 완료 · 피부톤은 인물끼리, 배경은 8색상 HSL로 매칭 중':(anySkin?'피부 영역 분리 + 8색상 HSL 개별 매칭 적용 중':'배경 8색상 HSL 매칭 + 피부톤 보호 적용 중');
+  CM.modeNote=bothSeg
+   ?('AI 인물·배경 정밀 분리 ('+(window._awSegEngine||'MODNet')+') + OKLab 3구간 컬러 매칭 적용 중')
+   :(bothFace?'AI 얼굴 분리 + OKLab 3구간 · 8색상 HSL 매칭 적용 중':(anySkin?'피부 영역 분리 + OKLab 3구간 매칭 적용 중':'배경 OKLab 3구간 + 8색상 HSL 매칭 적용 중'));
   S.lut=buildColorMatchLut(srcStats,CM.ref.stats,CM.tone,CM.color,CM.skinProt,CM.ref.name);
  }finally{if(owned)srcImg.close?.();task(false)}
  if((S.g.lutAmt??100)<10)S.g.lutAmt=85;
@@ -14574,11 +14636,14 @@ $('cmRefInput').addEventListener('change',async e=>{
  const f=e.target.files?.[0];e.target.value='';if(!f)return;
  task(true);
  try{
-  progress('레퍼런스 사진 색감·피부톤 분석 중…',0.35);await tick();
+  progress('레퍼런스 사진 AI 인물·배경 분리 및 색감 분석 중…',0.35);await tick();
   const u=URL.createObjectURL(f);
   const im=await imgLoad(u);
   const refFace=await detectMainFaceBoxSafe(im);
-  const stats=analyzeImageColorStats(im,refFace);
+  let refSeg=null;
+  try{refSeg=await computePersonAlphaCanvas(im);}catch{}
+  const stats=analyzeImageColorStats(im,refFace,refSeg);
+  if(refSeg){try{refSeg.width=refSeg.height=1;}catch{}}
   if(CM.ref?.thumb&&CM.ref.thumb.startsWith('blob:'))URL.revokeObjectURL(CM.ref.thumb);
   const thumb=resized(im,200).toDataURL('image/jpeg',.9);URL.revokeObjectURL(u);checkpoint();
   CM.ref={name:f.name,thumb,stats,swatches:stats.swatches};
@@ -15855,32 +15920,103 @@ function endPick(e){
  const moved=Math.hypot(e.clientX-a.x,e.clientY-a.y);
  pickRedSpot(a.p,a.pt.nx,a.pt.ny,moved>=4?clamp(rad,3,.18*Math.min(a.p.w,a.p.h)):0);
 }
+async function upscaleImageForEyeAssist(srcImg){
+ try{
+  if(AI_HD.inFlight||AI_HD.fullRunning)return null;
+  const sess=await ensureAiHdSession(AI_HD.runToken);
+  if(!sess)return null;
+  const rawW=srcImg.width||srcImg.naturalWidth,rawH=srcImg.height||srcImg.naturalHeight;
+  const maxIn=320,sc=Math.min(1,maxIn/Math.max(rawW,rawH));
+  const w=Math.max(16,Math.round(rawW*sc)),h=Math.max(16,Math.round(rawH*sc));
+  const workCv=cv(w,h),wCtx=workCv.getContext('2d',{willReadFrequently:true});
+  wCtx.drawImage(srcImg,0,0,w,h);
+  const srcData=wCtx.getImageData(0,0,w,h).data;
+  workCv.width=workCv.height=1;
+  const scale=4,tileSize=128,pad=16,core=tileSize-pad*2;
+  const cols=Math.ceil(w/core),rows=Math.ceil(h/core);
+  const outW=w*scale,outH=h*scale;
+  const outCv=cv(outW,outH),oCtx=outCv.getContext('2d');
+  const outImg=oCtx.createImageData(outW,outH),outPx=outImg.data;
+  const plane=tileSize*tileSize,oTile=tileSize*scale,oPlane=oTile*oTile,oPad=pad*scale;
+  const inName=sess.inputNames?.[0]||'input',outName=sess.outputNames?.[0]||'output';
+  const TensorCtor=AI_HD.ort?.Tensor||AI_NR.ort?.Tensor||window.ort?.Tensor;
+  for(let r=0;r<rows;r++){
+   const cy0=r*core,ch=Math.min(core,h-cy0),ty0=cy0-pad;
+   for(let c=0;c<cols;c++){
+    const cx0=c*core,cw=Math.min(core,w-cx0),tx0=cx0-pad;
+    const input=new Float32Array(3*plane);
+    for(let y=0;y<tileSize;y++){
+     const gy=mirrorIdx(ty0+y,h),rowOff=y*tileSize,sRowOff=gy*w;
+     for(let x=0;x<tileSize;x++){
+      const gx=mirrorIdx(tx0+x,w),si=(sRowOff+gx)*4,di=rowOff+x;
+      input[di]=srcData[si]/255;input[plane+di]=srcData[si+1]/255;input[2*plane+di]=srcData[si+2]/255;
+     }
+    }
+    const inTensor=new TensorCtor('float32',input,[1,3,tileSize,tileSize]);
+    const outMap=await sess.run({[inName]:inTensor});
+    const outTensor=outMap[outName]||Object.values(outMap)[0];
+    const od=(typeof outTensor.getData==='function')?(await outTensor.getData()):outTensor.data;
+    const oCh=ch*scale,oCw=cw*scale,oCy0=cy0*scale,oCx0=cx0*scale;
+    for(let y=0;y<oCh;y++){
+     const srcRow=(y+oPad)*oTile+oPad,dstRow=(oCy0+y)*outW+oCx0;
+     for(let x=0;x<oCw;x++){
+      const si=srcRow+x,di=(dstRow+x)*4;
+      outPx[di]=clamp(Math.round((Number.isFinite(od[si])?od[si]:0)*255),0,255);
+      outPx[di+1]=clamp(Math.round((Number.isFinite(od[oPlane+si])?od[oPlane+si]:0)*255),0,255);
+      outPx[di+2]=clamp(Math.round((Number.isFinite(od[2*oPlane+si])?od[2*oPlane+si]:0)*255),0,255);
+      outPx[di+3]=255;
+     }
+    }
+    try{inTensor.dispose?.();}catch{}
+    try{outTensor.dispose?.();}catch{}
+   }
+  }
+  oCtx.putImageData(outImg,0,0);
+  return outCv;
+ }catch{return null;}
+}
+
 async function runAiRedEye(){
  const p=photo();if(!p){say('먼저 사진을 불러와 주세요.');return}
- task(true);let ref=null;
+ task(true);let ref=null,assistCv=null;
  try{
   const fl=await ensureFaceLandmarker(false);if(cancelled)return;
   ref=await resolvePhotoSrc(p,true);if(cancelled||!ref.img)return;
-  progress('눈 위치를 찾고 원본에서 적목을 확인하는 중…',.22);await tick();
+  let detImg=ref.img,detTag='';
+  if(typeof hasActiveAiHd==='function'&&hasActiveAiHd(p)&&AI_HD.fullCache?.canvas){
+   detImg=AI_HD.fullCache.canvas;detTag='[AI HD 기반] ';
+  }else if(typeof hasActiveFullAi==='function'&&hasActiveFullAi(p)&&AI_NR.fullCache?.canvas){
+   detImg=AI_NR.fullCache.canvas;detTag='[AI 디노이즈 기반] ';
+  }
+  progress((detTag?detTag:'')+'눈 위치를 찾고 적목을 확인하는 중…',.25);await tick();
   if(cancelled)return;
-  const {eyes}=await detectEyesMultiScale(fl,ref.img,p.irisDeep!==false);
+  let {eyes}=await detectEyesMultiScale(fl,detImg,p.irisDeep!==false);
+  if(cancelled||photo()!==p)return;
+  if(!eyes.length&&detImg===ref.img){
+   progress('눈 위치 미감지 · AI HD 업스케일 보조로 재탐색 중…',.58);await tick();
+   assistCv=await upscaleImageForEyeAssist(ref.img);
+   if(assistCv&&!cancelled&&photo()===p){
+    const retry=await detectEyesMultiScale(fl,assistCv,true);
+    if(retry?.eyes?.length){eyes=retry.eyes;detImg=assistCv;detTag='[AI HD 보조 감지] ';}
+   }
+  }
   if(cancelled||photo()!==p)return;
   progress('동공 반사와 주변 홍채를 비교하는 중…',.95);await tick();
   const manual=(p.redEyes||[]).filter(a=>a.manual),hits=[];
   for(const eye of eyes){
-   const spot=findRedSpot(ref.img,eye);
+   const spot=findRedSpot(detImg,eye);
    if(spot&&![...manual,...hits].some(s=>sameRedSpot(s,spot))){
     const last=p.redEyes?.find(s=>sameRedSpot(s,spot));if(last?.off)spot.off=true;hits.push(spot);
    }
   }
   await tick();if(cancelled||photo()!==p)return;
   if(!eyes.length){say('눈 위치를 찾지 못했어요. 확대 후 직접 지정을 사용해 주세요.',3500);return}
-  if(!hits.length){say(p.redEyes?.length?'추가로 확인된 적목이 없어 기존 보정을 유지했어요.':'뚜렷한 적목을 찾지 못해 원본을 유지했어요. 필요하면 직접 지정해 주세요.',3600);return}
+  if(!hits.length){say(p.redEyes?.length?'추가로 확인된 적목이 없어 기존 보정을 유지했어요.':detTag+'뚜렷한 적목을 찾지 못해 원본을 유지했어요. 필요하면 직접 지정해 주세요.',3600);return}
   hits.sort((a,b)=>a.cx-b.cx);setRedSpots(p,[...manual,...hits]);
   const holder=$('panel'),iris=$('irisPanel');if(iris&&holder){const offset=iris.getBoundingClientRect().top-holder.getBoundingClientRect().top;if(offset>12)holder.scrollTop+=offset-10}
-  say('자동 후보 '+hits.length+'곳 · 직접 지정 '+manual.length+'곳'+(p.redEyeAmt===0?' · 강도 0%':' · 원본 비교로 확인하세요.'),3400);
+  say(detTag+'자동 후보 '+hits.length+'곳 · 직접 지정 '+manual.length+'곳'+(p.redEyeAmt===0?' · 강도 0%':' · 원본 비교로 확인하세요.'),3600);
  }catch(e){if(!cancelled)say('자동 감지를 실행할 수 없어요. 네트워크를 확인하거나 직접 지정을 사용해 주세요.',4200)}
- finally{if(ref?.owned)ref.img?.close?.();task(false)}
+ finally{if(assistCv){try{assistCv.width=assistCv.height=1;}catch{}}if(ref?.owned)ref.img?.close?.();task(false)}
 }
 
 async function ensureImageSegmenter(){
