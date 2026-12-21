@@ -13481,19 +13481,21 @@ function applyPortraitPartDetail(ctx,iw,ih,p,pd){
 
     // Multi-scale crisp line & eyelash sharpening (both fine r1 lashes & structural r2 eyelid/iris rim)
     if(eyeAmt>0.01){
-     const scleraDamp=y0>195?clamp((244-y0)/49,0.22,1):1;
+     const scleraDamp=y0>185?clamp((238-y0)/53,0.12,1):1;
      const abs1=Math.abs(hp1),abs2=Math.abs(hp2);
-     if(abs1>1.8&&span1>4.5){
-      const g1=(abs1-1.8)/(abs1-1.8+2.2);
-      deltaY+=hp1*(0.65+eyeAmt*1.35)*g1*scleraDamp;
+     // Higher noise floor + asymmetric halo suppression (dark lines crisp, bright halo tightly capped)
+     if(abs1>3.5&&span1>9.0){
+      const g1=(abs1-3.5)/(abs1-3.5+4.5);
+      const posDamp=hp1>0?0.45:0.90;
+      deltaY+=hp1*(0.24+eyeAmt*0.46)*g1*scleraDamp*posDamp;
      }
-     if(abs2>2.5&&span2>7.0){
-      const g2=(abs2-2.5)/(abs2-2.5+3.5);
-      deltaY+=hp2*(0.32+eyeAmt*0.72)*g2*scleraDamp;
+     if(abs2>4.5&&span2>12.0){
+      const g2=(abs2-4.5)/(abs2-4.5+6.0);
+      const posDamp=hp2>0?0.40:0.85;
+      deltaY+=hp2*(0.14+eyeAmt*0.28)*g2*scleraDamp*posDamp;
      }
-     // Deepen dark lash/eyeliner/pupil edges slightly when hp2 < -3 for crisp contrast instead of washed gray
-     if(hp2<-3.0&&y0<95){
-      deltaY+=hp2*eyeAmt*0.22;
+     if(hp2<-4.0&&y0<95){
+      deltaY+=hp2*eyeAmt*0.14;
      }
     }
 
@@ -13515,7 +13517,7 @@ function applyPortraitPartDetail(ctx,iw,ih,p,pd){
      }
     }
 
-    deltaY=clamp(deltaY,-38,42);
+    deltaY=clamp(deltaY,-18,14);
     if(Math.abs(deltaY)>0.2){
      const dY=deltaY*hlGuard;
      if(dY>0&&y0>15){
@@ -13539,18 +13541,18 @@ function applyPortraitPartDetail(ctx,iw,ih,p,pd){
    let deltaY=0;
 
    // 2. Hair strand multi-scale line restoration (fine r1 + structural r2, gated against flat shadow noise)
-   if(hairAmt>0.01&&wHair>0.26&&y0>12&&y0<238){
+   if(hairAmt>0.01&&wHair>0.30&&y0>14&&y0<232){
     const yL2=lum[pIdx-r2],yR2=lum[pIdx+r2],yU2=lum[pIdx-r2*iw],yD2=lum[pIdx+r2*iw];
     const hp2=y0-(yL2+yR2+yU2+yD2)*0.25;
     const span2=Math.max(y0,yL2,yR2,yU2,yD2)-Math.min(y0,yL2,yR2,yU2,yD2);
-    if(span1>7||span2>11){
-     const fg1=clamp((span1-7)/12,0,1), fg2=clamp((span2-10)/16,0,1);
+    if(span1>11||span2>16){
+     const fg1=clamp((span1-11)/14,0,1), fg2=clamp((span2-15)/18,0,1);
      const abs1=Math.abs(hp1), abs2=Math.abs(hp2);
      let dH=0;
-     if(abs1>2.2)dH+=hp1*(0.52+hairAmt*1.25)*fg1*((abs1-2.2)/(abs1-2.2+2.4));
-     if(abs2>2.8)dH+=hp2*(0.28+hairAmt*0.62)*fg2*((abs2-2.8)/(abs2-2.8+3.6));
-     deltaY+=clamp(dH*wHair,-38,38);
-    }else if(span1<6&&Math.abs(hp1)<4.2&&skinProt>0.01){
+     if(abs1>3.8)dH+=hp1*(0.20+hairAmt*0.42)*fg1*((abs1-3.8)/(abs1-3.8+4.5))*(hp1>0?0.48:0.88);
+     if(abs2>4.8)dH+=hp2*(0.12+hairAmt*0.24)*fg2*((abs2-4.8)/(abs2-4.8+5.5))*(hp2>0?0.45:0.85);
+     deltaY+=clamp(dH*wHair,-16,12);
+    }else if(span1<7&&Math.abs(hp1)<4.5&&skinProt>0.01){
      deltaY-=hp1*0.16*wHair;
     }
    }
@@ -15204,7 +15206,7 @@ function getGradedImage(img,p){
  const hasAiHd=hasAiHdBase&&(AI_HD.strength??0)>0;
  const useAiFusion=hasAiNrBase&&hasAiHdBase&&AI_HD.fullCache.basedOnDenoise&&((AI_NR.strength??0)>0||(AI_HD.strength??0)>0);
  const pd=AI_HD.partDetail;
- const hasPortraitDetail=!!(pd?.on&&(p?.cmMc||p?.cmLm)&&(pd.forceOn||hasAiFull||hasAiHd||hasColor||hasFaceLight||hasSkinRetouch));
+ const hasPortraitDetail=!!(pd?.on&&(p?.cmMc||p?.cmLm)&&(pd.forceOn||hasAiHd));
  if(!hasColor&&!hasLut&&!masks.length&&!adjMasks.length&&!hasBokeh&&!hasRedEye&&!hasAiFull&&!hasAiHd&&!hasFaceLight&&!hasStageLight&&!hasSkinRetouch&&!hasPortraitDetail)return img;
  if(_fastDrag&&img)img=getDragProxy(img);
  const baseW=img.width||img.naturalWidth,baseH=img.height||img.naturalHeight;
@@ -15337,7 +15339,7 @@ $('lutFileInput').addEventListener('change',async e=>{
 });
 
 // === Reference Color Match Engine (CIE L*a*b* Reinhard + 3-Zone Split-Tone + Luma CDF -> 17^3 3D LUT) ===
-const CM={ref:null,tone:55,color:65,skinProt:82,autoWbAfter:true,active:false,srcStats:null,srcId:null,modeNote:'',regions:{on:true,skin:75,clothes:75,bg:70,hair:60,lips:70,eyes:65}};
+const CM={ref:null,tone:18,color:68,skinProt:85,autoWbAfter:false,active:false,srcStats:null,srcId:null,modeNote:'',regions:{on:true,skin:70,clothes:65,bg:65,hair:40,lips:65,eyes:35}};
 const HUE_CENTERS=[0,32,60,120,180,225,275,325];
 
 function srgbToLin(c){return c<=0.04045?c/12.92:Math.pow((c+0.055)/1.055,2.4)}
@@ -15557,7 +15559,7 @@ function buildColorMatchLut(srcStats,refStats,toneAmt,colorAmt,skinProtAmt,name)
  const N=17,data=new Float32Array(N*N*N*3);
  const lMap=buildLumaMap(srcStats.cdf,refStats.cdf);
  const tW=clamp(toneAmt/100,0,1),cW=clamp(colorAmt/100,0,1),sProt=clamp((skinProtAmt??82)/100,0,1);
- const rL=clamp(refStats.sdL/Math.max(4,srcStats.sdL),0.75,1.30);
+ const rL=clamp(refStats.sdL/Math.max(4,srcStats.sdL),0.88,1.12);
  // Precompute per-hue HSL shifts (tight optical bounds so no artificial/neon filter look)
  const hueShifts=HUE_CENTERS.map((ctr,k)=>{
   const sh=srcStats.hues?.[k],rh=refStats.hues?.[k];
@@ -15628,11 +15630,11 @@ function buildColorMatchLut(srcStats,refStats,toneAmt,colorAmt,skinProtAmt,name)
     const li=Math.floor(lf),fr=lf-li;
     const cdfL=lMap[li]*(1-fr)+lMap[Math.min(63,li+1)]*fr;
     const reinL=clamp((L-srcStats.mL)*rL+refStats.mL,0,100);
-    const bgTargetL=cdfL*0.35+reinL*0.65;
-    const skTargetL=clamp(L+skDL*0.55,0,100);
-    const endAnchor=clamp(L/4,0,1)*clamp((100-L)/4,0,1);
+    const bgTargetL=cdfL*0.25+reinL*0.75;
+    const skTargetL=clamp(L+skDL*0.35,0,100);
+    const endAnchor=clamp(L/8,0,1)*clamp((100-L)/10,0,1);
     const targetL=bgTargetL*(1-protW)+skTargetL*protW;
-    const outL=clamp(L2+(targetL-L2)*tW*endAnchor,0,100);
+    const outL=clamp(L2+(targetL-L2)*tW*0.72*endAnchor,0,100);
 
     // 3. Single-pass Atmosphere Split-Tone (no double Lab+OKLab tinting)
     const wSh=clamp(1-L/42,0,1);
@@ -15782,62 +15784,73 @@ function applyRegionalColorMatch(ctx,iw,ih,p,masterAmt){
  if(!cfg?.on||!refR||!srcR||masterAmt<=0.01)return;
  const mc=p?.cmMc||null, lm=p?.cmLm||null;
  if(!mc&&!lm)return;
- const delta=(k,limL,limA,limB,strPct)=>{
+ // Chroma-only OKLab color transfer (L is preserved 100% untouched so texture, contrast & noise stay intact)
+ const delta=(k,limA,limB,strPct)=>{
   const s=srcR[k], r=refR[k], w=clamp((strPct??0)/100,0,1)*masterAmt;
   if(!s||!r||w<=0.01)return null;
   return {
    w,
-   dL:clamp((r.L-s.L)*0.55,-limL,limL)*w,
-   dA:clamp((r.a-s.a)*0.68,-limA,limA)*w,
-   dB:clamp((r.b-s.b)*0.68,-limB,limB)*w
+   dA:clamp((r.a-s.a)*0.44,-limA,limA)*w,
+   dB:clamp((r.b-s.b)*0.44,-limB,limB)*w
   };
  };
- const dSkin=delta('skin',0.065,0.026,0.036,cfg.skin);
- const dCloth=delta('clothes',0.085,0.042,0.056,cfg.clothes);
- const dBg=delta('bg',0.090,0.042,0.056,cfg.bg);
- const dHair=delta('hair',0.045,0.022,0.028,cfg.hair);
- const dLips=delta('lips',0.060,0.045,0.038,cfg.lips);
- const dSclera=delta('sclera',0.055,0.022,0.042,cfg.eyes);
- const dIris=delta('iris',0.055,0.018,0.022,cfg.eyes);
+ const dSkin=delta('skin',0.020,0.028,cfg.skin);
+ const dCloth=delta('clothes',0.032,0.044,cfg.clothes);
+ const dBg=delta('bg',0.032,0.044,cfg.bg);
+ const dHair=delta('hair',0.014,0.018,cfg.hair);
+ const dLips=delta('lips',0.034,0.030,cfg.lips);
+ const dSclera=delta('sclera',0.014,0.024,cfg.eyes);
+ const dIris=delta('iris',0.012,0.016,cfg.eyes);
  if(!dSkin&&!dCloth&&!dBg&&!dHair&&!dLips&&!dSclera&&!dIris)return;
 
  const imgData=ctx.getImageData(0,0,iw,ih), d=imgData.data;
  const polys=buildFaceFeaturePolys(lm,iw,ih);
+ const softBoxWeight=(x,y,box)=>{
+  const cx=(box[0]+box[2])*0.5, cy=(box[1]+box[3])*0.5;
+  const rx=Math.max(2,(box[2]-box[0])*0.5), ry=Math.max(2,(box[3]-box[1])*0.5);
+  const nd=Math.hypot((x-cx)/rx,(y-cy)/ry);
+  return clamp((1.05-nd)/0.38,0,1);
+ };
  for(let y=0;y<ih;y++){
   const row=y*iw;
   for(let x=0;x<iw;x++){
-   let dL=0, dA=0, dB=0, hit=false;
+   let dA=0, dB=0, hit=false;
    const i=(row+x)*4;
    const r0=d[i]/255, g0=d[i+1]/255, b0=d[i+2]/255;
-   // Check high-precision face landmarks first (lips & eyes)
-   let featDone=false;
+   const [L0,a0,b0_]=rgbToOklab(r0,g0,b0);
+   // Protect deep blacks & specular highlights from chroma bleed or R-channel clipping
+   const blkGate=L0<0.18?clamp((L0-0.06)/0.12,0,1):1;
+   const hiGate=L0>0.82?clamp((0.97-L0)/0.15,0,1):1;
+   const lumGate=blkGate*hiGate;
+   if(lumGate<=0.01)continue;
+
+   let featW=0;
    if(polys){
     if(dLips && inPolyBox(x,y,polys.lips,polys.lipsBox)){
-     dL=dLips.dL; dA=dLips.dA; dB=dLips.dB; hit=true; featDone=true;
+     const fw=softBoxWeight(x,y,polys.lipsBox);
+     dA+=dLips.dA*fw; dB+=dLips.dB*fw; featW=fw; hit=true;
     }else if((dSclera||dIris) && (inPolyBox(x,y,polys.eyeL,polys.eyeLBox)||inPolyBox(x,y,polys.eyeR,polys.eyeRBox))){
-     const [L0]=rgbToOklab(r0,g0,b0);
-     if(L0>0.40 && dSclera){
-      dL=dSclera.dL; dA=dSclera.dA; dB=Math.min(0.008,dSclera.dB); hit=true;
-     }else if(L0>0.10 && L0<=0.40 && dIris){
-      const gIris=clamp((L0-0.10)/0.14,0.25,1);
-      dL=Math.max(-0.02,dIris.dL)*gIris; dA=dIris.dA*gIris; dB=dIris.dB*gIris; hit=true;
-     }
-     featDone=true;
+     const box=inPolyBox(x,y,polys.eyeL,polys.eyeLBox)?polys.eyeLBox:polys.eyeRBox;
+     const fw=softBoxWeight(x,y,box);
+     // Smooth continuous blend between iris & sclera (no hard L=0.40 cliff!)
+     const sclMix=clamp((L0-0.32)/0.18,0,1);
+     const irisMix=clamp((0.46-L0)/0.18,0,1)*clamp((L0-0.12)/0.12,0,1);
+     if(dSclera&&sclMix>0.01){dA+=dSclera.dA*sclMix*fw; dB+=Math.min(0.004,dSclera.dB)*sclMix*fw; hit=true;}
+     if(dIris&&irisMix>0.01){dA+=dIris.dA*irisMix*fw; dB+=dIris.dB*irisMix*fw; hit=true;}
+     featW=fw;
     }
    }
-   if(!featDone && mc){
-    if(dSkin){const w=sampleMcMap(mc.skin,mc.w,mc.h,x,y,iw,ih);if(w>0.08){dL+=dSkin.dL*w;dA+=dSkin.dA*w;dB+=dSkin.dB*w;hit=true;}}
-    if(dCloth){const w=sampleMcMap(mc.clothes,mc.w,mc.h,x,y,iw,ih);if(w>0.08){dL+=dCloth.dL*w;dA+=dCloth.dA*w;dB+=dCloth.dB*w;hit=true;}}
-    if(dBg){const w=sampleMcMap(mc.bg,mc.w,mc.h,x,y,iw,ih);if(w>0.08){dL+=dBg.dL*w;dA+=dBg.dA*w;dB+=dBg.dB*w;hit=true;}}
-    if(dHair){const w=sampleMcMap(mc.hair,mc.w,mc.h,x,y,iw,ih);if(w>0.08){dL+=dHair.dL*w;dA+=dHair.dA*w;dB+=dHair.dB*w;hit=true;}}
+   const remW=1-featW;
+   if(remW>0.02 && mc){
+    if(dSkin){const w=sampleMcMap(mc.skin,mc.w,mc.h,x,y,iw,ih)*remW;if(w>0.06){dA+=dSkin.dA*w;dB+=dSkin.dB*w;hit=true;}}
+    if(dCloth){const w=sampleMcMap(mc.clothes,mc.w,mc.h,x,y,iw,ih)*remW;if(w>0.06){dA+=dCloth.dA*w;dB+=dCloth.dB*w;hit=true;}}
+    if(dBg){const w=sampleMcMap(mc.bg,mc.w,mc.h,x,y,iw,ih)*remW;if(w>0.06){dA+=dBg.dA*w;dB+=dBg.dB*w;hit=true;}}
+    if(dHair){const w=sampleMcMap(mc.hair,mc.w,mc.h,x,y,iw,ih)*remW;if(w>0.06){dA+=dHair.dA*w;dB+=dHair.dB*w;hit=true;}}
    }
    if(!hit)continue;
-   const [L0,a0,b0_]=rgbToOklab(r0,g0,b0);
-   // Protect deep hair/shadow blacks from washing out
-   const blkGate=L0<0.16?clamp((L0-0.05)/0.11,0.15,1):1;
-   const Lnew=clamp(L0+dL*blkGate,0,0.98);
-   let [nr,ng,nb]=oklabToRgb(Lnew, a0+dA*blkGate, b0_+dB*blkGate);
-   if(nr>0.80||ng>0.80||nb>0.80){const hp=softProtectHighlights(nr,ng,nb);nr=hp[0];ng=hp[1];nb=hp[2];}
+   // Preserve exact L0 (chroma-only color match!)
+   let [nr,ng,nb]=oklabToRgb(L0, a0+dA*lumGate, b0_+dB*lumGate);
+   if(nr>0.78||ng>0.78||nb>0.78){const hp=softProtectHighlights(nr,ng,nb);nr=hp[0];ng=hp[1];nb=hp[2];}
    d[i]=clamp(Math.round(nr*255),0,255);
    d[i+1]=clamp(Math.round(ng*255),0,255);
    d[i+2]=clamp(Math.round(nb*255),0,255);
