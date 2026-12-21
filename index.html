@@ -16225,24 +16225,68 @@ function applyFaceShadowLift(ctx,iw,ih,maskCv,amtPct){
  mg.filter='none';
  const md=mg.getImageData(0,0,iw,ih).data;
  mCv.width=mCv.height=1;
- // Soft fill-light lift: strongly lifts shaded skin, preserves sunlit highlights & pore depth
- const liftGain=amt*0.58;
+ // Pass 1: Estimate lit-skin reference luminance (80th percentile) so partial cast shadows
+ // on one side of the face lift cleanly while sunlit cheeks stay untouched.
+ const hist=new Uint32Array(256);
+ let skinCnt=0;
+ for(let i=0;i<d.length;i+=4){
+  if(md[i+3]<64)continue;
+  const lum=Math.round(0.299*d[i]+0.587*d[i+1]+0.114*d[i+2]);
+  hist[lum<0?0:lum>255?255:lum]++;
+  skinCnt++;
+ }
+ let litLum=0.75;
+ if(skinCnt>16){
+  const target=skinCnt*0.80;
+  let acc=0;
+  for(let b=0;b<256;b++){
+   acc+=hist[b];
+   if(acc>=target){litLum=b/255;break;}
+  }
+ }
+ // Floor at 0.72 so uniformly backlit dark faces still lift naturally
+ const refLum=Math.max(litLum,0.72);
+ // Pass 2: Photoshop Inverted-Luminosity Mask (1 - L) x Stacked Screen Blending (0..3 layers)
+ // Screen(B, C) with opacity a: B_next = B + a * C * (1 - B)
+ // Preserves deep dark features (eyelashes, pupils, eyebrows) and prevents highlight clipping.
+ const layers=amt*3.0;
+ const fullPasses=Math.floor(layers);
+ const fracPass=layers-fullPasses;
  for(let i=0;i<d.length;i+=4){
   const ma=md[i+3]/255;
   if(ma<0.02)continue;
-  const r=d[i],g=d[i+1],b=d[i+2];
-  const lum=0.299*r+0.587*g+0.114*b;
-  // Shadow weight peaks on darker/mid-dark skin, tapers smoothly to 0 on bright highlights
-  const shW=Math.pow(clamp((225-lum)/185,0,1),1.25);
-  const eff=ma*shW*liftGain;
-  if(eff<0.002)continue;
-  // Slight warm fill tone prevents lifted face shadows from turning flat/gray
-  const lr=r+(255-r)*eff*1.04;
-  const lg=g+(255-g)*eff*0.97;
-  const lb=b+(255-b)*eff*0.89;
-  d[i]=clamp(Math.round(lr),0,255);
-  d[i+1]=clamp(Math.round(lg),0,255);
-  d[i+2]=clamp(Math.round(lb),0,255);
+  const r0=d[i]/255,g0=d[i+1]/255,b0=d[i+2]/255;
+  const lum=0.299*r0+0.587*g0+0.114*b0;
+  // Inverted RGB luminosity selection (Ctrl+Click RGB -> Ctrl+Shift+I)
+  const invL=1-lum;
+  // Local shade emphasis: stronger on shaded cheek/under-eye/bangs shadow, gentle on lit skin
+  const relShade=clamp((refLum-lum)/Math.max(0.22,refLum),0,1);
+  const sel=invL*(0.42+0.58*Math.pow(relShade,0.85));
+  // Protect very dark non-skin details (eyelashes, pupils, nostrils) inside face mask
+  const featGuard=clamp((lum-0.04)/0.12,0.12,1);
+  const a=clamp(ma*sel*featGuard,0,1);
+  if(a<0.002)continue;
+  let r=r0,g=g0,b=b0;
+  for(let p=0;p<fullPasses;p++){
+   r+=a*r0*(1-r);
+   g+=a*g0*(1-g);
+   b+=a*b0*(1-b);
+  }
+  if(fracPass>0.001){
+   const af=a*fracPass;
+   r+=af*r0*(1-r);
+   g+=af*g0*(1-g);
+   b+=af*b0*(1-b);
+  }
+  // Subtle warmth compensation to counter slight desaturation on multi-pass Screen
+  const dl=(0.299*(r-r0)+0.587*(g-g0)+0.114*(b-b0));
+  if(dl>0.005){
+   r=clamp(r+dl*0.035,0,1);
+   b=clamp(b-dl*0.025,0,1);
+  }
+  d[i]=clamp(Math.round(r*255),0,255);
+  d[i+1]=clamp(Math.round(g*255),0,255);
+  d[i+2]=clamp(Math.round(b*255),0,255);
  }
  ctx.putImageData(imgData,0,0);
 }
