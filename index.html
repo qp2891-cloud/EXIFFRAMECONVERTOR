@@ -827,10 +827,16 @@ body.culling.cull-grid #cullWorkspace{grid-template-rows:minmax(0,1fr)}
 .aiTag.ok{color:#4ade80;border-color:color-mix(in srgb,#22c55e 40%,var(--hair))}
 .aiTag.warn{color:#fbbf24;border-color:color-mix(in srgb,#f59e0b 40%,var(--hair))}
 .aiTag.bad{color:#f87171;border-color:color-mix(in srgb,#ef4444 40%,var(--hair))}
-.cmCard{display:flex;align-items:center;gap:10px;padding:8px;border-radius:9px;background:var(--bg);border:1px solid var(--hair)}
+.cmCard{display:flex;align-items:center;gap:8px;padding:8px;border-radius:9px;background:var(--bg);border:1px solid var(--hair)}
+.cmNavBtn{flex:0 0 auto;width:32px;height:40px;border-radius:7px;border:1px solid var(--hair);background:var(--ctrl);color:var(--text);font-size:1.1rem;font-weight:700;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;line-height:1}
+.cmNavBtn:active{transform:scale(.95);background:color-mix(in srgb,var(--accent) 22%,var(--ctrl))}
 .cmThumb{width:54px;height:40px;object-fit:cover;border-radius:6px;background:#111;flex:0 0 auto}
 .cmInfo{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
-.cmName{font-size:.77rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cmHeadRow{display:flex;align-items:center;gap:6px;min-width:0}
+.cmName{font-size:.77rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
+.cmIdxBadge{flex:0 0 auto;font-size:.68rem;font-weight:700;padding:1px 6px;border-radius:999px;background:color-mix(in srgb,var(--accent) 22%,var(--ctrl));color:var(--text);font-variant-numeric:tabular-nums}
+.cmDelBtn{flex:0 0 auto;width:20px;height:20px;border-radius:50%;border:1px solid var(--hair);background:transparent;color:var(--muted);font-size:.75rem;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+.cmDelBtn:hover{color:#f87171;border-color:color-mix(in srgb,#ef4444 45%,var(--hair))}
 .cmSwatches{display:flex;gap:4px}
 .cmSwatches i{width:16px;height:10px;border-radius:3px;border:1px solid rgba(255,255,255,.18);display:block}
 .facePickGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;max-height:280px;overflow:auto}
@@ -2837,7 +2843,7 @@ html[data-theme="light"] .tipsNum{background:rgba(37,99,235,.14);color:#1d4ed8}
 <input id="convFolderInput" type="file" webkitdirectory directory multiple hidden>
 <input id="lutFileInput" type="file" accept=".cube,.CUBE,text/plain" hidden>
 <input id="aiNrFileInput" type="file" accept=".onnx" hidden>
-<input id="cmRefInput" type="file" accept="image/*" hidden>
+<input id="cmRefInput" type="file" accept="image/*" multiple hidden>
 <input id="frameFolderInput" type="file" webkitdirectory directory multiple hidden>
 <input id="pmFolderInput" type="file" webkitdirectory directory multiple hidden>
 <input id="gwFileInput" type="file" accept="image/gif,.gif" hidden>
@@ -6767,7 +6773,11 @@ async function action(k,v,el=null){
  case 'cullBestFilter':C.bestOnly=!C.bestOnly;renderCullAll(true);break;
  case 'lutOpen':$('lutFileInput').click();break;
  case 'lutClear':checkpoint();S.lut=null;if(CM.ref)CM.active=false;gradeCache.clear();panelUI();paint(true);say('적용된 3D LUT를 해제했습니다.');break;
- case 'cmOpen':$('cmRefInput').click();break;
+ case 'cmOpen':CM._addMode=false;$('cmRefInput').click();break;
+ case 'cmAdd':CM._addMode=true;$('cmRefInput').click();break;
+ case 'cmPrev':await selectColorMatchRef(CM.refIdx-1);break;
+ case 'cmNext':await selectColorMatchRef(CM.refIdx+1);break;
+ case 'cmDelCur':await removeCurrentColorMatchRef();break;
  case 'cmClear':checkpoint();QK.applied=false;QK.baseG=QK.wbG=null;clearColorMatch();break;
  case 'cmReapply':checkpoint();await applyColorMatch(true);break;
  case 'cmExportCube':exportColorMatchCube();break;
@@ -12562,10 +12572,12 @@ function quickPanel(){
  block(title('④ 딸깍 색감 보정',QK.applied?btn('quickClear','초기화','RotateCcw','plain'):'')+
   qkOrderBar()+
   (CM.ref
-   ?('<div class="cmCard"><img class="cmThumb" src="'+CM.ref.thumb+'" alt=""><div class="cmInfo"><span class="cmName" title="'+esc(CM.ref.name)+'">'+esc(CM.ref.name)+'</span><div class="cmSwatches">'+CM.ref.swatches.map(c=>'<i style="background:'+c+'"></i>').join('')+'</div></div></div>'+
-     cols(btn('cmOpen','다른 레퍼런스','Image','btn'),btn('quickRun',QK.applied?'다시 딸깍!':'딸깍 보정 실행','WandSparkles','btn primary'))+(CM.active?('<div class="field" style="margin-top:8px"><div class="row"><span>레퍼런스 색감 적용 강도</span><b id="cmMasterAmtVal">'+Math.round(S.g.lutAmt??85)+'%</b></div><input type="range" id="cmMasterAmtIn" min="0" max="100" step="1" value="'+Math.round(S.g.lutAmt??85)+'" style="--fill:'+Math.round(S.g.lutAmt??85)+'%"></div>'):'')+cmRegionsUiHtml())
-   :(btn('cmOpen','레퍼런스 사진 올리기','Image','btn primary')+
-     hint('원하는 색감의 레퍼런스 사진 1장을 올리면 준비 완료예요.')))+
+   ?(cmRefCardHtml()+
+     cols(btn('cmOpen','다시 고르기','Image','btn'),btn('cmAdd','+ 레퍼런스 추가','Plus','btn'))+
+     '<div style="margin-top:6px">'+btn('quickRun',QK.applied?'다시 딸깍!':'딸깍 보정 실행','WandSparkles','btn primary')+'</div>'+
+     (CM.active?('<div class="field" style="margin-top:8px"><div class="row"><span>레퍼런스 색감 적용 강도</span><b id="cmMasterAmtVal">'+Math.round(S.g.lutAmt??85)+'%</b></div><input type="range" id="cmMasterAmtIn" min="0" max="100" step="1" value="'+Math.round(S.g.lutAmt??85)+'" style="--fill:'+Math.round(S.g.lutAmt??85)+'%"></div>'):'')+cmRegionsUiHtml())
+   :(btn('cmOpen','레퍼런스 사진 올리기 (여러 장 가능)','Image','btn primary')+
+     hint('원하는 색감의 레퍼런스 사진을 1장 또는 여러 장 올려 좌우 버튼으로 비교해 보세요.')))+
   '<label class="check aiNrProtRow" style="margin-top:8px"><span>실행 시 AI 노이즈·HD도 함께 복원</span><input type="checkbox" id="quickAiFusionChk"'+(QK.withAiFusion?' checked':'')+'></label>'+
   (QK.applied
    ?('<div class="field" style="margin-top:8px"><div class="row"><span>자동 WB·피부톤 강도</span><b id="quickAmtVal">'+pct+'%</b></div><input type="range" id="quickAmtIn" min="0" max="100" step="1" value="'+pct+'" style="--fill:'+pct+'%"></div>'+
@@ -14538,12 +14550,13 @@ function gradePanel(){
  return gradeHistBox()+ block(title('레퍼런스 컬러 매칭 (실험적인 기능)',CM.ref?btn('cmClear','해제','X','plain'):'')+
   '<label class="row" style="gap:8px;cursor:pointer;font-size:.82rem;margin:2px 0 4px"><span>매칭 후 AI 색감 보정 이어서 적용</span><input type="checkbox" id="cmAutoWbIn"'+(CM.autoWbAfter?' checked':'')+'></label>'+
   (CM.ref
-   ?('<div class="cmCard"><img class="cmThumb" src="'+CM.ref.thumb+'" alt=""><div class="cmInfo"><span class="cmName" title="'+esc(CM.ref.name)+'">'+esc(CM.ref.name)+'</span><div class="cmSwatches">'+CM.ref.swatches.map(c=>'<i style="background:'+c+'"></i>').join('')+'</div></div></div>'+
+   ?(cmRefCardHtml()+
      '<div class="field" style="margin-top:6px"><div class="row"><span>레퍼런스 색감 적용 강도</span><b id="cmMasterAmtVal">'+Math.round(S.g.lutAmt??85)+'%</b></div><input type="range" id="cmMasterAmtIn" min="0" max="100" step="1" value="'+Math.round(S.g.lutAmt??85)+'" style="--fill:'+Math.round(S.g.lutAmt??85)+'%"></div>'+
      '<div class="field"><div class="row"><span>톤 (밝기·대비) 매칭</span><b id="cmToneVal">'+CM.tone+'%</b></div><input type="range" id="cmToneIn" min="0" max="100" step="0.1" value="'+CM.tone+'"></div>'+
      '<div class="field"><div class="row"><span>색감 (8색상 HSL·분위기)</span><b id="cmColorVal">'+CM.color+'%</b></div><input type="range" id="cmColorIn" min="0" max="100" step="0.1" value="'+CM.color+'"></div>'+
      '<div class="field"><div class="row"><span>피부톤 보호 (인물/배경 분리)</span><b id="cmSkinVal">'+CM.skinProt+'%</b></div><input type="range" id="cmSkinIn" min="0" max="100" step="0.1" value="'+CM.skinProt+'"></div>'+cmRegionsUiHtml()+
-     cols(btn('cmOpen','다른 사진','Image','btn'),btn('cmReapply','현재 사진에 맞춤','WandSparkles','btn'))+
+     cols(btn('cmOpen','다시 고르기','Image','btn'),btn('cmAdd','+ 레퍼런스 추가','Plus','btn'))+
+     '<div style="margin-top:6px">'+btn('cmReapply','현재 사진에 맞춤','WandSparkles','btn')+'</div>'+
      btn('cmExportCube','.cube LUT 파일로 저장','Download','btn')+
      hint((CM.modeNote||'8개 색상군(HSL) 개별 매칭 + 피부톤 보호가 적용됩니다.')+'<br><b>추천 조합:</b> 컬러 매칭 후 <b>얼굴 기준 자동 WB · 피부톤 보정</b>을 이어서 적용하면 노출과 피부톤이 한결 자연스러워집니다.'))
    :(btn('cmOpen','레퍼런스 사진 불러오기','Image','btn')+
@@ -15588,7 +15601,23 @@ $('lutFileInput').addEventListener('change',async e=>{
 });
 
 // === Reference Color Match Engine (CIE L*a*b* Reinhard + 3-Zone Split-Tone + Luma CDF -> 17^3 3D LUT) ===
-const CM={ref:null,tone:18,color:68,skinProt:85,autoWbAfter:false,active:false,srcStats:null,srcId:null,modeNote:'',regions:{on:true,skin:70,clothes:65,bg:65,hair:40,lips:65,eyes:35}};
+const CM={ref:null,refs:[],refIdx:0,_addMode:false,tone:18,color:68,skinProt:85,autoWbAfter:false,active:false,srcStats:null,srcId:null,modeNote:'',regions:{on:true,skin:70,clothes:65,bg:65,hair:40,lips:65,eyes:35}};
+function cmRefCardHtml(){
+ if(!CM.ref)return '';
+ const total=CM.refs.length||1, multi=total>1;
+ return '<div class="cmCard">'+
+  (multi?'<button type="button" class="cmNavBtn" data-act="cmPrev" title="이전 레퍼런스" aria-label="이전 레퍼런스">‹</button>':'')+
+  '<img class="cmThumb" src="'+CM.ref.thumb+'" alt="">'+
+  '<div class="cmInfo">'+
+   '<div class="cmHeadRow">'+
+    '<span class="cmName" title="'+esc(CM.ref.name)+'">'+esc(CM.ref.name)+'</span>'+
+    (multi?'<span class="cmIdxBadge">'+(CM.refIdx+1)+' / '+total+'</span><button type="button" class="cmDelBtn" data-act="cmDelCur" title="현재 레퍼런스 제외" aria-label="현재 레퍼런스 제외">×</button>':'')+
+   '</div>'+
+   '<div class="cmSwatches">'+CM.ref.swatches.map(c=>'<i style="background:'+c+'"></i>').join('')+'</div>'+
+  '</div>'+
+  (multi?'<button type="button" class="cmNavBtn" data-act="cmNext" title="다음 레퍼런스" aria-label="다음 레퍼런스">›</button>':'')+
+ '</div>';
+}
 const HUE_CENTERS=[0,32,60,120,180,225,275,325];
 
 function srgbToLin(c){return c<=0.04045?c/12.92:Math.pow((c+0.055)/1.055,2.4)}
@@ -16212,11 +16241,38 @@ async function applyColorMatch(showToast=false){
 }
 
 function clearColorMatch(){
+ for(const r of (CM.refs||[])){if(r?.thumb&&r.thumb.startsWith('blob:'))URL.revokeObjectURL(r.thumb);}
  if(CM.ref?.thumb&&CM.ref.thumb.startsWith('blob:'))URL.revokeObjectURL(CM.ref.thumb);
- CM.ref=null;CM.active=false;CM.srcStats=null;CM.srcId=null;CM.modeNote='';
+ CM.refs=[];CM.refIdx=0;CM.ref=null;CM.active=false;CM.srcStats=null;CM.srcId=null;CM.modeNote='';
  if(S.lut?.name?.startsWith('컬러매칭:'))S.lut=null;
  gradeCache.clear();panelUI();paint(true);
  say('레퍼런스 컬러 매칭을 해제했습니다.');
+}
+
+async function selectColorMatchRef(idx){
+ const total=CM.refs?.length||0;
+ if(!total)return;
+ CM.refIdx=((idx%total)+total)%total;
+ CM.ref=CM.refs[CM.refIdx];
+ const p=photo();
+ if(!p){panelUI();return;}
+ if(CM.srcId===p.id&&CM.srcStats){
+  S.lut=buildColorMatchLut(CM.srcStats,CM.ref.stats,CM.tone,CM.color,CM.skinProt,CM.ref.name);
+  if(!(S.g.lutAmt>0))S.g.lutAmt=85;
+  CM.active=true;
+  gradeCache.clear();panelUI();paint(true);scheduleGradeHist();
+ }else{
+  await applyColorMatch(false);
+ }
+ say('레퍼런스 '+(CM.refIdx+1)+'/'+total+' · '+CM.ref.name,1800);
+}
+
+async function removeCurrentColorMatchRef(){
+ const total=CM.refs?.length||0;
+ if(total<=1){clearColorMatch();return;}
+ const removed=CM.refs.splice(CM.refIdx,1)[0];
+ if(removed?.thumb&&removed.thumb.startsWith('blob:'))URL.revokeObjectURL(removed.thumb);
+ await selectColorMatchRef(Math.min(CM.refIdx,CM.refs.length-1));
 }
 
 function exportColorMatchCube(){
@@ -16238,25 +16294,51 @@ function exportColorMatchCube(){
 }
 
 $('cmRefInput').addEventListener('change',async e=>{
- const f=e.target.files?.[0];e.target.value='';if(!f)return;
+ const files=Array.from(e.target.files||[]).filter(f=>f&&(!f.type||f.type.startsWith('image/')));
+ e.target.value='';
+ if(!files.length)return;
+ const addMode=!!CM._addMode;
+ CM._addMode=false;
  task(true);
  try{
-  progress('레퍼런스 사진 AI 인물·배경 분리 및 색감 분석 중…',0.35);await tick();
-  const u=URL.createObjectURL(f);
-  const im=await imgLoad(u);
-  const refFace=await detectMainFaceBoxSafe(im);
-  let refSeg=null,refMc=null;
-  try{refMc=await computeMulticlassMasks(im);}catch{}
-  try{refSeg=await computePersonAlphaCanvas(im);}catch{}
-  const refLm=await detectFaceLandmarksSafe(im);
-  const stats=analyzeImageColorStats(im,refFace,refSeg,refMc);
-  const regionStats=extractSixRegionStats(im,refMc,refLm);
-  if(refSeg){try{refSeg.width=refSeg.height=1;}catch{}}
-  if(CM.ref?.thumb&&CM.ref.thumb.startsWith('blob:'))URL.revokeObjectURL(CM.ref.thumb);
-  const thumb=resized(im,200).toDataURL('image/jpeg',.9);URL.revokeObjectURL(u);checkpoint();
-  CM.ref={name:f.name,thumb,stats,regionStats,swatches:stats.swatches};
+  const analyzed=[];
+  for(let fi=0;fi<files.length;fi++){
+   const f=files[fi];
+   progress('레퍼런스 분석 중 ('+(fi+1)+'/'+files.length+') · '+f.name, (fi+0.35)/files.length);await tick();
+   const u=URL.createObjectURL(f);
+   try{
+    const im=await imgLoad(u);
+    const refFace=await detectMainFaceBoxSafe(im);
+    let refSeg=null,refMc=null;
+    try{refMc=await computeMulticlassMasks(im);}catch{}
+    try{refSeg=await computePersonAlphaCanvas(im);}catch{}
+    const refLm=await detectFaceLandmarksSafe(im);
+    const stats=analyzeImageColorStats(im,refFace,refSeg,refMc);
+    const regionStats=extractSixRegionStats(im,refMc,refLm);
+    if(refSeg){try{refSeg.width=refSeg.height=1;}catch{}}
+    const thumb=resized(im,200).toDataURL('image/jpeg',.9);
+    analyzed.push({name:f.name,thumb,stats,regionStats,swatches:stats.swatches});
+   }finally{
+    URL.revokeObjectURL(u);
+   }
+  }
+  if(!analyzed.length){task(false);say('불러올 수 있는 레퍼런스 이미지가 없습니다.');return;}
+  checkpoint();
+  if(addMode&&CM.refs.length){
+   const firstNew=CM.refs.length;
+   CM.refs.push(...analyzed);
+   CM.refIdx=firstNew;
+  }else{
+   for(const r of (CM.refs||[])){if(r?.thumb&&r.thumb.startsWith('blob:'))URL.revokeObjectURL(r.thumb);}
+   CM.refs=analyzed;
+   CM.refIdx=0;
+  }
+  CM.ref=CM.refs[CM.refIdx];
   task(false);
   await applyColorMatch(true);
+  if(CM.refs.length>1){
+   say('레퍼런스 '+CM.refs.length+'장 준비 완료! ‹ › 버튼으로 바로 비교해 보세요.',3000);
+  }
  }catch(err){task(false);say('레퍼런스 사진을 읽지 못했습니다: '+(err.message||''))}
 });
 
