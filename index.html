@@ -14900,7 +14900,7 @@ function getGradedImage(img,p){
    ctx.restore();
   }
  }
- if(hasFaceLight)applyFaceShadowLift(ctx,iw,ih,p.faceLightMask.canvas,p.faceLightAmt);
+ if(hasFaceLight)applyFaceShadowLift(ctx,iw,ih,p.faceLightMask.canvas,p.faceLightAmt,p.faceLightDenoise??45,p.faceLightCool??35);
  if(hasStageLight)applyStageLightRemoval(ctx,iw,ih,p.stageLight,p?.segMask?.canvas||null);
  if(hasSkinRetouch)applySkinRetouch(ctx,iw,ih,p.skinRetouch,p.skinRetouchMask.canvas);
  if(hasRedEye)applyRedSpots(ctx,p.redEyes,iw,ih,clamp((p.redEyeAmt??100)/100,0,1),(p.irisLight??20)/100,{amt:p.clAmt??0,style:p.clStyle??'natural',size:p.clSize??100,ang:p.clAng??315,warm:p.clWarm??5});
@@ -15486,6 +15486,10 @@ document.addEventListener('input',e=>{
   rebuildColorMatchLive();
  }else if(e.target?.id==='faceLightIn'){
   const p=photo();if(p){checkpoint('facelight'+p.id);p.faceLightAmt=+e.target.value;e.target.style.setProperty('--fill',p.faceLightAmt+'%');const lbl=$('faceLightVal');if(lbl)lbl.textContent=p.faceLightAmt+'%';gradeCache.clear();paint(true);}
+ }else if(e.target?.id==='faceLightDnIn'){
+  const p=photo();if(p){checkpoint('facelightdn'+p.id);p.faceLightDenoise=+e.target.value;e.target.style.setProperty('--fill',p.faceLightDenoise+'%');const lbl=$('faceLightDnVal');if(lbl)lbl.textContent=p.faceLightDenoise+'%';gradeCache.clear();paint(true);}
+ }else if(e.target?.id==='faceLightCoolIn'){
+  const p=photo();if(p){checkpoint('facelightcool'+p.id);p.faceLightCool=+e.target.value;e.target.style.setProperty('--fill',p.faceLightCool+'%');const lbl=$('faceLightCoolVal');if(lbl)lbl.textContent=p.faceLightCool+'%';gradeCache.clear();paint(true);}
  }else if(e.target?.id==='aiBokehIn'){
   const p=photo();if(p){checkpoint('bokeh'+p.id);p.bokehAmt=+e.target.value;const lbl=$('aiBokehVal');if(lbl)lbl.textContent=p.bokehAmt+'%';gradeCache.clear();paint(true)}
  }else if(e.target?.id==='irisLightIn'){
@@ -17170,11 +17174,17 @@ async function runAiSkinRetouch(){
 function faceShadowPanel(p,isQuick=false){
  const on=!!p?.faceLightMask;
  const amt=p?.faceLightAmt??55;
+ const dn=p?.faceLightDenoise??45;
+ const cool=p?.faceLightCool??35;
  return block(title((isQuick?'② ':'')+'AI 그림자 제거 (얼굴 반사광)',on?btn('aiFaceShadowClear','해제','X','plain'):'')+
   (isQuick?qkOrderBar():'')+
   btn('aiFaceShadow',on?'그림자 영역 재분석':'원클릭 AI 그림자 제거','Contrast',on?'btn active':'btn primary')+
-  (on?('<div class="field" style="margin-top:8px"><div class="row"><span>그림자 완화 강도</span><b id="faceLightVal">'+amt+'%</b></div><input type="range" id="faceLightIn" min="0" max="100" step="0.1" value="'+amt+'" style="--fill:'+amt+'%"></div>'):'')+
-  div('note',on?'눈·속눈썹·머리카락 깊이는 유지하면서 얼굴·목의 강한 그림자만 부드럽게 완화합니다. (R 채널 하이라이트 보호 적용)':'역광이나 강한 탑라이트로 생긴 얼굴·목 그늘을 AI로 감지해 반사광처럼 자연스럽게 밝혀 줍니다.'));
+  (on?(
+   '<div class="field" style="margin-top:8px"><div class="row"><span>그림자 완화 강도</span><b id="faceLightVal">'+amt+'%</b></div><input type="range" id="faceLightIn" min="0" max="100" step="0.1" value="'+amt+'" style="--fill:'+amt+'%"></div>'+
+   '<div class="field"><div class="row"><span>리프트 그림자 노이즈 완화</span><b id="faceLightDnVal">'+dn+'%</b></div><input type="range" id="faceLightDnIn" min="0" max="100" step="1" value="'+dn+'" style="--fill:'+dn+'%"></div>'+
+   '<div class="field"><div class="row"><span>역광 누런기(웜 캐스트) 중화</span><b id="faceLightCoolVal">'+cool+'%</b></div><input type="range" id="faceLightCoolIn" min="0" max="100" step="1" value="'+cool+'" style="--fill:'+cool+'%"></div>'
+  ):'')+
+  div('note',on?'눈·속눈썹·머리카락은 보호하고, 밝힌 그림자 영역만 선택적으로 노이즈 완화·누런기 중화·R 채널 하이라이트 보호를 적용합니다.':'역광이나 강한 탑라이트로 생긴 얼굴·목 그늘을 AI로 감지해 반사광처럼 자연스럽게 밝혀 줍니다.'));
 }
 function skinRetouchPanel(p,isQuick=false){
  const sr=p?.skinRetouch;
@@ -17209,9 +17219,12 @@ $('panel')?.addEventListener('input',e=>{
  gradeCache.clear();paint(!_fastDrag);scheduleGradeHist();
 });
 
-function applyFaceShadowLift(ctx,iw,ih,maskCv,amtPct){
+function applyFaceShadowLift(ctx,iw,ih,maskCv,amtPct,denoisePct=45,coolPct=35){
  const amt=clamp((amtPct??0)/100,0,1);
  if(amt<=0.005||!maskCv)return;
+ const dnAmt=clamp((denoisePct??45)/100,0,1);
+ const coolAmt=clamp((coolPct??35)/100,0,1);
+ const liftedMap=dnAmt>0.01?new Float32Array(iw*ih):null;
  const imgData=ctx.getImageData(0,0,iw,ih),d=imgData.data;
  const mCv=cv(iw,ih),mg=mCv.getContext('2d',{willReadFrequently:true});
  const fPx=Math.max(3,Math.round(Math.min(iw,ih)*0.014));
@@ -17290,13 +17303,59 @@ function applyFaceShadowLift(ctx,iw,ih,maskCv,amtPct){
    const dL=Math.min(L-L0,maxGain);
    if(dL<=0.001)continue;
    const Lnew=clamp(L0+dL,0,0.98);
-   // Optical chroma coupling + highlight R-channel soft roll-off
+   // Optical chroma coupling + backlit warm-cast neutralization + highlight R-channel soft roll-off
    const cKeep=1-(0.16+Math.max(0,Lnew-0.72)*0.45)*dL;
-   let [nr,ng,nb]=oklabToRgb(Lnew,a0*cKeep,b0_*cKeep);
+   let aOut=a0*cKeep, bOut=b0_*cKeep;
+   if(coolAmt>0.01 && bOut>0.012){
+    const warmExcess=Math.min(0.065,Math.max(0,bOut-0.012));
+    bOut-=coolAmt*Math.min(1,dL*3.2)*warmExcess*0.62;
+    aOut+=coolAmt*Math.min(1,dL*2.5)*warmExcess*0.08;
+   }
+   let [nr,ng,nb]=oklabToRgb(Lnew,aOut,bOut);
    if(nr>0.80||ng>0.80||nb>0.80){const hp=softProtectHighlights(nr,ng,nb);nr=hp[0];ng=hp[1];nb=hp[2];}
    d[i]=clamp(Math.round(nr*255),0,255);
    d[i+1]=clamp(Math.round(ng*255),0,255);
    d[i+2]=clamp(Math.round(nb*255),0,255);
+   if(liftedMap){
+    // Weight denoise strictly by how much shadow was lifted, protecting dark features (eyes/lashes)
+    liftedMap[rowOff+x]=clamp(ma*Math.min(1,dL*4.5)*featGuard,0,1);
+   }
+  }
+ }
+ // Pass 3: Edge-preserving bilateral luminance denoise strictly on lifted shadow pixels
+ if(liftedMap && dnAmt>0.01){
+  const nPix=iw*ih;
+  const orig=new Uint8ClampedArray(d);
+  const lumArr=new Float32Array(nPix);
+  for(let p=0,z=0;p<nPix;p++,z+=4)lumArr[p]=0.299*orig[z]+0.587*orig[z+1]+0.114*orig[z+2];
+  const sigma=14+dnAmt*24;
+  const invS2=1/(2*sigma*sigma);
+  const expLUT=new Float32Array(256);
+  for(let k=0;k<256;k++)expLUT[k]=Math.exp(-(k*k)*invS2);
+  const o0=-iw-1,o1=-iw,o2=-iw+1,o3=-1,o4=1,o5=iw-1,o6=iw,o7=iw+1;
+  const str=dnAmt*0.78;
+  for(let y=1;y<ih-1;y++){
+   const row=y*iw;
+   for(let x=1;x<iw-1;x++){
+    const idx=row+x;
+    const lw=liftedMap[idx];
+    if(lw<0.04)continue;
+    const y0=lumArr[idx];
+    let sum=y0,wSum=1,yk,w;
+    yk=lumArr[idx+o0];w=expLUT[Math.abs(yk-y0)|0];sum+=yk*w;wSum+=w;
+    yk=lumArr[idx+o1];w=expLUT[Math.abs(yk-y0)|0];sum+=yk*w;wSum+=w;
+    yk=lumArr[idx+o2];w=expLUT[Math.abs(yk-y0)|0];sum+=yk*w;wSum+=w;
+    yk=lumArr[idx+o3];w=expLUT[Math.abs(yk-y0)|0];sum+=yk*w;wSum+=w;
+    yk=lumArr[idx+o4];w=expLUT[Math.abs(yk-y0)|0];sum+=yk*w;wSum+=w;
+    yk=lumArr[idx+o5];w=expLUT[Math.abs(yk-y0)|0];sum+=yk*w;wSum+=w;
+    yk=lumArr[idx+o6];w=expLUT[Math.abs(yk-y0)|0];sum+=yk*w;wSum+=w;
+    yk=lumArr[idx+o7];w=expLUT[Math.abs(yk-y0)|0];sum+=yk*w;wSum+=w;
+    const delta=(sum/wSum-y0)*lw*str;
+    const z=idx*4;
+    d[z]=clamp(Math.round(orig[z]+delta),0,255);
+    d[z+1]=clamp(Math.round(orig[z+1]+delta),0,255);
+    d[z+2]=clamp(Math.round(orig[z+2]+delta),0,255);
+   }
   }
  }
  ctx.putImageData(imgData,0,0);
