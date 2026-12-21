@@ -251,6 +251,49 @@ def run_tests(html_path: Path, image_path: Path, out_dir: Path, is_mobile: bool,
         )
         page.screenshot(path=str(out_dir / "03_after_resume.png"))
 
+        # 4-2. 2D 캔버스 contextlost 자동 복구 허용 여부 및 contextrestored 복구 검증
+        before_ctx = snapshot_canvas(page)
+        ctx_canceled = page.evaluate(
+            """() => {
+                const c = document.getElementById('preview');
+                if (!c) return true;
+                const ev = new Event('contextlost', { cancelable: true });
+                c.dispatchEvent(ev);
+                return ev.defaultPrevented;
+            }"""
+        )
+        if not ctx_canceled:
+            page.wait_for_timeout(200)
+            page.evaluate(
+                """() => {
+                    const c = document.getElementById('preview');
+                    if (c) c.dispatchEvent(new Event('contextrestored'));
+                }"""
+            )
+            page.wait_for_timeout(600)
+            after_ctx = snapshot_canvas(page)
+            ctx_diff = pixel_diff_ratio(before_ctx["dataUrl"], after_ctx["dataUrl"])
+            ctx_ok = (
+                after_ctx["exists"]
+                and after_ctx["width"] > 1
+                and after_ctx["height"] > 1
+                and not after_ctx["blank"]
+                and (ctx_diff is None or ctx_diff == -1.0 or ctx_diff < 2.0)
+            )
+            record(
+                results,
+                "contextlost 자동 복구 허용 및 복원",
+                ctx_ok,
+                f"defaultPrevented=False, 복원 후 {after_ctx['width']}x{after_ctx['height']}, 픽셀 변화율={ctx_diff}%",
+            )
+        else:
+            record(
+                results,
+                "contextlost 자동 복구 허용 및 복원",
+                False,
+                "contextlost 이벤트에서 preventDefault() 호출 감지 (브라우저 자동 복구 차단됨)",
+            )
+
         # 5. 맞춤(fit) 버튼 클릭 후 캔버스 정상 확인
         if click_first_visible(page, ['#mxFit', '#zoomcaption', '[data-act="fit"]']):
             page.wait_for_timeout(400)
