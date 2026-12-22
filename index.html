@@ -16503,7 +16503,7 @@ function applyStageLightRemoval(ctx,iw,ih,sl,segCanvas=null){
  if(str>0||blk>0||rimMapW){
   for(let y=0;y<ih;y++){
    const rowOff=y*iw;
-   const ry=rimMapW?(y/ih*(rh-1)):0;
+   const ry=rimMapW?clamp((y+0.5)*rh/ih-0.5,0,rh-1):0;
    const ry0=ry|0,ry1=ry0<rh-1?ry0+1:ry0,fy=ry-ry0;
    for(let x=0;x<iw;x++){
     const i=(rowOff+x)*4;
@@ -16512,7 +16512,7 @@ function applyStageLightRemoval(ctx,iw,ih,sl,segCanvas=null){
     let touched=false;
 
     if(rimMapW){
-     const rx=x/iw*(rw-1),rx0=rx|0,rx1=rx0<rw-1?rx0+1:rx0,fx=rx-rx0;
+     const rx=clamp((x+0.5)*rw/iw-0.5,0,rw-1),rx0=rx|0,rx1=rx0<rw-1?rx0+1:rx0,fx=rx-rx0;
      const i00=ry0*rw+rx0,i10=ry0*rw+rx1,i01=ry1*rw+rx0,i11=ry1*rw+rx1;
      const w00=(1-fx)*(1-fy),w10=fx*(1-fy),w01=(1-fx)*fy,w11=fx*fy;
      const rwVal=rimMapW[i00]*w00+rimMapW[i10]*w10+rimMapW[i01]*w01+rimMapW[i11]*w11;
@@ -19914,26 +19914,81 @@ function applyFaceShadowLift(ctx,iw,ih,maskCv,amtPct,denoisePct=45,coolPct=35){
  const imgData=ctx.getImageData(0,0,iw,ih),d=imgData.data;
  const mCv=cv(iw,ih),mg=mCv.getContext('2d',{willReadFrequently:true});
  const fPx=Math.max(3,Math.round(Math.min(iw,ih)*0.014));
+ mg.imageSmoothingEnabled=true;
+ mg.imageSmoothingQuality='high';
  mg.filter='blur('+fPx+'px)';
  mg.drawImage(maskCv,0,0,maskCv.width,maskCv.height,0,0,iw,ih);
  mg.filter='none';
  const md=mg.getImageData(0,0,iw,ih).data;
  mCv.width=mCv.height=1;
- // Low-frequency (macro) illumination map: lift broad cast shadows while keeping
- // pixel-level skin texture, pores, and micro-contrast 100% crisp (avoids flat HDR/beauty-filter look).
- const lScale=Math.min(1,160/Math.max(iw,ih));
+ // Adaptive Float32 low-frequency illumination map + 3-pass separable Gaussian-approx box blur
+ // + precomputed pixel-center Catmull-Rom Bicubic upsampling (C1-continuous: eliminates staircase grid!)
+ const maxIllum=clamp(Math.round(Math.max(iw,ih)/10),160,384);
+ const lScale=Math.min(1,maxIllum/Math.max(iw,ih));
  const lw=Math.max(16,Math.round(iw*lScale)),lh=Math.max(16,Math.round(ih*lScale));
- const lCv=cv(lw,lh),lg=lCv.getContext('2d',{willReadFrequently:true});
- const lBlur=Math.max(3,Math.round(Math.min(lw,lh)*0.055));
- lg.filter='blur('+lBlur+'px)';
- lg.drawImage(ctx.canvas,0,0,iw,ih,0,0,lw,lh);
- lg.filter='none';
- const ld=lg.getImageData(0,0,lw,lh).data;
- lCv.width=lCv.height=1;
+ const lumSum=new Float32Array(lw*lh),lumCnt=new Float32Array(lw*lh);
+ for(let y=0;y<ih;y++){
+  const ly=Math.min(lh-1,((y+0.5)*lh/ih)|0);
+  const dstRow=ly*lw,srcRow=y*iw;
+  for(let x=0;x<iw;x++){
+   const lx=Math.min(lw-1,((x+0.5)*lw/iw)|0);
+   const k=(srcRow+x)*4,li=dstRow+lx;
+   lumSum[li]+=(0.299*d[k]+0.587*d[k+1]+0.114*d[k+2])/255;
+   lumCnt[li]+=1;
+  }
+ }
+ let lumMap=new Float32Array(lw*lh);
+ for(let k=0;k<lumMap.length;k++)lumMap[k]=lumCnt[k]>0?lumSum[k]/lumCnt[k]:0;
+ const rBox=Math.max(2,Math.round(Math.min(lw,lh)*0.042));
+ const bWin=rBox*2+1,bTmp=new Float32Array(lw*lh);
+ let srcP=lumMap,dstP=new Float32Array(lw*lh);
+ for(let pass=0;pass<3;pass++){
+  for(let y=0;y<lh;y++){
+   const row=y*lw;let acc=0;
+   for(let dx=-rBox;dx<=rBox;dx++)acc+=srcP[row+clamp(dx,0,lw-1)];
+   for(let x=0;x<lw;x++){
+    bTmp[row+x]=acc/bWin;
+    acc+=srcP[row+clamp(x+rBox+1,0,lw-1)]-srcP[row+clamp(x-rBox,0,lw-1)];
+   }
+  }
+  for(let x=0;x<lw;x++){
+   let acc=0;
+   for(let dy=-rBox;dy<=rBox;dy++)acc+=bTmp[clamp(dy,0,lh-1)*lw+x];
+   for(let y=0;y<lh;y++){
+    dstP[y*lw+x]=acc/bWin;
+    acc+=bTmp[clamp(y+rBox+1,0,lh-1)*lw+x]-bTmp[clamp(y-rBox,0,lh-1)*lw+x];
+   }
+  }
+  const t=srcP;srcP=dstP;dstP=t;
+ }
+ lumMap=srcP;
+ // Precompute Catmull-Rom Bicubic weights & clamped indices once per axis
+ const buildCrLUT=(outLen,inLen)=>{
+  const i0=new Int32Array(outLen),i1=new Int32Array(outLen),i2=new Int32Array(outLen),i3=new Int32Array(outLen);
+  const w0=new Float32Array(outLen),w1=new Float32Array(outLen),w2=new Float32Array(outLen),w3=new Float32Array(outLen);
+  const mx=inLen-1;
+  for(let p=0;p<outLen;p++){
+   const u=(p+0.5)*inLen/outLen-0.5;
+   const ix=Math.floor(u),t=u-ix,t2=t*t,t3=t2*t;
+   i0[p]=clamp(ix-1,0,mx);i1[p]=clamp(ix,0,mx);i2[p]=clamp(ix+1,0,mx);i3[p]=clamp(ix+2,0,mx);
+   w0[p]=-0.5*t3+t2-0.5*t;
+   w1[p]=1.5*t3-2.5*t2+1.0;
+   w2[p]=-1.5*t3+2.0*t2+0.5*t;
+   w3[p]=0.5*t3-0.5*t2;
+  }
+  return {i0,i1,i2,i3,w0,w1,w2,w3};
+ };
+ const crX=buildCrLUT(iw,lw),crY=buildCrLUT(ih,lh);
  const macroLumAt=(px,py)=>{
-  const lx=Math.min(lw-1,(px*lw/iw)|0),ly=Math.min(lh-1,(py*lh/ih)|0);
-  const k=(ly*lw+lx)*4;
-  return (0.299*ld[k]+0.587*ld[k+1]+0.114*ld[k+2])/255;
+  const r0=crY.i0[py]*lw,r1=crY.i1[py]*lw,r2=crY.i2[py]*lw,r3=crY.i3[py]*lw;
+  const x0=crX.i0[px],x1=crX.i1[px],x2=crX.i2[px],x3=crX.i3[px];
+  const wx0=crX.w0[px],wx1=crX.w1[px],wx2=crX.w2[px],wx3=crX.w3[px];
+  const v0=lumMap[r0+x0]*wx0+lumMap[r0+x1]*wx1+lumMap[r0+x2]*wx2+lumMap[r0+x3]*wx3;
+  const v1=lumMap[r1+x0]*wx0+lumMap[r1+x1]*wx1+lumMap[r1+x2]*wx2+lumMap[r1+x3]*wx3;
+  const v2=lumMap[r2+x0]*wx0+lumMap[r2+x1]*wx1+lumMap[r2+x2]*wx2+lumMap[r2+x3]*wx3;
+  const v3=lumMap[r3+x0]*wx0+lumMap[r3+x1]*wx1+lumMap[r3+x2]*wx2+lumMap[r3+x3]*wx3;
+  const val=v0*crY.w0[py]+v1*crY.w1[py]+v2*crY.w2[py]+v3*crY.w3[py];
+  return val<0?0:val>1?1:val;
  };
  // Pass 1: Estimate lit-skin reference luminance (80th percentile of macro luminance)
  const hist=new Uint32Array(256);
