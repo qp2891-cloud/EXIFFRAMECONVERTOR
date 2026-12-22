@@ -849,6 +849,18 @@ body.culling.cull-grid #cullWorkspace{grid-template-rows:minmax(0,1fr)}
 .awAdminRankRow{display:grid;grid-template-columns:110px 1fr 44px;align-items:center;gap:8px;font-size:.78rem}
 .awAdminRankTrack{height:8px;border-radius:999px;background:var(--bg);border:1px solid var(--hair);overflow:hidden}
 .awAdminRankFill{height:100%;border-radius:999px;background:var(--accent)}
+.aiProCard{border:1px solid var(--hair);border-radius:12px;padding:10px 11px;margin-bottom:10px;background:color-mix(in srgb,var(--card) 92%,var(--accent) 8%)}
+.aiProHead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.aiProTitle{font-size:.82rem;font-weight:700;display:flex;align-items:center;gap:5px}
+.aiProToggle{display:inline-flex;align-items:center;gap:6px;font-size:.75rem;font-weight:600;cursor:pointer;user-select:none}
+.aiProToggle input{width:16px;height:16px;accent-color:var(--accent);cursor:pointer}
+.aiProMeta{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-top:6px}
+.aiProPill{font-size:.71rem;font-weight:600;padding:2px 8px;border-radius:999px;font-variant-numeric:tabular-nums}
+.aiProPill.ok{background:rgba(52,211,153,.15);color:#34d399}
+.aiProPill.warn{background:rgba(250,204,21,.16);color:#facc15}
+.aiProPill.off{background:rgba(148,163,184,.16);color:var(--muted)}
+.aiProHint{font-size:.71rem;color:var(--muted);line-height:1.45;margin-top:5px}
+.aiProDiag{margin-top:6px;padding:7px 9px;border-radius:8px;background:rgba(59,130,246,.12);border:1px solid rgba(59,130,246,.28);font-size:.74rem;line-height:1.45;color:var(--text)}
 .awAdminPinBox{display:flex;flex-direction:column;gap:10px;padding:6px 2px}
 .awAdminPinBox input{width:100%;height:42px;text-align:center;font-size:1.15rem;letter-spacing:.3em;border-radius:10px;border:1px solid var(--hair);background:var(--bg);color:var(--text)}
 
@@ -6602,7 +6614,7 @@ function openSettingsDialog(){
     '<button type="button" class="btn" data-set-act="openHelp">사용법·단축키</button>'+
     '<button type="button" class="btn" data-set-act="resetSettings">설정 초기화</button>'+
    '</div>'+
-   '<div id="awVerTap" style="text-align:center;font-size:11px;color:var(--muted);opacity:.62;margin-top:10px;padding:4px 0;user-select:none;cursor:default">Aperture World · Portrait HD v1.7</div>'
+   '<div id="awVerTap" style="text-align:center;font-size:11px;color:var(--muted);opacity:.62;margin-top:10px;padding:4px 0;user-select:none;cursor:default">Aperture World · Portrait HD v1.8</div>'
   );
  show('settingsbox','앱 설정',bodyHtml);
  {
@@ -6668,7 +6680,7 @@ function openSettingsDialog(){
 }
 // === Anonymous Usage Analytics & Hidden Admin Stats Dashboard ===
 const _AW_TRACK_ALLOW=new Set(['quickRun','cmOpen','cmAdd','aiFusionRun','aiHdRun','aiNrFull','cull','cullSendToQuick','cullSendToGrade','export','aiFaceShadow','aiSkinRetouch','aiAutoStageLight','aiRedEye','aiSegBokeh','single','collage','convert','pdf','gif','studio']);
-const _AW_FEAT_LABELS={quickRun:'딸깍 보정',cmOpen:'레퍼런스 불러오기',cmAdd:'레퍼런스 추가',aiFusionRun:'AI 노이즈·HD 통합',aiHdRun:'AI HD 복원',aiNrFull:'AI 디노이즈',cull:'사진 선별기',cullSendToQuick:'선별→딸깍 보정',cullSendToGrade:'선별→일반 보정',export:'저장 / 내보내기',aiFaceShadow:'얼굴 그림자 제거',aiSkinRetouch:'AI 피부결 보정',aiAutoStageLight:'무대 조명 제거',aiRedEye:'적목·눈 보정',aiSegBokeh:'배경 아웃포커싱',single:'단일 프레임',collage:'콜라주',convert:'이미지 변환',pdf:'PDF 도구',gif:'GIF / 영상',studio:'로고 무비'};
+const _AW_FEAT_LABELS={quickRun:'딸깍 보정',aiProGrade:'고급 AI 진단',cmOpen:'레퍼런스 불러오기',cmAdd:'레퍼런스 추가',aiFusionRun:'AI 노이즈·HD 통합',aiHdRun:'AI HD 복원',aiNrFull:'AI 디노이즈',cull:'사진 선별기',cullSendToQuick:'선별→딸깍 보정',cullSendToGrade:'선별→일반 보정',export:'저장 / 내보내기',aiFaceShadow:'얼굴 그림자 제거',aiSkinRetouch:'AI 피부결 보정',aiAutoStageLight:'무대 조명 제거',aiRedEye:'적목·눈 보정',aiSegBokeh:'배경 아웃포커싱',single:'단일 프레임',collage:'콜라주',convert:'이미지 변환',pdf:'PDF 도구',gif:'GIF / 영상',studio:'로고 무비'};
 const _AW_LOCAL_HASH='863fee92546dba04474d686036a3ab7b9d96681ca4350a46d7c516c52ccd4850';
 function _awAnonCid(){
  try{
@@ -6711,6 +6723,168 @@ function awTrack(ev){
  }catch{}
 }
 setTimeout(()=>awTrack('visit'),600);
+
+const AI_PRO={
+ enabled:false,loaded:false,busy:false,hasAiBinding:false,available:false,
+ globalUsed:0,globalLimit:200,globalRemaining:200,
+ userUsed:0,userLimit:15,userRemaining:15,
+ resetLabel:'매일 오전 9시 초기화',lastSummary:'',lastMode:''
+};
+function _applyAiQuotaData(q){
+ if(!q||typeof q!=='object')return;
+ AI_PRO.loaded=true;
+ AI_PRO.hasAiBinding=!!q.hasAiBinding;
+ AI_PRO.available=!!q.available;
+ if(typeof q.globalUsed==='number')AI_PRO.globalUsed=q.globalUsed;
+ if(typeof q.globalLimit==='number')AI_PRO.globalLimit=q.globalLimit;
+ if(typeof q.globalRemaining==='number')AI_PRO.globalRemaining=q.globalRemaining;
+ if(typeof q.userUsed==='number')AI_PRO.userUsed=q.userUsed;
+ if(typeof q.userLimit==='number')AI_PRO.userLimit=q.userLimit;
+ if(typeof q.userRemaining==='number')AI_PRO.userRemaining=q.userRemaining;
+ if(q.resetLabel)AI_PRO.resetLabel=q.resetLabel;
+ if(!AI_PRO.available)AI_PRO.enabled=false;
+}
+async function fetchAiProQuota(silent=true){
+ if(!/^https?:/.test(location.protocol)){
+  AI_PRO.loaded=true;AI_PRO.hasAiBinding=false;AI_PRO.available=false;AI_PRO.enabled=false;
+  return AI_PRO;
+ }
+ try{
+  const res=await fetch('/api/ai/quota?cid='+encodeURIComponent(_awGetCid()),{cache:'no-store'});
+  if(res.ok){
+   _applyAiQuotaData(await res.json());
+   if(!silent)panelUI();
+   else if(S.tab==='quick'||S.tab==='grade')panelUI();
+  }else{
+   AI_PRO.loaded=true;AI_PRO.hasAiBinding=false;AI_PRO.available=false;AI_PRO.enabled=false;
+  }
+ }catch{
+  AI_PRO.loaded=true;AI_PRO.hasAiBinding=false;AI_PRO.available=false;AI_PRO.enabled=false;
+ }
+ return AI_PRO;
+}
+setTimeout(()=>fetchAiProQuota(true),800);
+
+function _makeAiThumbDataUrl(img,maxSide=512){
+ const iw=img.naturalWidth||img.width||1,ih=img.naturalHeight||img.height||1;
+ const sc=Math.min(1,maxSide/Math.max(iw,ih));
+ const w=Math.max(32,Math.round(iw*sc)),h=Math.max(32,Math.round(ih*sc));
+ const c=cv(w,h),ctx=c.getContext('2d');
+ ctx.drawImage(img,0,0,w,h);
+ const url=c.toDataURL('image/jpeg',0.78);
+ c.width=c.height=1;
+ return url;
+}
+
+function aiProCardHtml(){
+ let pillCls='off',pillTxt='로컬 엔진 무제한';
+ if(!AI_PRO.loaded&&/^https?:/.test(location.protocol)){
+  pillCls='off';pillTxt='한도 확인 중…';
+ }else if(!AI_PRO.hasAiBinding){
+  pillCls='off';pillTxt='로컬 전용 · 무제한';
+ }else if(AI_PRO.available){
+  pillCls='ok';
+  pillTxt='오늘 잔여 '+AI_PRO.globalRemaining+'/'+AI_PRO.globalLimit+'회 · 내 '+AI_PRO.userRemaining+'/'+AI_PRO.userLimit;
+ }else{
+  pillCls='warn';
+  pillTxt=AI_PRO.globalRemaining<=0?'오늘 전체 한도 소진 · 로컬 전환':'오늘 내 한도 소진 · 로컬 전환';
+ }
+ const canToggle=AI_PRO.hasAiBinding&&AI_PRO.available;
+ const btnLbl=AI_PRO.busy
+  ?'AI 진단 중…'
+  :(AI_PRO.enabled&&canToggle?'✨ 고급 AI 사진 진단 · 보정':'기존 로컬 모델로 자동 보정');
+ return '<div class="aiProCard">'+
+  '<div class="aiProHead">'+
+   '<span class="aiProTitle">✨ 고급 AI 모드</span>'+
+   '<label class="aiProToggle" title="'+(canToggle?'고급 서버 AI 진단 켜기/끄기':'한도 소진 또는 미연결 시 기본 로컬 모델만 사용')+'">'+
+    '<span>'+(AI_PRO.enabled&&canToggle?'ON':'OFF')+'</span>'+
+    '<input type="checkbox" id="aiProToggle"'+(AI_PRO.enabled&&canToggle?' checked':'')+(canToggle?'':' disabled')+'>'+
+   '</label>'+
+  '</div>'+
+  '<div class="aiProMeta">'+
+   '<span class="aiProPill '+pillCls+'">'+pillTxt+'</span>'+
+   '<span style="font-size:.69rem;color:var(--muted)">'+esc(AI_PRO.resetLabel)+'</span>'+
+  '</div>'+
+  '<div style="margin-top:7px">'+btn('aiProDiagnose',btnLbl,'WandSparkles',AI_PRO.enabled&&canToggle?'btn primary':'btn')+'</div>'+
+  (AI_PRO.lastSummary?('<div class="aiProDiag"><b>'+(AI_PRO.lastMode==='pro'?'✨ 고급 AI 진단':'⚡ 로컬 모델 보정')+':</b> '+esc(AI_PRO.lastSummary)+'</div>'):'')+
+  '<div class="aiProHint"><b>OFF</b>면 기존 로컬 엔진으로 무제한 보정하고, <b>ON</b>이면 서버 비전 AI가 조명·피부톤을 정밀 진단합니다. 한도가 끝나면 자동으로 기존 모델로 전환돼요.</div>'+
+ '</div>';
+}
+
+async function runAiProGrade(silent=false){
+ const p=photo();
+ if(!p){if(!silent)say('먼저 보정할 사진을 불러와 주세요.');return false}
+ // Toggle OFF -> strictly local model
+ if(!AI_PRO.enabled){
+  AI_PRO.lastMode='local';
+  AI_PRO.lastSummary='기존 로컬 엔진으로 얼굴 조명과 색온도를 자동 보정했습니다.';
+  await runAiFaceAutoWb(silent);
+  panelUI();
+  return true;
+ }
+ // Quota already exhausted or AI binding unavailable -> automatic fallback
+ if(!AI_PRO.hasAiBinding||!AI_PRO.available){
+  AI_PRO.enabled=false;
+  AI_PRO.lastMode='local';
+  AI_PRO.lastSummary='고급 AI 한도가 소진되어 기존 로컬 엔진으로 자동 전환해 보정했습니다.';
+  if(!silent)say('오늘 고급 AI 한도가 소진되어 기존 로컬 모델로 자동 전환했어요.',2800);
+  await runAiFaceAutoWb(silent);
+  panelUI();
+  return true;
+ }
+ AI_PRO.busy=true;
+ panelUI();
+ task(true);
+ progress('✨ 고급 AI가 조명·피부톤을 정밀 진단 중…',0.45);
+ let owned=false,srcImg=null;
+ try{
+  const r=await resolvePhotoSrc(p,false);
+  srcImg=r.img;owned=r.owned;
+  if(!srcImg)throw new Error('NO_IMG');
+  const thumbUrl=_makeAiThumbDataUrl(srcImg,512);
+  const res=await fetch('/api/ai/grade',{
+   method:'POST',
+   headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({cid:_awGetCid(),image:thumbUrl})
+  });
+  const data=await res.json().catch(()=>null);
+  if(data?.quota)_applyAiQuotaData(data.quota);
+  if(res.ok&&data?.ok&&data?.adjustments){
+   if(!silent)checkpoint();
+   const a=data.adjustments;
+   S.g.gradeScope='all';
+   const keys=['exp','con','high','shad','white','black','temp','tint','sat','vib','clarity'];
+   for(const k of keys){
+    if(typeof a[k]==='number'&&Number.isFinite(a[k]))S.g[k]=a[k];
+   }
+   AI_PRO.lastMode='pro';
+   AI_PRO.lastSummary=data.summary||'조명과 피부톤을 정밀 분석해 맞춤 보정값을 적용했습니다.';
+   gradeCache.clear();panelUI();paint(true);
+   if(!silent)say('✨ 고급 AI 진단 완료 · '+AI_PRO.lastSummary,3200);
+   return true;
+  }
+  // Fallback seamlessly to local model on quota exhaustion or server error
+  const quotaHit=data?.reason==='GLOBAL_QUOTA_EXCEEDED'||data?.reason==='USER_QUOTA_EXCEEDED'||res.status===429;
+  if(quotaHit)AI_PRO.enabled=false;
+  AI_PRO.lastMode='local';
+  AI_PRO.lastSummary=quotaHit
+   ?'오늘 고급 AI 한도가 소진되어 기존 로컬 모델로 자동 보정했습니다.'
+   :'서버 연결이 원활하지 않아 기존 로컬 모델로 자동 보정했습니다.';
+  if(!silent)say(AI_PRO.lastSummary,2800);
+ }catch{
+  AI_PRO.lastMode='local';
+  AI_PRO.lastSummary='오프라인/연결 오류로 기존 로컬 모델로 자동 보정했습니다.';
+  if(!silent)say(AI_PRO.lastSummary,2800);
+ }finally{
+  if(owned)srcImg?.close?.();
+  AI_PRO.busy=false;
+  task(false);
+ }
+ await runAiFaceAutoWb(true);
+ panelUI();
+ return true;
+}
+
 
 async function _awSha256Hex(str){
  if(crypto?.subtle){
@@ -6821,6 +6995,7 @@ function paintAdminStatsData(d){
    '<div class="awAdminKpi"><small>기능 실행</small><b>'+(d.events||0).toLocaleString()+'</b></div>'+
    '<div class="awAdminKpi"><small>모바일 비율</small><b>'+mobPct+'% <small style="font-weight:500">('+(d.mobile||0)+'/'+(d.desktop||0)+')</small></b></div>'+
   '</div>'+
+  (d.ai?('<div class="awAdminKpi" style="margin-bottom:10px"><small>고급 AI 오늘 사용량 (매일 오전 9시 리셋)</small><b>'+(d.ai.used||0)+' / '+(d.ai.limit||200)+'회 <small style="font-weight:500;color:'+(d.ai.hasAiBinding?'#34d399':'#facc15')+'">'+(d.ai.hasAiBinding?('잔여 '+(d.ai.remaining||0)+'회 · 1인당 '+(d.ai.userLimit||15)+'회'):'AI 바인딩 미연결')+'</small></b></div>'):'')+
   block(title('일별 접속 추이 (PV)')+'<div class="awAdminBars">'+barsHtml+'</div>')+
   block(title('인기 기능 TOP')+'<div class="awAdminRank">'+rankHtml+'</div>')+
   '<div class="setActs" style="margin-top:8px">'+
@@ -6995,6 +7170,7 @@ async function action(k,v,el=null){
  case 'slUndoStroke':{const p=photo();if(p?.stageLight?.strokes?.length){checkpoint();p.stageLight.strokes.pop();gradeCache.clear();panelUI();paint(true);say('마지막 색상 브러시를 취소했습니다.',1800)}break}
  case 'slClearStrokes':{const p=photo();if(p?.stageLight?.strokes?.length){checkpoint();p.stageLight.strokes=[];gradeCache.clear();panelUI();paint(true);say('색상 브러시 칠하기를 모두 삭제했습니다.',1800)}break}
  case 'aiAutoWb':await runAiFaceAutoWb();break;
+ case 'aiProDiagnose':await runAiProGrade(false);break;
  case 'quickRun':await runQuickClick();break;
  case 'quickNrRun':await runQuickNr();break;
  case 'gradeNrAuto':{const p=photo();if(!p){say('먼저 보정할 사진을 불러와 주세요.');break}const img=previewFor(p,true);if(!img){say('사진을 불러오는 중입니다. 잠시 후 다시 눌러주세요.');break}checkpoint();const sc=S.g.gradeScope||'all';const rec=estimatePhotoNoise(img,p);if(sc==='all'){const hasSeg=await ensureSegForNr(p,img);S.g.nrAiProtect=hasSeg;S.g.nrCol=rec.nrCol;S.g.nrLum=rec.nrLum;S.g.sharp=rec.sharp;QKNR.applied=true;QKNR.adaptive=hasSeg;QKNR.strength=100;QKNR.rec=rec;QKNR.label=rec.label;QKNR.iso=rec.iso;gradeCache.clear();panelUI();paint(true);say(rec.label+' 감지'+(hasSeg?' (AI 인물 보호 ON)':'')+' → 색노이즈 '+rec.nrCol+' / 휘도 '+rec.nrLum+' / 선명도 +'+rec.sharp+' 적용!',3400);break}const tgt=gradeLayerObj(sc);const k=sc==='bg'?1.2:0.55;tgt.nrCol=clamp(Math.round(rec.nrCol*k),10,92);tgt.nrLum=clamp(Math.round(rec.nrLum*k),6,85);tgt.sharp=sc==='fg'?rec.sharp:0;gradeCache.clear();panelUI();paint(true);say((sc==='fg'?'인물만':'배경만')+' · '+rec.label+' 감지 → 색노이즈 '+tgt.nrCol+' / 휘도 '+tgt.nrLum+' 추천 적용!',3200);break}
@@ -12669,7 +12845,7 @@ async function runQuickClick(){
   S.g.gradeScope='all';
   await applyColorMatch(true);
   const baseLutAmt=S.g.lutAmt>0?S.g.lutAmt:85;
-  await runAiFaceAutoWb(true);
+  if(AI_PRO.enabled&&AI_PRO.available){await runAiProGrade(true);}else{await runAiFaceAutoWb(true);}
   const wbG={exp:S.g.exp||0,con:S.g.con||0,sat:S.g.sat||0,temp:S.g.temp||0,tint:S.g.tint||0};
   QK.applied=true;QK.strength=100;QK.baseG=baseG;QK.wbG=wbG;
   S.g.lutAmt=baseLutAmt;
@@ -12772,7 +12948,7 @@ function qkOrderBar(){
 }
 function quickPanel(){
  const pct=QK.strength,nrPct=QKNR.strength;
- return gradeHistBox()+
+ return gradeHistBox()+aiProCardHtml()+
  stageLightPanel(photo(),true)+
  faceShadowPanel(photo(),true)+
  skinRetouchPanel(photo(),true)+
@@ -13494,6 +13670,16 @@ function openAiNrConfigModal(){
 
 // Local .onnx file picker & AI strength slider delegation
 $('panel')?.addEventListener('change',async e=>{
+ if(e.target?.id==='aiProToggle'){
+  if(e.target.checked&&(!AI_PRO.hasAiBinding||!AI_PRO.available)){
+   e.target.checked=false;AI_PRO.enabled=false;
+   say('오늘 고급 AI 한도가 소진되어 기존 로컬 모델만 사용할 수 있어요.',2400);
+  }else{
+   AI_PRO.enabled=!!e.target.checked;
+   say(AI_PRO.enabled?'✨ 고급 AI 모드를 켰습니다. (잔여 '+AI_PRO.globalRemaining+'회 · 소진 시 로컬 자동 전환)':'기존 로컬 모델 전용 모드로 전환했습니다. (무제한)',2400);
+  }
+  panelUI();return;
+ }
  if(e.target?.id==='quickAiFusionChk'){
   QK.withAiFusion=!!e.target.checked;
   panelUI();
@@ -14754,7 +14940,7 @@ function gradePanel(){
  const lutPresets={none:'없음 (원본)',teal:'시네마 틸 & 오렌지',warm:'필름 웜 톤',cool:'쿨 매트',bw:'흑백 콘트라스트'};
  const maskModes={mosaic:'모자이크',blur:'가우시안 블러',emoji:'스티커 가림'};
  const stickers=['😊','⭐','🤍','🐾','🖤'];
- return gradeHistBox()+ block(title('레퍼런스 컬러 매칭 (실험적인 기능)',CM.ref?btn('cmClear','해제','X','plain'):'')+
+ return gradeHistBox()+aiProCardHtml()+block(title('레퍼런스 컬러 매칭 (실험적인 기능)',CM.ref?btn('cmClear','해제','X','plain'):'')+
   '<label class="row" style="gap:8px;cursor:pointer;font-size:.82rem;margin:2px 0 4px"><span>매칭 후 AI 색감 보정 이어서 적용</span><input type="checkbox" id="cmAutoWbIn"'+(CM.autoWbAfter?' checked':'')+'></label>'+
   (CM.ref
    ?(cmRefCardHtml()+
