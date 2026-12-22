@@ -849,6 +849,11 @@ body.culling.cull-grid #cullWorkspace{grid-template-rows:minmax(0,1fr)}
 .awAdminRankRow{display:grid;grid-template-columns:110px 1fr 44px;align-items:center;gap:8px;font-size:.78rem}
 .awAdminRankTrack{height:8px;border-radius:999px;background:var(--bg);border:1px solid var(--hair);overflow:hidden}
 .awAdminRankFill{height:100%;border-radius:999px;background:var(--accent)}
+.aiModeInd{display:inline-flex;align-items:center;gap:5px;font-size:.69rem;font-weight:600;padding:2px 8px;border-radius:999px;margin:2px 0 6px;letter-spacing:-.01em}
+.aiModeInd.on{background:rgba(52,211,153,.14);color:#34d399;border:1px solid rgba(52,211,153,.32)}
+.aiModeInd.dl{background:rgba(59,130,246,.16);color:#60a5fa;border:1px solid rgba(59,130,246,.35)}
+.aiModeInd.off{background:rgba(148,163,184,.12);color:var(--muted);border:1px solid var(--hair)}
+.aiModeDot{width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}
 .aiMenuBox{margin-top:10px;padding:10px 12px;border-radius:12px;border:1px solid var(--hair);background:color-mix(in srgb,var(--card) 92%,var(--accent) 8%)}
 .aiMenuTop{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .aiMenuTxt{display:flex;flex-direction:column;gap:2px;min-width:0}
@@ -6658,12 +6663,12 @@ function openSettingsDialog(){
     '<button type="button" class="btn" data-set-act="openHelp">사용법·단축키</button>'+
     '<button type="button" class="btn" data-set-act="resetSettings">설정 초기화</button>'+
    '</div>'+
-   '<div id="awVerTap" style="text-align:center;font-size:11px;color:var(--muted);opacity:.62;margin-top:10px;padding:4px 0;user-select:none;cursor:default">Aperture World · Portrait HD v2.0</div>'
+   '<div id="awVerTap" style="text-align:center;font-size:11px;color:var(--muted);opacity:.62;margin-top:10px;padding:4px 0;user-select:none;cursor:default">Aperture World · Portrait HD v2.2</div>'
   );
  show('settingsbox','앱 설정',bodyHtml);
- $('setAiMasterChk')?.addEventListener('change',e=>setAllAiPro(e.target.checked));
- $('setAiParseChk')?.addEventListener('change',e=>{AI_PARSE.enabled=!!e.target.checked;const p=photo();if(p)p.cmMc=null;syncAiMenuUI();panelUI();});
- $('setAiHdChk')?.addEventListener('change',e=>{setAiHdModel(e.target.checked?(AI_HD.proChoice||'photo'):'basic');syncAiMenuUI();});
+ $('setAiMasterChk')?.addEventListener('change',e=>{if(e.target.checked)promptDownloadR2Models(()=>setAllAiPro(true),()=>syncAiMenuUI());else setAllAiPro(false);});
+ $('setAiParseChk')?.addEventListener('change',e=>{if(e.target.checked)promptDownloadR2Models(()=>{AI_PARSE.enabled=true;const p=photo();if(p)p.cmMc=null;syncAiMenuUI();panelUI();},()=>syncAiMenuUI());else{AI_PARSE.enabled=false;const p=photo();if(p)p.cmMc=null;syncAiMenuUI();panelUI();}});
+ $('setAiHdChk')?.addEventListener('change',e=>{if(e.target.checked)promptDownloadR2Models(()=>{setAiHdModel(AI_HD.proChoice||'photo');syncAiMenuUI();},()=>syncAiMenuUI());else{setAiHdModel('basic');syncAiMenuUI();}});
  $('setAiHiResChk')?.addEventListener('change',e=>{AI_HD.hiRes=!!e.target.checked;syncAiMenuUI();panelUI();});
  {
   const vt=$('awVerTap');
@@ -12838,7 +12843,7 @@ function quickPanel(){
  faceShadowPanel(photo(),true)+
  skinRetouchPanel(photo(),true)+
  block(title('④ 딸깍 색감 보정',QK.applied?btn('quickClear','초기화','RotateCcw','plain'):'')+
-  qkOrderBar()+
+  qkOrderBar()+aiModeIndHtml('mask')+
   (CM.ref
    ?(cmRefCardHtml()+
      cols(btn('cmOpen','다시 고르기','Image','btn'),btn('cmAdd','+ 레퍼런스 추가','Plus','btn'))+
@@ -14104,6 +14109,7 @@ async function computeSegFormerFaceMasks(img){
  const C=dims[1]||19,oh=dims[2]||128,ow=dims[3]||128,olen=ow*oh;
  const logits=(typeof outT.getData==='function')?(await outT.getData()):outT.data;
  try{tIn.dispose?.();outT.dispose?.();}catch{}
+ if(window.innerWidth<=820&&AI_PARSE.session){try{AI_PARSE.session.release?.();}catch{}AI_PARSE.session=null;AI_PARSE.initPromise=null;}
  const bg=new Float32Array(olen),hair=new Float32Array(olen),skin=new Float32Array(olen),clothes=new Float32Array(olen);
  // CelebAMask-HQ 19 classes: 0:bg, 1:skin, 2:nose, 3:eye_g, 4:l_eye, 5:r_eye, 6:l_brow, 7:r_brow,
  // 8:l_ear, 9:r_ear, 10:mouth, 11:u_lip, 12:l_lip, 13:hair, 14:hat, 15:ear_r, 16:neck_l, 17:neck, 18:cloth
@@ -14161,6 +14167,23 @@ function setAiHdModel(key){
  syncAiMenuUI();
 }
 
+
+function aiModeIndHtml(kind){
+ let cls='off',txt='기본 내장 모델';
+ if(kind==='mask'){
+  if(AI_PARSE.dlPct>=0){cls='dl';txt='고급 AI 마스크 다운로드 '+AI_PARSE.dlPct+'%';}
+  else if(AI_PARSE.enabled){cls='on';txt='고급 AI 활성 · 19부위 정밀 마스크';}
+  else{cls='off';txt='기본 내장 마스크';}
+ }else if(kind==='hd'){
+  if(AI_HD.dlPct>=0){cls='dl';txt='고급 HD 다운로드 '+AI_HD.dlPct+'%';}
+  else if(AI_HD.proOn){
+   const lbl=AI_HD_MODELS[AI_HD.modelKey]?.label||'고급 HD';
+   cls='on';txt='고급 AI 활성 · '+lbl+(AI_HD.hiRes?' · 고해상도':'');
+  }else{cls='off';txt='기본 내장 HD'+(AI_HD.hiRes?' · 고해상도':'');}
+ }
+ return '<div><span class="aiModeInd '+cls+'" title="상단 메뉴의 고급 AI 모델 스위치에서 전환할 수 있습니다"><i class="aiModeDot"></i>'+esc(txt)+'</span></div>';
+}
+
 function syncAiMenuUI(){
  const allOn=!!(AI_PARSE.enabled&&AI_HD.proOn);
  const anyOn=!!(AI_PARSE.enabled||AI_HD.proOn||AI_HD.hiRes);
@@ -14186,6 +14209,88 @@ function syncAiMenuUI(){
  const s3=$('setAiHiResChk');if(s3)s3.checked=!!AI_HD.hiRes;
 }
 
+
+const R2_PRELOAD_LIST=[
+ {name:'정밀 19부위 AI 마스크',mb:89,url:'/r2-models/model_quantized.onnx'},
+ {name:'고급 사진 HD (Nomos)',mb:67,url:'/r2-models/photo-x4.onnx'},
+ {name:'초정밀 HD (x4+)',mb:67,url:'/r2-models/realesrgan_x4plus.onnx'}
+];
+
+async function getUncachedR2Models(){
+ const missing=[];
+ for(const m of R2_PRELOAD_LIST){
+  if(!(await _isOnnxCached(m.url)))missing.push(m);
+ }
+ return missing;
+}
+
+async function promptDownloadR2Models(onOk,onCancel){
+ const missing=await getUncachedR2Models();
+ if(!missing.length){
+  AI_PARSE.cached=true;
+  onOk?.();
+  return;
+ }
+ const totalMb=missing.reduce((s,m)=>s+m.mb,0);
+ const listHtml=missing.map(m=>'<div style="display:flex;justify-content:space-between;font-size:.78rem;padding:4px 0;border-bottom:1px solid var(--hair)"><span>'+esc(m.name)+'</span><b style="color:var(--muted)">약 '+m.mb+'MB</b></div>').join('');
+ const bodyHtml=
+  '<div style="display:flex;flex-direction:column;gap:10px;padding:4px 2px">'+
+   '<div style="font-size:.83rem;line-height:1.5">고급 AI 기능을 사용하려면 아래 모델(<b>총 약 '+totalMb+'MB</b>)을 브라우저에 <b>최초 1회 다운로드</b>해야 합니다.<br><span style="color:var(--muted);font-size:.76rem">한 번 받아두면 이후엔 다시 받지 않고 무제한으로 바로 실행됩니다. (와이파이 권장)</span></div>'+
+   '<div style="padding:4px 10px;border-radius:10px;background:var(--bg);border:1px solid var(--hair)">'+listHtml+'</div>'+
+   '<div id="r2DlProgWrap" hidden style="display:flex;flex-direction:column;gap:6px">'+
+    '<div id="r2DlProgTxt" style="font-size:.78rem;font-weight:600;color:#60a5fa">다운로드 준비 중…</div>'+
+    '<div style="height:8px;border-radius:999px;background:var(--bg);border:1px solid var(--hair);overflow:hidden"><div id="r2DlProgBar" style="height:100%;width:0%;background:var(--accent);transition:width .15s"></div></div>'+
+   '</div>'+
+   '<div id="r2DlErr" style="font-size:.76rem;color:#f87171;min-height:0"></div>'+
+   '<div class="setActs" id="r2DlBtns">'+
+    '<button type="button" class="btn primary" id="r2DlGo">확인 (전체 다운로드)</button>'+
+    '<button type="button" class="btn" id="r2DlCancel">취소</button>'+
+   '</div>'+
+  '</div>';
+ // Close mobile menu so modal is cleanly centered
+ const mm=$('mobModeMenu');if(mm&&!mm.hidden){mm.hidden=true;const mv=$('mobVeil');if(mv)mv.hidden=true;}
+ show('r2dl','고급 AI 모델 다운로드',bodyHtml);
+ let settled=false,downloading=false;
+ const doCancel=()=>{
+  if(downloading)return;
+  if(!settled){settled=true;$('modal')?.close();onCancel?.();}
+ };
+ $('r2DlCancel')?.addEventListener('click',doCancel);
+ $('modal')?.addEventListener('close',()=>{if(!settled){settled=true;onCancel?.();}},{once:true});
+ $('r2DlGo')?.addEventListener('click',async()=>{
+  if(downloading)return;
+  downloading=true;
+  const goBtn=$('r2DlGo'),canBtn=$('r2DlCancel'),wrap=$('r2DlProgWrap'),txt=$('r2DlProgTxt'),bar=$('r2DlProgBar'),errEl=$('r2DlErr');
+  if(goBtn){goBtn.disabled=true;goBtn.textContent='다운로드 중…';}
+  if(canBtn)canBtn.disabled=true;
+  if(wrap)wrap.hidden=false;
+  if(errEl)errEl.textContent='';
+  try{
+   for(let i=0;i<missing.length;i++){
+    const m=missing[i];
+    if(txt)txt.textContent='('+(i+1)+'/'+missing.length+') '+m.name+' 다운로드 중… 0%';
+    await _fetchCachedOnnx(m.url,pct=>{
+     const overall=Math.round(((i+pct/100)/missing.length)*100);
+     if(txt)txt.textContent='('+(i+1)+'/'+missing.length+') '+m.name+' 다운로드 중… '+pct+'%';
+     if(bar)bar.style.width=overall+'%';
+    });
+    if(bar)bar.style.width=Math.round(((i+1)/missing.length)*100)+'%';
+   }
+   AI_PARSE.cached=true;
+   settled=true;
+   downloading=false;
+   $('modal')?.close();
+   onOk?.();
+   say('✨ 고급 AI 모델 전체 다운로드 완료! 이제 무제한으로 바로 실행돼요.',3200);
+  }catch(e){
+   downloading=false;
+   if(goBtn){goBtn.disabled=false;goBtn.textContent='다시 시도';}
+   if(canBtn)canBtn.disabled=false;
+   if(errEl)errEl.textContent='다운로드 실패: '+(e?.message||'네트워크 상태를 확인해 주세요.');
+  }
+ });
+}
+
 function setAllAiPro(on){
  AI_PARSE.enabled=!!on;
  const curP=photo();if(curP)curP.cmMc=null;
@@ -14197,17 +14302,29 @@ function setAllAiPro(on){
 
 $('mobAiProBox')?.addEventListener('change',e=>{
  const id=e.target?.id;
- if(id==='aiMenuMasterChk'){setAllAiPro(e.target.checked);return;}
+ if(id==='aiMenuMasterChk'){
+  if(e.target.checked){
+   promptDownloadR2Models(()=>setAllAiPro(true),()=>{syncAiMenuUI();});
+  }else{setAllAiPro(false);}
+  return;
+ }
  if(id==='aiMenuParseChk'){
-  AI_PARSE.enabled=!!e.target.checked;
-  const curP=photo();if(curP)curP.cmMc=null;
-  syncAiMenuUI();panelUI();
-  say(AI_PARSE.enabled?'✨ 정밀 19부위 AI 마스크 ON':'기본 내장 마스크로 전환했습니다.',2200);
+  if(e.target.checked){
+   promptDownloadR2Models(()=>{
+    AI_PARSE.enabled=true;const curP=photo();if(curP)curP.cmMc=null;
+    syncAiMenuUI();panelUI();say('✨ 정밀 19부위 AI 마스크 ON',2200);
+   },()=>{syncAiMenuUI();});
+  }else{
+   AI_PARSE.enabled=false;const curP=photo();if(curP)curP.cmMc=null;
+   syncAiMenuUI();panelUI();say('기본 내장 마스크로 전환했습니다.',2200);
+  }
   return;
  }
  if(id==='aiMenuHdChk'){
-  setAiHdModel(e.target.checked?(AI_HD.proChoice||'photo'):'basic');
-  syncAiMenuUI();return;
+  if(e.target.checked){
+   promptDownloadR2Models(()=>{setAiHdModel(AI_HD.proChoice||'photo');syncAiMenuUI();},()=>{syncAiMenuUI();});
+  }else{setAiHdModel('basic');syncAiMenuUI();}
+  return;
  }
  if(id==='aiMenuHiResChk'){
   AI_HD.hiRes=!!e.target.checked;
@@ -14406,8 +14523,9 @@ async function hdPass(srcImg,w,h,session,token,isMob,progress,valid,local){
   workCv.width=workCv.height=1;
 
   const scale=4;
-  const tileSize=isMob?128:192;
-  const pad=16;
+  const heavyHd=!!(AI_HD.proOn&&AI_HD.modelKey!=='basic');
+  const tileSize=isMob?(heavyHd?64:128):(heavyHd?128:192);
+  const pad=heavyHd&&isMob?8:16;
   const core=tileSize-pad*2;
   const cols=Math.ceil(w/core),rows=Math.ceil(h/core);
   const total=cols*rows;
@@ -14716,7 +14834,7 @@ async function runAiFusion(){
   AI_NR.strength=clamp(Math.round(rec.nrStrength*mPr.nrMult),20,100);
   AI_HD.strength=clamp(Math.round(rec.hdStrength*mPr.hdMult),25,100);
   AI_NR.fgRatio=mPr.fgRatio;
-  const maskJob=ensurePortraitDetailMasks(p,true);
+  const maskJob=AI_PARSE.enabled?null:ensurePortraitDetailMasks(p,true);
   panelUI();
   say('AI 자동 진단: '+rec.summary+' → 디노이즈 '+AI_NR.strength+'% · HD '+AI_HD.strength+'% 적용 시작',2600);
   if(!hasActiveFullAi(p)){
@@ -14738,7 +14856,7 @@ async function runAiFusion(){
    AI_NR.strength=clamp(Math.round(rec.nrStrength*mPr2.nrMult),20,100);
    AI_HD.strength=clamp(Math.round(rec.hdStrength*mPr2.hdMult),25,100);
    AI_NR.fgRatio=mPr2.fgRatio;
-   await maskJob;
+   if(maskJob){await maskJob;}else{await ensurePortraitDetailMasks(p,true);}
    if(fusionId!==AI_FUSION.seq||photo()?.id!==p.id||!hasActiveAiHd(p))return;
    gradeCache.clear();
    panelUI();
@@ -14838,9 +14956,8 @@ function aiUnifiedPanelHtml(){
    :('<div class="aiNrMsg">사진의 노이즈·선명도·ISO를 자동 분석해 <b>디노이즈 + HD 디테일 복원</b> 적정값을 한 번에 적용합니다. (개발용 설정: <b>앱 설정</b>)</div>'));
 
  const pd=AI_HD.partDetail;
- const hdDlNotice=AI_HD.dlPct>=0?('<div style="font-size:11px;color:#60a5fa;margin:4px 0 6px">✨ 고급 HD 모델 R2 캐시 다운로드 중… '+AI_HD.dlPct+'%</div>'):'';
  const curModePr=HD_MODE_PRESETS[AI_HD.mode]||HD_MODE_PRESETS.portrait;
- const modeRowHtml=hdDlNotice+'<div style="margin:6px 0 8px"><div class="tags" style="margin-bottom:4px">'+
+ const modeRowHtml=aiModeIndHtml('hd')+'<div style="margin:6px 0 8px"><div class="tags" style="margin-bottom:4px">'+
   Object.entries(HD_MODE_PRESETS).map(([k,m])=>'<button type="button" class="tag'+(AI_HD.mode===k?' active':'')+'" data-act="aiHdMode" data-v="'+k+'">'+m.label+'</button>').join('')+
   '</div><div style="font-size:11px;color:var(--muted);line-height:1.35">'+esc(curModePr.desc)+'</div></div>';
  const pdRow=(id,lbl,val)=>'<div class="field" style="margin-top:6px"><div class="row"><span>'+lbl+'</span><b id="'+id+'Val">'+val+'%</b></div><input type="range" id="'+id+'In" min="0" max="100" step="1" value="'+val+'" style="--fill:'+val+'%"></div>';
@@ -15115,7 +15232,7 @@ function gradePanel(){
  const lutPresets={none:'없음 (원본)',teal:'시네마 틸 & 오렌지',warm:'필름 웜 톤',cool:'쿨 매트',bw:'흑백 콘트라스트'};
  const maskModes={mosaic:'모자이크',blur:'가우시안 블러',emoji:'스티커 가림'};
  const stickers=['😊','⭐','🤍','🐾','🖤'];
- return gradeHistBox()+ block(title('레퍼런스 컬러 매칭 (실험적인 기능)',CM.ref?btn('cmClear','해제','X','plain'):'')+
+ return gradeHistBox()+ block(title('레퍼런스 컬러 매칭 (실험적인 기능)',CM.ref?btn('cmClear','해제','X','plain'):'')+aiModeIndHtml('mask')+
   '<label class="row" style="gap:8px;cursor:pointer;font-size:.82rem;margin:2px 0 4px"><span>매칭 후 AI 색감 보정 이어서 적용</span><input type="checkbox" id="cmAutoWbIn"'+(CM.autoWbAfter?' checked':'')+'></label>'+
   (CM.ref
    ?(cmRefCardHtml()+
@@ -18683,7 +18800,7 @@ function faceShadowPanel(p,isQuick=false){
  const cool=p?.faceLightCool??35;
  return block(title((isQuick?'② ':'')+'AI 그림자 제거 (얼굴 반사광)',on?btn('aiFaceShadowClear','해제','X','plain'):'')+
   (isQuick?qkOrderBar():'')+
-  btn('aiFaceShadow',on?'그림자 영역 재분석':'원클릭 AI 그림자 제거','Contrast',on?'btn active':'btn primary')+
+  aiModeIndHtml('mask')+btn('aiFaceShadow',on?'그림자 영역 재분석':'원클릭 AI 그림자 제거','Contrast',on?'btn active':'btn primary')+
   (on?(
    '<div class="field" style="margin-top:8px"><div class="row"><span>그림자 완화 강도</span><b id="faceLightVal">'+amt+'%</b></div><input type="range" id="faceLightIn" min="0" max="100" step="0.1" value="'+amt+'" style="--fill:'+amt+'%"></div>'+
    '<div class="field"><div class="row"><span>리프트 그림자 노이즈 완화</span><b id="faceLightDnVal">'+dn+'%</b></div><input type="range" id="faceLightDnIn" min="0" max="100" step="1" value="'+dn+'" style="--fill:'+dn+'%"></div>'+
@@ -18696,7 +18813,7 @@ function skinRetouchPanel(p,isQuick=false){
  const on=!!(sr?.on&&p?.skinRetouchMask?.canvas);
  return block(title((isQuick?'③ ':'')+'AI 피부결 보정 (자연 질감 유지)',on?btn('aiSkinRetouchClear','해제','X','plain'):'')+
   (isQuick?qkOrderBar():'')+
-  btn('aiSkinRetouch',on?'피부 영역 재분석':'원클릭 AI 피부결 보정','Sparkles',on?'btn active':'btn primary')+
+  aiModeIndHtml('mask')+btn('aiSkinRetouch',on?'피부 영역 재분석':'원클릭 AI 피부결 보정','Sparkles',on?'btn active':'btn primary')+
   (on?('<div class="adjScopeRow" style="margin-top:6px">'+
     '<button type="button" class="adjScopeBtn'+(sr.mode==='highpass'?' on':'')+'" data-act="srMode" data-v="highpass">자연 피부결 (반전 하이패스)</button>'+
     '<button type="button" class="adjScopeBtn'+(sr.mode==='gaussian'?' on':'')+'" data-act="srMode" data-v="gaussian">부드러운 톤 (가우시안)</button>'+
