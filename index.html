@@ -1920,6 +1920,22 @@ body.light .aiNrMsg.warn{color:#b91c1c}
 .gHistZoneLbl{font-size:.72rem;color:var(--muted);text-align:center;margin-top:4px;min-height:16px;line-height:1.3;font-variant-numeric:tabular-nums;transition:color .14s}
 .gHistZoneLbl.active{color:var(--accent);font-weight:650}
 body.light .gHistBox{background:var(--well);border-color:var(--hair)}
+.gHistFoldBtn{display:none}
+@media (min-width:821px){
+ .gradeSubBar{z-index:6}
+ .gHistSticky{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px solid var(--hair);box-shadow:0 8px 18px -10px rgba(0,0,0,.48)}
+ body.light .gHistSticky{box-shadow:0 8px 16px -10px rgba(15,23,42,.18)}
+ #panel:has(.gradeSubBar) .gHistSticky{top:51px}
+ .gHistSticky .gHistFoldBtn{display:inline-flex}
+ .gHistSticky.is-fold .gHistBox{display:none}
+ .gHistSticky.is-fold{padding-bottom:8px}
+ .jumpAnchor{scroll-margin-top:210px}
+}
+.awAdminParamGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.awAdminParamRow{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 9px;border-radius:8px;background:var(--bg);border:1px solid var(--hair);font-size:.77rem}
+.awAdminParamRow span{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.awAdminParamRow b{font-variant-numeric:tabular-nums;color:var(--text);white-space:nowrap}
+.awAdminParamRow small{color:var(--muted);font-weight:500;font-size:.7rem;margin-left:3px}
 
 .tipsPill{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 10px;border-radius:999px;border:1px solid rgba(59,130,246,.38);background:rgba(59,130,246,.13);color:#60a5fa;font-size:11.5px;font-weight:700;letter-spacing:.03em;cursor:pointer;white-space:nowrap;flex:none;transition:background .15s,border-color .15s,transform .12s}
 .tipsPill:hover{background:rgba(59,130,246,.22);border-color:rgba(59,130,246,.6)}
@@ -7027,25 +7043,52 @@ function _awTodayKey(){
 function _awDeviceType(){
  return (window.innerWidth<=860||/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent))?'mobile':'desktop';
 }
-function _awRecordLocal(ev){
+const _AW_PARAM_LABELS={exp:'노출',con:'대비',high:'하이라이트',shad:'그림자',temp:'색온도',tint:'틴트',vib:'생동감',sat:'채도',clarity:'명료도',sharp:'선명도',stage:'무대 조명 제거',fshad:'얼굴 그림자 제거',skin:'AI 피부결',qk:'빠른 색감 강도',qknr:'빠른 화질·NR'};
+const _AW_PARAM_PCT=new Set(['stage','fshad','skin','qk','qknr']);
+function _awCollectRetouchParams(){
+ try{
+  const p=photo(),g=S.g||{},out={};
+  for(const k of ['exp','con','high','shad','temp','tint','vib','sat','clarity','sharp']){
+   const v=Math.round(Number(g[k]||0));
+   if(v!==0)out[k]=v;
+  }
+  if(p?.stageLight?.on&&Number(p.stageLight.strength||0)>0)out.stage=Math.round(Number(p.stageLight.strength));
+  if(p?.faceLightMask?.canvas&&Number(p.faceLightAmt||0)>0)out.fshad=Math.round(Number(p.faceLightAmt));
+  if(p?.skinRetouch?.on&&Number(p.skinRetouch.amt||0)>0)out.skin=Math.round(Number(p.skinRetouch.amt));
+  if(typeof QK!=='undefined'&&QK.applied&&Number(QK.strength||0)>0)out.qk=Math.round(Number(QK.strength));
+  if(typeof QKNR!=='undefined'&&QKNR.applied&&Number(QKNR.strength||0)>0)out.qknr=Math.round(Number(QKNR.strength));
+  return Object.keys(out).length?out:null;
+ }catch{return null}
+}
+function _awRecordLocal(ev,params){
  try{
   const key='aw_local_stats_v1';
-  const db=JSON.parse(localStorage.getItem(key)||'{"days":{},"feats":{}}');
+  const db=JSON.parse(localStorage.getItem(key)||'{"days":{},"feats":{},"params":{}}');
+  if(!db.params)db.params={};
   const day=_awTodayKey(),dev=_awDeviceType();
   if(!db.days[day])db.days[day]={pv:0,uv:1,ev:0,mob:0,pc:0};
   if(ev==='visit'){db.days[day].pv++;if(dev==='mobile')db.days[day].mob++;else db.days[day].pc++;}
-  else{db.days[day].ev++;db.feats[ev]=(db.feats[ev]||0)+1;}
+  else if(ev!=='export_params'){db.days[day].ev++;db.feats[ev]=(db.feats[ev]||0)+1;}
+  if(params&&typeof params==='object'){
+   for(const [k,val] of Object.entries(params)){
+    const n=Number(val);if(!Number.isFinite(n))continue;
+    if(!db.params[k])db.params[k]={sum:0,cnt:0};
+    db.params[k].sum+=n;db.params[k].cnt++;
+   }
+  }
   const ks=Object.keys(db.days).sort();
   while(ks.length>45){delete db.days[ks.shift()];}
   localStorage.setItem(key,JSON.stringify(db));
  }catch{}
 }
-function awTrack(ev){
+function awTrack(ev,params){
  if(!ev)return;
- _awRecordLocal(ev);
+ _awRecordLocal(ev,params);
  if(!/^https?:/.test(location.protocol))return;
  try{
-  const payload=JSON.stringify({ev,cid:_awAnonCid(),dev:_awDeviceType(),day:_awTodayKey()});
+  const bodyObj={ev,cid:_awAnonCid(),dev:_awDeviceType(),day:_awTodayKey()};
+  if(params&&typeof params==='object')bodyObj.params=params;
+  const payload=JSON.stringify(bodyObj);
   if(navigator.sendBeacon){
    navigator.sendBeacon('/api/track',new Blob([payload],{type:'application/json'}));
   }else{
@@ -7074,7 +7117,8 @@ function _awBuildLocalSummary(daysCount){
  }
  const sum=(k)=>series.reduce((a,b)=>a+(b[k]||0),0);
  const features=Object.entries(db.feats||{}).map(([ev,cnt])=>({ev,cnt})).sort((a,b)=>b.cnt-a.cnt).slice(0,10);
- return {source:'local',days:daysCount,uv:sum('uv'),pv:sum('pv'),events:sum('ev'),mobile:sum('mob'),desktop:sum('pc'),series,features};
+ const paramStats=Object.entries(db.params||{}).filter(([,v])=>v&&v.cnt>0).map(([k,v])=>({k,avg:Math.round((v.sum/v.cnt)*10)/10,cnt:v.cnt})).sort((a,b)=>b.cnt-a.cnt).slice(0,12);
+ return {source:'local',days:daysCount,uv:sum('uv'),pv:sum('pv'),events:sum('ev'),mobile:sum('mob'),desktop:sum('pc'),series,features,paramStats};
 }
 let _awAdminPass='';
 let _awAdminDays=7;
@@ -7166,6 +7210,18 @@ function paintAdminStatsData(d){
   '</div>'+
   block(title('일별 접속 추이 (PV)')+'<div class="awAdminBars">'+barsHtml+'</div>')+
   block(title('인기 기능 TOP')+'<div class="awAdminRank">'+rankHtml+'</div>')+
+  (()=>{
+   const pList=(Array.isArray(d.paramStats)&&d.paramStats.length)?d.paramStats:(_awBuildLocalSummary(_awAdminDays).paramStats||[]);
+   const pHtml=pList.length
+    ?'<div class="awAdminParamGrid">'+pList.map(x=>{
+     const lbl=_AW_PARAM_LABELS[x.k]||x.k;
+     const avg=Number(x.avg||0);
+     const valStr=_AW_PARAM_PCT.has(x.k)?(Math.round(avg)+'%'):((avg>0?'+':'')+avg.toFixed(1));
+     return '<div class="awAdminParamRow"><span title="'+esc(lbl)+'">'+esc(lbl)+'</span><b>'+esc(valStr)+'<small>('+x.cnt+'회)</small></b></div>';
+    }).join('')+'</div>'
+    :'<div style="font-size:.78rem;color:var(--muted);padding:6px 0">사진을 저장하면 보정 수치 평균이 자동 집계됩니다.</div>';
+   return block(title('인기 보정 수치 평균 (개발 참고용)')+pHtml);
+  })()+
   '<div class="setActs" style="margin-top:8px">'+
    '<button type="button" class="btn" id="awAdminRefresh">새로고침</button>'+
    '<button type="button" class="btn" id="awAdminLock">잠금 · 닫기</button>'+
@@ -7343,6 +7399,14 @@ async function action(k,v,el=null){
  case 'gradeNrAuto':{const p=photo();if(!p){say('먼저 보정할 사진을 불러와 주세요.');break}const img=previewFor(p,true);if(!img){say('사진을 불러오는 중입니다. 잠시 후 다시 눌러주세요.');break}checkpoint();const sc=S.g.gradeScope||'all';const rec=estimatePhotoNoise(img,p);if(sc==='all'){const hasSeg=await ensureSegForNr(p,img);S.g.nrAiProtect=hasSeg;S.g.nrCol=rec.nrCol;S.g.nrLum=rec.nrLum;S.g.sharp=rec.sharp;QKNR.applied=true;QKNR.adaptive=hasSeg;QKNR.strength=100;QKNR.rec=rec;QKNR.label=rec.label;QKNR.iso=rec.iso;gradeCache.clear();panelUI();paint(true);say(rec.label+' 감지'+(hasSeg?' (AI 인물 보호 ON)':'')+' → 색노이즈 '+rec.nrCol+' / 휘도 '+rec.nrLum+' / 선명도 +'+rec.sharp+' 적용!',3400);break}const tgt=gradeLayerObj(sc);const k=sc==='bg'?1.2:0.55;tgt.nrCol=clamp(Math.round(rec.nrCol*k),10,92);tgt.nrLum=clamp(Math.round(rec.nrLum*k),6,85);tgt.sharp=sc==='fg'?rec.sharp:0;gradeCache.clear();panelUI();paint(true);say((sc==='fg'?'인물만':'배경만')+' · '+rec.label+' 감지 → 색노이즈 '+tgt.nrCol+' / 휘도 '+tgt.nrLum+' 추천 적용!',3200);break}
  case 'quickNrClear':{checkpoint();QKNR.applied=false;QKNR.adaptive=false;QKNR.rec=null;QKNR.strength=100;const layers=ensureGradeLayers();S.g.nrAiProtect=false;for(const l of [S.g,layers.fg,layers.bg]){l.nrCol=0;l.nrLum=0;l.sharp=0}gradeCache.clear();panelUI();paint(true);say('빠른 노이즈 최소화를 해제했습니다.');break}
  case 'gHistToggle':{gHistMode=gHistMode==='rgb'?'luma':'rgb';drawGradeHist();break}
+ case 'gHistFoldToggle':{
+  window._awHistFold=!window._awHistFold;
+  const hb=$('gHistBlock'),fb=$('gHistFoldBtn');
+  if(hb)hb.classList.toggle('is-fold',window._awHistFold);
+  if(fb){fb.textContent=window._awHistFold?'펼치기':'접기';fb.title=window._awHistFold?'히스토그램 펼치기':'히스토그램 접기';}
+  if(!window._awHistFold)scheduleGradeHist();
+  break
+ }
 
  case 'aiNrPickFile':{$('aiNrFileInput')?.click();break}
  case 'aiNrConfig':{openAiNrConfigModal();break}
@@ -8187,7 +8251,7 @@ async function saveAll(asZip){
   }
   if(!cancelled&&complete){
    if(asZip){progress('ZIP 생성 중',1);zip.end();output=new Blob(chunks,{type:'application/zip'});name='ApertureWorld_'+(S.co?'Collage_':'')+complete+'.zip'}
-   download(output,name);put('efp3out',{...S.o,exif:'none'})
+   download(output,name);put('efp3out',{...S.o,exif:'none'});const _ep=_awCollectRetouchParams();if(_ep)awTrack('export_params',_ep)
   }
  }catch(err){complete=0;notes.push(err.message)}
  finally{$('busy').style.position='';task(false)}
@@ -15660,8 +15724,10 @@ function _updateHistZoneLabel(){
  lbl.classList.add('active');
 }
 function gradeHistBox(){
- return block(title('히스토그램 (HIST)','<button type="button" class="plain" data-act="gHistToggle" id="gHistModeBtn">'+(gHistMode==='luma'?'LUMA':'RGB')+'</button>')+
-  '<div class="gHistBox"><canvas id="gHistCanvas" width="256" height="92" title="영역을 좌우로 드래그해 톤 조절 · 더블클릭 초기화"></canvas><div class="gHistZoneLbl" id="gHistZoneLbl">그래프를 좌우로 드래그해 5구간 톤 조절 · 더블클릭 초기화</div><div class="gHistMeta" id="gHistMeta"><span>암부 0.0%</span><span>명부 0.0%</span></div></div>');
+ const folded=!!window._awHistFold;
+ return '<div class="block gHistSticky'+(folded?' is-fold':'')+'" id="gHistBlock">'+
+  title('히스토그램 (HIST)','<span style="display:inline-flex;align-items:center;gap:6px"><button type="button" class="plain" data-act="gHistToggle" id="gHistModeBtn">'+(gHistMode==='luma'?'LUMA':'RGB')+'</button><button type="button" class="plain gHistFoldBtn" data-act="gHistFoldToggle" id="gHistFoldBtn" title="'+(folded?'히스토그램 펼치기':'히스토그램 접기')+'">'+(folded?'펼치기':'접기')+'</button></span>')+
+  '<div class="gHistBox"><canvas id="gHistCanvas" width="256" height="92" title="영역을 좌우로 드래그해 톤 조절 · 더블클릭 초기화"></canvas><div class="gHistZoneLbl" id="gHistZoneLbl">그래프를 좌우로 드래그해 5구간 톤 조절 · 더블클릭 초기화</div><div class="gHistMeta" id="gHistMeta"><span>암부 0.0%</span><span>명부 0.0%</span></div></div></div>';
 }
 function _paintHistToCanvas(cvEl,hist,isLight,zoneIdx=-1,isDragging=false){
  const dpr=Math.min(window.devicePixelRatio||1,3);
