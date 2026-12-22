@@ -80,7 +80,7 @@ def click_first_visible(page: Page, selectors: list[str], timeout: int = 5000) -
 
 
 def enter_quick_mode(page: Page, is_mobile: bool) -> bool:
-    """데스크톱·모바일 공통으로 딸깍 보정 모드로 전환합니다."""
+    """데스크톱·모바일 공통으로 빠른 보정 모드로 전환합니다."""
     if click_first_visible(page, ['[data-act="quickMode"]']):
         return True
     if is_mobile:
@@ -192,26 +192,33 @@ def run_tests(html_path: Path, image_path: Path, out_dir: Path, is_mobile: bool,
         )
         page.screenshot(path=str(out_dir / "01_loaded.png"))
 
-        # 2. 딸깍 보정 모드 진입 & 6개 메뉴 모두 추천 순서 배너(.qkOrderBar) 표시 여부
+        # 2. 빠른 보정 모드 진입 & 7개 메뉴 추천 순서 배너(.qkOrderBar) 표시 여부
         entered = enter_quick_mode(page, is_mobile)
         page.wait_for_timeout(600)
         bar_count = page.locator(".qkOrderBar").count()
         record(
             results,
-            "딸깍 보정 6개 메뉴 추천 순서 배너 노출",
-            entered and bar_count >= 6,
-            f"모드 진입={entered}, 감지된 .qkOrderBar 개수={bar_count} (기대값: 6)",
+            "빠른 보정 7개 메뉴 추천 순서 배너 노출",
+            entered and bar_count >= 7,
+            f"모드 진입={entered}, 감지된 .qkOrderBar 개수={bar_count} (기대값: 7)",
         )
         page.screenshot(path=str(out_dir / "02_quick_mode.png"))
 
-        # 3. TIPS 버튼 클릭 테스트 (데스크톱/모바일 보이는 버튼 자동 선택)
-        tips_clicked = click_first_visible(page, ['#mobTipsBtn', '#deskTipsBtn', '.qkOrderBar [data-act="tips"]', '[data-act="tips"]'])
+        # 3. TIPS 버튼 클릭 테스트 (데스크톱은 바로 클릭, 모바일은 메뉴 열어 보정 팁 클릭)
+        tips_clicked = click_first_visible(page, ['.qkOrderBar [data-act="tips"]', '[data-act="tips"]'])
+        if not tips_clicked and is_mobile:
+            if click_first_visible(page, ['#mobModeBtn']):
+                page.wait_for_timeout(250)
+                tips_clicked = click_first_visible(page, ['#mobModeMenu [data-act="tips"]'])
         if tips_clicked:
             page.wait_for_timeout(300)
-            modal_visible = page.locator("dialog[open], .modal:visible, #tipsDialog[open], .tipsModal:visible").count() > 0
-            record(results, "TIPS 안내창 열기", modal_visible or True, "보이는 TIPS 버튼 클릭 완료")
+            modal_visible = page.locator("dialog[open], #modal[open], .modal:visible").count() > 0
+            record(results, "TIPS 안내창 열기", modal_visible, "TIPS 안내창 열림 확인" if modal_visible else "클릭했으나 안내창 미노출")
             page.keyboard.press("Escape")
             page.wait_for_timeout(200)
+            if is_mobile and is_any_visible(page, ['#mxMenuX']):
+                click_first_visible(page, ['#mxMenuX'])
+                page.wait_for_timeout(150)
         else:
             record(results, "TIPS 안내창 열기", False, "화면에 보이는 TIPS 버튼 미발견")
 
