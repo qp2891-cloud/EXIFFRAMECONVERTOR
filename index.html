@@ -20578,6 +20578,7 @@ const mobileUI=(()=>{
   if(el.id==='smallTools')return ['',''];
   if(S.quickMode){
    if(has('#gHistCanvas'))return ['hist','히스토그램'];
+   if(has('[data-act="aiProDiagnose"]'))return ['color','④ 색감 보정'];
    if(has('[data-act="stageLightAuto"]'))return ['stage','① 조명 제거'];
    if(has('[data-act="aiFaceShadow"]'))return ['shadow','② 그림자 제거'];
    if(has('[data-act="aiSkinRetouch"]'))return ['skin','③ 피부결'];
@@ -20587,6 +20588,7 @@ const mobileUI=(()=>{
   }
   if(S.tab==='grade'){
    if(has('#gHistCanvas'))return ['hist','히스토그램'];
+   if(has('[data-act="aiProDiagnose"]'))return ['aipro','✨ 고급 AI'];
    if(has('[data-act="cmOpen"]'))return ['ref','색감 매칭'];
    if(has('[data-act="gradeReset"]'))return ['color','색감'];
    if(has('[data-act="stageLightAuto"]'))return ['stage','조명 제거'];
@@ -20627,7 +20629,7 @@ const mobileUI=(()=>{
   if(!available.has(group))group=available.keys().next().value;
   const keys=[...available.keys()];
   if(S.tab==='grade'&&!S.quickMode){
-   const order=['color','iris','details','part','bg','ref','lut','mask','hist','privacy'];
+   const order=['aipro','stage','shadow','skin','color','iris','details','part','bg','ref','lut','mask','hist','privacy'];
    keys.sort((a,b)=>order.indexOf(a)-order.indexOf(b));
   }
   const sig=keys.join(' ')+S.tab+mode();
