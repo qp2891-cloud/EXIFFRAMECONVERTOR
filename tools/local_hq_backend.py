@@ -48,6 +48,58 @@ def _pick_providers() -> list[str]:
     prefs = [p for p in ('DmlExecutionProvider', 'CUDAExecutionProvider', 'CPUExecutionProvider') if p in avail]
     return prefs or ['CPUExecutionProvider']
 
+_NOTCH_CACHE: dict[tuple[int, int, int], np.ndarray] = {}
+
+def suppress_vqgan_lattice_rgb(u8_rgb: np.ndarray, grid_px: int = 16, grad_thresh: float = 20.0) -> np.ndarray:
+    """P0-1 root-cause fix: narrow-band harmonic notch for RestoreFormer++ 16px/32px VQGAN decoder stripes.
+    Blended strictly by flat-skin gradient mask (0.0 on eyes, lashes, brows, hair, sharp pores -> ZERO blur!).
+    """
+    h, w = u8_rgb.shape[:2]
+    key = (h, w, grid_px)
+    notch = _NOTCH_CACHE.get(key)
+    if notch is None:
+        fy = np.fft.fftfreq(h)
+        fx = np.fft.fftfreq(w)
+        FX, FY = np.meshgrid(fx, fy)
+        notch = np.ones((h, w), np.float32)
+        bw = 1.8 / max(w, h)
+        # Suppress both 16px and 32px fundamental/harmonic near-axis stripe bands
+        freqs = set()
+        for g in (grid_px, grid_px * 2):
+            for mult in range(1, max(2, g // 2)):
+                freqs.add(round(mult / float(g), 6))
+        for fh in freqs:
+            dv = np.exp(-0.5 * (((np.abs(FX) - fh) / (bw * 1.4)) ** 2 + (FY / (bw * 4.5)) ** 2))
+            dh = np.exp(-0.5 * (((np.abs(FY) - fh) / (bw * 1.4)) ** 2 + (FX / (bw * 4.5)) ** 2))
+            notch *= (1.0 - 0.96 * np.maximum(dv, dh))
+        _NOTCH_CACHE[key] = notch
+
+    f32 = u8_rgb.astype(np.float32)
+    gy = 0.299 * f32[:, :, 0] + 0.587 * f32[:, :, 1] + 0.114 * f32[:, :, 2]
+    gx = np.zeros_like(gy)
+    gy_s = np.zeros_like(gy)
+    gx[:, 1:-1] = (gy[:, 2:] - gy[:, :-2]) * 0.5
+    gy_s[1:-1, :] = (gy[2:, :] - gy[:-2, :]) * 0.5
+    gmag = np.hypot(gx, gy_s)
+    flat_w = np.clip((grad_thresh - gmag) / max(1.0, grad_thresh - 8.0), 0.0, 1.0)
+    # Also strictly exclude eye/lash/brow canonical interior box so eye sharpness is 100.0% untouched!
+    sc = h / 512.0
+    ey0, ey1 = int(175 * sc), int(272 * sc)
+    ex0, ex1 = int(142 * sc), int(370 * sc)
+    flat_w[ey0:ey1, ex0:ex1] *= 0.0
+    # Soft box blur on flat_w (fast pure numpy, no extra cv2 hard dep)
+    try:
+        import cv2
+        flat_w = cv2.GaussianBlur(flat_w, (0, 0), 2.5)
+    except Exception:
+        pass
+    fw = flat_w[..., None]
+    clean = np.empty_like(f32)
+    for c in range(3):
+        clean[:, :, c] = np.fft.ifft2(np.fft.fft2(f32[:, :, c]) * notch).real
+    out = f32 * (1.0 - fw) + clean * fw
+    return np.clip(np.round(out), 0, 255).astype(np.uint8)
+
 class LocalHQState:
     def __init__(self, models_dir: pathlib.Path, sr_model_path: pathlib.Path | None = None,
                  allow_research: bool = False, research_dir: pathlib.Path | None = None):
@@ -150,6 +202,10 @@ class LocalHQState:
         out = sess.run(None, {inp.name: nchw})[0].astype(np.float32)
         hwc = np.transpose(out[0], (1, 2, 0))
         u8 = np.clip((hwc * 0.5 + 0.5) * 255.0, 0, 255).astype(np.uint8)
+        # P0-1: suppress RestoreFormer++ 16px/32px VQGAN decoder vertical/horizontal stripes
+        # strictly on flat non-eye skin BEFORE optional 2x SPAN SR amplification!
+        if model_key.startswith('rfpp_'):
+            u8 = suppress_vqgan_lattice_rgb(u8, grid_px=16, grad_thresh=20.0)
         out_sz = target_sz
         sr_used = False
 

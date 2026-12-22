@@ -216,11 +216,14 @@
         }
 
         // Skin base weight (decoupled from pore retention & optional skin smoothing!)
+        // P0-1 fix: lock flat smooth skin low/mid bands to optical base so VQGAN 16/32px stripes never leak onto cheeks!
         const featUnion = Math.max(mIris, mLash, mBrow, mLips, mHair);
         const mSkin = clamp((1 - featUnion) * oval, 0, 1);
-        let wHi = 0.25 + (1 - skinPoreKeep) * 0.35 + skinSmooth * 0.25;
-        let wMid = 0.20 + skinSmooth * 0.55;
-        let wLow = 0.14 + skinSmooth * 0.38;
+        const flatSkinLock = (mSkin > 0.25 && bGrad < 18) ? clamp((18 - bGrad) / 12, 0, 1) * mSkin : 0;
+        const skinLeakDamp = 1.0 - flatSkinLock * (skinSmooth > 0.05 ? 0.55 : 0.90);
+        let wHi = (0.20 + (1 - skinPoreKeep) * 0.30 + skinSmooth * 0.20) * skinLeakDamp;
+        let wMid = (0.14 + skinSmooth * 0.48) * skinLeakDamp;
+        let wLow = (skinSmooth * 0.32) * (1.0 - flatSkinLock * 0.65);
 
         // Region-specific active weights (strong crisp recovery on eyes/lashes/brows/lips/hair!)
         const take = (m, wt, midScale, lowScale) => {

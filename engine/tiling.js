@@ -36,17 +36,22 @@
     const wx = new Float32Array(tw);
     const wy = new Float32Array(th);
     const eps = 1e-4;
+    // Discard outermost CNN padding margin on interior (non-image-border) tile edges
+    // so zero/reflect padding bias dips never bleed into adjacent tiles as periodic seams.
+    const padX = ox >= 16 ? Math.min(6, Math.floor(ox / 4)) : 0;
+    const padY = oy >= 16 ? Math.min(6, Math.floor(oy / 4)) : 0;
+    const rampX = Math.max(1, ox - padX);
+    const rampY = Math.max(1, oy - padY);
 
     for (let x = 0; x < tw; x++) {
       let w = 1.0;
       if (ox > 0) {
         if (!ef.left && x < ox) {
-          const t = (x + 0.5) / ox;
-          w = Math.min(w, Math.max(eps, 0.5 * (1 - Math.cos(Math.PI * t))));
+          w = x < padX ? eps : Math.min(w, Math.max(eps, 0.5 * (1 - Math.cos(Math.PI * ((x - padX + 0.5) / rampX)))));
         }
         if (!ef.right && x >= tw - ox) {
-          const t = (tw - 1 - x + 0.5) / ox;
-          w = Math.min(w, Math.max(eps, 0.5 * (1 - Math.cos(Math.PI * t))));
+          const rx = tw - 1 - x;
+          w = rx < padX ? eps : Math.min(w, Math.max(eps, 0.5 * (1 - Math.cos(Math.PI * ((rx - padX + 0.5) / rampX)))));
         }
       }
       wx[x] = w;
@@ -56,12 +61,11 @@
       let w = 1.0;
       if (oy > 0) {
         if (!ef.top && y < oy) {
-          const t = (y + 0.5) / oy;
-          w = Math.min(w, Math.max(eps, 0.5 * (1 - Math.cos(Math.PI * t))));
+          w = y < padY ? eps : Math.min(w, Math.max(eps, 0.5 * (1 - Math.cos(Math.PI * ((y - padY + 0.5) / rampY)))));
         }
         if (!ef.bottom && y >= th - oy) {
-          const t = (th - 1 - y + 0.5) / oy;
-          w = Math.min(w, Math.max(eps, 0.5 * (1 - Math.cos(Math.PI * t))));
+          const ry = th - 1 - y;
+          w = ry < padY ? eps : Math.min(w, Math.max(eps, 0.5 * (1 - Math.cos(Math.PI * ((ry - padY + 0.5) / rampY)))));
         }
       }
       wy[y] = w;
