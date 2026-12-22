@@ -156,7 +156,20 @@ export default {
 
     // 4. Serve static HTML & built-in AI models from Workers Static Assets
     if (env.ASSETS) {
-      return env.ASSETS.fetch(request);
+      const resp = await env.ASSETS.fetch(request);
+      const headers = new Headers(resp.headers);
+      // Enable crossOriginIsolated (SharedArrayBuffer) for WASM SIMD multi-threading
+      // 'credentialless' allows MediaPipe/CDN assets to load without CORP headers.
+      headers.set('Cross-Origin-Opener-Policy', 'same-origin');
+      headers.set('Cross-Origin-Embedder-Policy', 'credentialless');
+      if (url.pathname.startsWith('/ai-models/') || url.pathname.startsWith('/engine/')) {
+        headers.set('Cross-Origin-Resource-Policy', 'same-origin');
+      }
+      return new Response(resp.body, {
+        status: resp.status,
+        statusText: resp.statusText,
+        headers
+      });
     }
     return new Response('Not found', { status: 404 });
   }
