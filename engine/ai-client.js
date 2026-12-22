@@ -44,9 +44,11 @@
         } else if (msg.type === 'error') {
           _jobs.delete(msg.jobId);
           job.reject(new Error(msg.error || 'Worker inference error'));
-        } else if (msg.type === 'released') {
+        } else if (msg.type === 'released' || msg.type === 'stats' || msg.type === 'configured') {
           _jobs.delete(msg.jobId);
-          job.resolve(true);
+          job.resolve(msg.type === 'released' ? true : msg);
+        } else if (msg.type === 'idleReleased') {
+          AW.AdaptivePerf?.recordRuntimeEvent?.({ type: 'idle_release', detail: `Released ${msg.count || 0} idle session(s)` });
         }
       };
       _worker.onerror = function (err) {
@@ -94,7 +96,13 @@
       usePreLift: !!params.usePreLift,
       forceProvider: params.forceProvider || null,
       tileSizeOverride: params.tileSizeOverride || 0,
-      maxSessions: params.maxSessions || 2
+      overlapOverride: params.overlapOverride || 0,
+      maxBufferBytes: params.maxBufferBytes || 0,
+      wasmThreads: params.wasmThreads || 0,
+      idleReleaseMs: params.idleReleaseMs || 0,
+      inputRange: params.inputRange || null,
+      maxSessions: params.maxSessions || 2,
+      simulateError: params.simulateError || null
     };
 
     const transfers = [srcCopy];
@@ -135,10 +143,43 @@
     });
   }
 
+  function configure(opts) {
+    const w = ensureWorker();
+    if (!w) return Promise.resolve({ ok: false });
+    const jobId = ++_seq;
+    const o = opts || {};
+    return new Promise(resolve => {
+      _jobs.set(jobId, { resolve, reject: () => resolve({ ok: false }) });
+      try {
+        w.postMessage({
+          type: 'configure',
+          jobId,
+          maxSessions: o.maxSessions || 0,
+          wasmThreads: o.wasmThreads || 0,
+          idleReleaseMs: o.idleReleaseMs || 0
+        });
+      } catch {
+        _jobs.delete(jobId);
+        resolve({ ok: false });
+      }
+    });
+  }
+
+  function getStats() {
+    if (!_worker) return Promise.resolve({ activeSessions: 0, maxSessions: 0, wasmThreads: 0, idleReleaseMs: 0, sessions: [] });
+    const jobId = ++_seq;
+    return new Promise(resolve => {
+      _jobs.set(jobId, { resolve, reject: () => resolve({ activeSessions: 0, sessions: [] }) });
+      try { _worker.postMessage({ type: 'stats', jobId }); } catch { _jobs.delete(jobId); resolve({ activeSessions: 0, sessions: [] }); }
+    });
+  }
+
   AW.AiClient = {
     canUseWorker,
     runTiled,
     cancel,
-    release
+    release,
+    configure,
+    getStats
   };
 })(typeof globalThis !== 'undefined' ? globalThis : self);

@@ -239,6 +239,7 @@
   }`;
 
   let _inst = null;
+  let _lostCooldownUntil = 0;
 
   function compileShader(gl, type, src) {
     const sh = gl.createShader(type);
@@ -271,6 +272,7 @@
 
   function createContext() {
     if (_inst && !_inst.lost) return _inst;
+    if (Date.now() < _lostCooldownUntil) return null;
     if (typeof document === 'undefined') return null;
     try {
       const canvas = document.createElement('canvas');
@@ -292,9 +294,12 @@
       canvas.addEventListener('webglcontextlost', e => {
         e.preventDefault();
         state.lost = true;
+        _lostCooldownUntil = Date.now() + 30000;
+        AW.AdaptivePerf?.recordRuntimeEvent?.({ type: 'webgl_context_lost', detail: 'WebGL2 compositor context lost' });
       });
       canvas.addEventListener('webglcontextrestored', () => {
         state.lost = false;
+        _lostCooldownUntil = 0;
         _inst = null;
       });
       _inst = state;
@@ -431,8 +436,30 @@
     }
   }
 
+  function isContextLost() {
+    return !!(_inst && _inst.lost) || Date.now() < _lostCooldownUntil;
+  }
+
+  function simulateContextLoss() {
+    _lostCooldownUntil = Date.now() + 30000;
+    if (_inst && _inst.gl) {
+      try {
+        const ext = _inst.gl.getExtension('WEBGL_lose_context');
+        if (ext) { ext.loseContext(); return true; }
+      } catch {}
+    }
+    if (_inst) {
+      _inst.lost = true;
+      AW.AdaptivePerf?.recordRuntimeEvent?.({ type: 'webgl_context_lost', detail: 'Simulated WebGL2 context loss' });
+      return true;
+    }
+    return false;
+  }
+
   AW.GpuCompositor = {
     isAvailable,
+    isContextLost,
+    simulateContextLoss,
     runFuse,
     runDetail
   };

@@ -312,7 +312,8 @@
       let fMeta = { profile: profileKey, yawRatio: 0, poseGate: 1, estimatedDetail: true };
       if (PHF && typeof PHF.fuseFromCache === 'function') {
         if (!f.fusionCache) {
-          f.fusionCache = PHF.prepareFaceCache(f.baseRGBA, f.genRGBA, sz, f.kps5);
+          const pvSz = o.previewSizeOverride || AW.AdaptivePerf?.getPolicy?.()?.genDragPreviewPx || 256;
+          f.fusionCache = PHF.prepareFaceCache(f.baseRGBA, f.genRGBA, sz, f.kps5, pvSz);
         }
         const res = PHF.fuseFromCache(f.fusionCache, profileKey, overrides, usePreview);
         fusedRGBA = res.rgba;
@@ -371,8 +372,12 @@
       else if (backendPref === 'local') throw new Error('로컬 고품질 백엔드(127.0.0.1:8799)에 연결할 수 없습니다.');
     }
 
+    const pol = AW.AdaptivePerf?.getPolicy?.() || null;
+    const maxFaces = Math.max(1, o.maxFaces || pol?.genMaxFaces || 4);
+    const allowTwoStage = o.forceTwoStageSr ? true : (pol ? !!pol.genAllowTwoStageSr : true);
+    const useTwoStage = !!(o.twoStageSr && allowTwoStage);
     const rawFaces = [];
-    for (let fIdx = 0; fIdx < Math.min(4, lms.length); fIdx++) {
+    for (let fIdx = 0; fIdx < Math.min(maxFaces, lms.length); fIdx++) {
       const kps = extract5PtsFromMediaPipe(lms[fIdx], iw, ih);
       if (!kps) continue;
       const M = estimateSimilarityTransform(kps, FFHQ_512);
@@ -393,7 +398,7 @@
       if (useLocal) {
         genRes = await restoreFaceViaLocalBackend(roiCv, {
           model: o.localModelKey || 'rfpp_int8w',
-          twoStageSr: !!o.twoStageSr
+          twoStageSr: useTwoStage
         }, o.localBackendUrl);
       } else {
         if (!AW.AiClient?.canUseWorker?.()) throw new Error('브라우저 Web Worker를 사용할 수 없습니다.');

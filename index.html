@@ -4983,6 +4983,7 @@ If you want to offset all timestamps of a track such that the first one is zero,
 if (typeof module === "object" && typeof module.exports === "object") Object.assign(module.exports, Mp4Muxer)
 
 </script>
+<script src="./engine/adaptive-perf.js"></script>
 <script src="./engine/tiling.js"></script>
 <script src="./engine/models.js"></script>
 <script src="./engine/diagnostics.js"></script>
@@ -7462,6 +7463,7 @@ async function action(k,v,el=null){
  case 'aiGenResetParts':{setAiGenProfile(AI_GEN_HYBRID.profile,true);break}
  case 'aiGenHybridClear':{releaseAiGenHybridCache();AI_GEN_HYBRID.error='';gradeCache.clear();panelUI();paint(true);say('생성형 ROI 추정 디테일을 해제했습니다.');break}
  case 'aiHdMode':{setAiHdMode(v);break}
+ case 'aiPerfMode':{if(['auto','lite','balanced','ultra'].includes(v)&&window.AWEngine?.AdaptivePerf){const pol=window.AWEngine.AdaptivePerf.setMode(v);window.AWEngine.AiClient?.configure?.({maxSessions:pol.maxSessions,wasmThreads:pol.wasmThreads,idleReleaseMs:pol.idleReleaseMs});panelUI();say('성능 모드: '+({auto:'자동 ('+pol.label+')',lite:'Lite (저사양·모바일)',balanced:'Balanced (균형)',ultra:'Ultra (최대)'}[v]||v)+' · 타일 '+pol.tileSizes[1]+'px / '+pol.tileSizes[2]+'px',2400);}break}
  case 'aiHdModel':{setAiHdModel(v);break}
  case 'aiScaleMode':{if(['auto','1x','2x','4x'].includes(v)){AI_HD.scaleMode=v;if(v==='2x'&&!AI_HD.proOn)setAiHdModel('span2x');else if(v==='1x'&&!AI_HD.proOn)setAiHdModel('dejpeg');else if(v==='4x'&&!AI_HD.proOn)setAiHdModel('basic');panelUI();say('해상도 복원 모드: '+({auto:'자동 (원본 보존 우선)', '1x':'원본 유지 1× 복원', '2x':'2× 초해상도', '4x':'4× 초해상도'})[v],2200);}break}
  case 'quickClear':{AI_STYLE.active='';AI_STYLE.targetG=null;S.g.lutPreset='none';checkpoint();if(QK.baseG)Object.assign(S.g,QK.baseG);QK.applied=false;QK.strength=100;QK.baseG=QK.wbG=null;clearColorMatch();gradeCache.clear();panelUI();paint(true);say('빠른 보정을 해제했습니다.');break}
@@ -13621,7 +13623,8 @@ function clearBaseStageCache(){
 }
 function getDragProxy(img){
  const iw=img.width||img.naturalWidth,ih=img.height||img.naturalHeight;
- const cap=(window.innerWidth<=900||window.matchMedia?.('(pointer: coarse)')?.matches)?512:768;
+ const _pol=window.AWEngine?.AdaptivePerf?.getPolicy?.();
+ const cap=_pol?.dragProxyMaxPx||((window.innerWidth<=900||window.matchMedia?.('(pointer: coarse)')?.matches)?512:768);
  if(Math.max(iw,ih)<=cap)return img;
  const rec=_dragProxyMap.get(img);
  if(rec&&rec.cap===cap&&rec.cv)return rec.cv;
@@ -14061,9 +14064,11 @@ async function runAiFullImage(){
   }
   const rawW=srcImg.width||srcImg.naturalWidth,rawH=srcImg.height||srcImg.naturalHeight;
   const isMob=window.innerWidth<=820;
+  const _ap=window.AWEngine?.AdaptivePerf?.getPolicy?.()||null;
+  const nrCap=AI_NR.fullRes?4096:(_ap?.workCaps?.['1x']||(isMob?1536:2560));
   const workDim=window.AWEngine?.Tiling?.computeWorkingDimensions
-   ?window.AWEngine.Tiling.computeWorkingDimensions(rawW,rawH,'1x',isMob,AI_NR.fullRes?4096:(isMob?1536:2560))
-   :{w:Math.max(16,Math.round(rawW*Math.min(1,(AI_NR.fullRes?4096:(isMob?1536:2560))/Math.max(rawW,rawH)))),h:Math.max(16,Math.round(rawH*Math.min(1,(AI_NR.fullRes?4096:(isMob?1536:2560))/Math.max(rawW,rawH))))};
+   ?window.AWEngine.Tiling.computeWorkingDimensions(rawW,rawH,'1x',isMob,nrCap,_ap)
+   :{w:Math.max(16,Math.round(rawW*Math.min(1,nrCap/Math.max(rawW,rawH)))),h:Math.max(16,Math.round(rawH*Math.min(1,nrCap/Math.max(rawW,rawH))))};
   const w=workDim.w,h=workDim.h;
   const workCv=cv(w,h),wCtx=workCv.getContext('2d',{willReadFrequently:true});
   wCtx.drawImage(srcImg,0,0,w,h);
@@ -14076,6 +14081,12 @@ async function runAiFullImage(){
     const nrUrl=(AI_NR.modelUrl||AI_NR_DEFAULT_URL).trim();
     const wRes=await window.AWEngine.AiClient.runTiled({
      modelKey:'nafnet-sidd-w32',modelUrl:nrUrl,scale:1,fixedHW:null,alignTo:16,heavy:true,
+     tileSizeOverride:_ap?.tileSizes?.[1]?Math.max(128,_ap.tileSizes[1]-64):0,
+     overlapOverride:_ap?.overlaps?.[1]||0,
+     maxBufferBytes:_ap?.maxBufferBytes||0,
+     maxSessions:_ap?.maxSessions||2,
+     wasmThreads:_ap?.wasmThreads||0,
+     idleReleaseMs:_ap?.idleReleaseMs||0,
      isMob,srcW:w,srcH:h,srcRGBA:srcData,usePreLift:false,
      onJobId:jid=>{AI_NR.workerJobId=jid;}
     },prog=>{
@@ -14086,6 +14097,15 @@ async function runAiFullImage(){
      if(isMob||!prog.done||prog.done%2===0||prog.done===prog.total)panelUI();
     });
     AI_NR.workerJobId=0;
+    if(Array.isArray(wRes.fallbackEvents)&&wRes.fallbackEvents.length&&window.AWEngine?.AdaptivePerf){
+     for(const fe of wRes.fallbackEvents){
+      const et=fe.to==='wasm'?'webgpu_device_lost':(String(fe.to).includes('smaller')?'oom':'tile_shrink');
+      window.AWEngine.AdaptivePerf.recordRuntimeEvent({type:et,detail:fe.reason||fe.to});
+     }
+    }
+    if(window.AWEngine?.AdaptivePerf?.recordTileTiming&&wRes.ms>0){
+     window.AWEngine.AdaptivePerf.recordTileTiming(wRes.ms/Math.max(0.05,(w*h)/1e6));
+    }
     if(token!==AI_NR.runToken||!AI_NR.enabled||photo()?.id!==p.id)throw Error('CANCELLED');
     if(wRes.badTiles>wRes.tiles*0.2)throw new Error('노이즈 제거 타일 '+wRes.badTiles+'/'+wRes.tiles+' 실패 · 적용을 중단했습니다.');
     const outCv=cv(wRes.outW,wRes.outH),oCtx=outCv.getContext('2d');
@@ -14429,6 +14449,7 @@ $('panel')?.addEventListener('input',e=>{
 
 
 /* === AI HD Super-Resolution Engine (Real-ESRGAN general-x4v3 · WebGPU/WASM) === */
+setTimeout(()=>{window.AWEngine?.AdaptivePerf?.init?.().then(pol=>{window.AWEngine?.AiClient?.configure?.({maxSessions:pol.maxSessions,wasmThreads:pol.wasmThreads,idleReleaseMs:pol.idleReleaseMs});if(typeof panelUI==='function')panelUI();}).catch(()=>{});},0);
 const HD_MODE_PRESETS={
  natural:{label:'Natural HD',desc:'원본 형태·질감 보존 + 은은한 눈·모발 라인 정리',nrMult:0.78,hdMult:0.65,fgRatio:28,eye:45,irisLift:22,hair:45,skinProt:35,bgCalm:35},
  portrait:{label:'Portrait HD',desc:'원본 눈·속눈썹·모발 라인 집중 선예화 · 피부결 보호 (기본)',nrMult:0.95,hdMult:0.82,fgRatio:38,eye:78,irisLift:42,hair:78,skinProt:58,bgCalm:58},
@@ -15467,11 +15488,12 @@ async function runAiHdEnhance(){
   const scale=mCfg.scale||4;
   const rawW=srcImg.width||srcImg.naturalWidth,rawH=srcImg.height||srcImg.naturalHeight;
   const isMob=window.innerWidth<=820;
+  const _apHd=window.AWEngine?.AdaptivePerf?.getPolicy?.()||null;
   // Non-destructive working dimensions: NO 768px crushing on high-res originals!
   const modeStr=scale===1?'1x':(scale===2?'2x':'4x');
-  const maxOverride=AI_HD.hiRes?(scale===1?4096:scale===2?2560:1536):0;
+  const maxOverride=AI_HD.hiRes?(scale===1?4096:scale===2?2560:1536):(_apHd?.workCaps?.[modeStr]||0);
   const wd=window.AWEngine?.Tiling?.computeWorkingDimensions
-   ?window.AWEngine.Tiling.computeWorkingDimensions(rawW,rawH,modeStr,isMob,maxOverride)
+   ?window.AWEngine.Tiling.computeWorkingDimensions(rawW,rawH,modeStr,isMob,maxOverride,_apHd)
    :{w:rawW,h:rawH,scaleFromOrig:1};
   const w=wd.w,h=wd.h;
   const valid=()=>{if(token!==AI_HD.runToken||!AI_HD.enabled||photo()?.id!==p.id||(basedOnDenoise&&AI_NR.fullCache?.seq!==nrSeq))throw Error('CANCELLED')};
@@ -15487,6 +15509,12 @@ async function runAiHdEnhance(){
     const srcRGBA=wg.getImageData(0,0,w,h).data;wc.width=wc.height=1;
     const wRes=await window.AWEngine.AiClient.runTiled({
      modelKey:AI_HD.modelKey,modelUrl:mCfg.url,scale,fixedHW:mCfg.fixedHW||null,alignTo:mCfg.alignTo||8,heavy:!!mCfg.heavy,
+     tileSizeOverride:(!mCfg.fixedHW&&_apHd?.tileSizes?.[scale])?_apHd.tileSizes[scale]:0,
+     overlapOverride:_apHd?.overlaps?.[scale]||0,
+     maxBufferBytes:_apHd?.maxBufferBytes||0,
+     maxSessions:_apHd?.maxSessions||2,
+     wasmThreads:_apHd?.wasmThreads||0,
+     idleReleaseMs:_apHd?.idleReleaseMs||0,
      forceProvider:mCfg.forceProvider||null,inputRange:mCfg.inputRange||null,
      isMob,srcW:w,srcH:h,srcRGBA,usePreLift:(scale>=2),
      onJobId:jid=>{AI_HD.workerJobId=jid;}
@@ -15497,6 +15525,15 @@ async function runAiHdEnhance(){
      if(isMob||!prog.done||prog.done%2===0||prog.done===prog.total)panelUI();
     });
     AI_HD.workerJobId=0;
+    if(Array.isArray(wRes.fallbackEvents)&&wRes.fallbackEvents.length&&window.AWEngine?.AdaptivePerf){
+     for(const fe of wRes.fallbackEvents){
+      const et=fe.to==='wasm'?'webgpu_device_lost':(String(fe.to).includes('smaller')?'oom':'tile_shrink');
+      window.AWEngine.AdaptivePerf.recordRuntimeEvent({type:et,detail:fe.reason||fe.to});
+     }
+    }
+    if(window.AWEngine?.AdaptivePerf?.recordTileTiming&&wRes.ms>0){
+     window.AWEngine.AdaptivePerf.recordTileTiming(wRes.ms/Math.max(0.05,(w*h)/1e6));
+    }
     valid();
     if(wRes.badTiles>wRes.tiles*0.2)throw new Error('HD 타일 '+wRes.badTiles+'/'+wRes.tiles+' 실패');
     const outCv=cv(wRes.outW,wRes.outH),oCtx=outCv.getContext('2d');
@@ -15810,7 +15847,15 @@ function aiUnifiedPanelHtml(){
  const scaleRowHtml='<div style="margin:6px 0 6px"><div style="font-size:10.5px;color:var(--muted);margin-bottom:3px">해상도 복원 전략</div><div class="tags">'+
   [['auto','자동'],['1x','원본 1×'],['2x','2× SR'],['4x','4× SR']].map(([k,l])=>'<button type="button" class="tag'+(curScale===k?' active':'')+'" data-act="aiScaleMode" data-v="'+k+'">'+l+'</button>').join('')+
   '</div></div>';
- const modeRowHtml=aiModeIndHtml('hd')+scaleRowHtml+'<div style="margin:4px 0 8px"><div class="tags" style="margin-bottom:4px">'+
+ const _apUi=window.AWEngine?.AdaptivePerf?.getPolicy?.()||null;
+ const _apMode=_apUi?.mode||'auto';
+ const _apEp=_apUi?.capabilities?.webgpu?.available&&!_apUi.capabilities.webgpu.isSoftware?'WebGPU':(_apUi?.capabilities?.webgl2?.available&&!_apUi.capabilities.webgl2.isSoftware?'WebGL2+WASM':'CPU WASM');
+ const _apNote=_apUi?.thermalThrottled?' · 발열 보호':((_apUi?.downshiftSteps||0)>0?' · 폴백 하향':'');
+ const perfRowHtml='<div style="margin:6px 0 6px;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:var(--surface2)">'+
+  '<div style="display:flex;justify-content:space-between;align-items:center;font-size:10.5px;margin-bottom:4px"><b>성능 모드 (Adaptive)</b><span id="aiPerfBadge" style="color:var(--muted)">'+esc((_apMode==='auto'?'자동 → ':'')+(_apUi?.label||'Balanced')+' · '+_apEp+' · 타일 '+(_apUi?.tileSizes?.[1]||320)+'px'+_apNote)+'</span></div>'+
+  '<div class="tags">'+[['auto','자동'],['lite','Lite'],['balanced','Balanced'],['ultra','Ultra']].map(([k,l])=>'<button type="button" class="tag'+(_apMode===k?' active':'')+'" data-act="aiPerfMode" data-v="'+k+'">'+l+'</button>').join('')+'</div>'+
+ '</div>';
+ const modeRowHtml=aiModeIndHtml('hd')+perfRowHtml+scaleRowHtml+'<div style="margin:4px 0 8px"><div class="tags" style="margin-bottom:4px">'+
   Object.entries(HD_MODE_PRESETS).map(([k,m])=>'<button type="button" class="tag'+(AI_HD.mode===k?' active':'')+'" data-act="aiHdMode" data-v="'+k+'">'+m.label+'</button>').join('')+
   '</div><div style="font-size:11px;color:var(--muted);line-height:1.35">'+esc(curModePr.desc)+'</div></div>';
  const pdRow=(id,lbl,val)=>'<div class="field" style="margin-top:6px"><div class="row"><span>'+lbl+'</span><b id="'+id+'Val">'+val+'%</b></div><input type="range" id="'+id+'In" min="0" max="100" step="1" value="'+val+'" style="--fill:'+val+'%"></div>';

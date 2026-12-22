@@ -15,7 +15,43 @@ let _ort = null;
 let _ortInitPromise = null;
 let _sessions = new Map(); // modelKey -> { session, provider, lastUsed, url }
 let _maxSessions = 2;
+let _wasmThreads = 0;
+let _idleReleaseMs = 45000;
+let _idleTimer = null;
+let _activeJobs = 0;
 let _cancelledTokens = new Set();
+
+function clearIdleTimer() {
+  if (_idleTimer) { clearTimeout(_idleTimer); _idleTimer = null; }
+}
+
+function scheduleIdleRelease() {
+  clearIdleTimer();
+  if (_idleReleaseMs <= 0 || _sessions.size === 0 || _activeJobs > 0) return;
+  _idleTimer = setTimeout(async () => {
+    _idleTimer = null;
+    if (_activeJobs > 0 || _sessions.size === 0) return;
+    const count = _sessions.size;
+    for (const [k, rec] of Array.from(_sessions.entries())) {
+      _sessions.delete(k);
+      try { await rec.session?.release?.(); } catch {}
+    }
+    self.postMessage({ type: 'idleReleased', count });
+  }, _idleReleaseMs);
+}
+
+function applyWasmThreadLimit() {
+  if (!self.ort?.env?.wasm) return;
+  try {
+    if (self.crossOriginIsolated) {
+      const hw = self.navigator?.hardwareConcurrency || 4;
+      const cap = _wasmThreads > 0 ? _wasmThreads : Math.max(2, Math.min(4, hw));
+      self.ort.env.wasm.numThreads = Math.max(1, Math.min(4, Math.min(cap, hw)));
+    } else {
+      self.ort.env.wasm.numThreads = 1;
+    }
+  } catch {}
+}
 
 function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
@@ -59,12 +95,7 @@ async function loadOrt(baseHref) {
       self.ort.env.wasm.wasmPaths = wasmBase;
       self.ort.env.wasm.proxy = false; // already inside dedicated Worker
       self.ort.env.wasm.simd = true;
-      if (self.crossOriginIsolated) {
-        const hw = self.navigator?.hardwareConcurrency || 4;
-        self.ort.env.wasm.numThreads = Math.max(2, Math.min(4, hw));
-      } else {
-        self.ort.env.wasm.numThreads = 1;
-      }
+      applyWasmThreadLimit();
     } catch {}
 
     _ort = self.ort;
@@ -209,199 +240,260 @@ async function ensureSession(modelKey, absUrl, baseHref, forceProvider, jobId, c
 async function runTiledInference(msg) {
   const {
     jobId, modelKey, modelUrl, baseHref, scale, fixedHW, alignTo, heavy,
-    isMob, srcW, srcH, srcRGBA, usePreLift, tileSizeOverride, customBytes, maxSessions, inputRange
+    isMob, srcW, srcH, srcRGBA, usePreLift, tileSizeOverride, overlapOverride,
+    maxBufferBytes, wasmThreads, idleReleaseMs, customBytes, maxSessions, inputRange, simulateError
   } = msg;
   const isNegOneToOne = Array.isArray(inputRange) && inputRange[0] === -1 && inputRange[1] === 1;
 
   if (maxSessions) _maxSessions = Math.max(1, maxSessions);
+  if (wasmThreads) { _wasmThreads = Math.max(1, Math.min(4, wasmThreads)); applyWasmThreadLimit(); }
+  if (typeof idleReleaseMs === 'number' && idleReleaseMs > 0) _idleReleaseMs = idleReleaseMs;
+
+  clearIdleTimer();
+  _activeJobs++;
   const T = self.AWEngine.Tiling;
   const t0 = performance.now();
+  let acc = null;
+  let fallbackEvents = [];
+  let simulatedOnce = false;
 
-  let rec = await ensureSession(modelKey, modelUrl, baseHref, msg.forceProvider || null, jobId, customBytes);
-  let { session, provider } = rec;
-  const ort = _ort;
+  try {
+    let rec = await ensureSession(modelKey, modelUrl, baseHref, msg.forceProvider || null, jobId, customBytes);
+    let { session, provider } = rec;
+    const ort = _ort;
 
-  const srcData = new Uint8ClampedArray(srcRGBA);
-  const s = Math.max(1, Math.round(scale || 1));
-  const outW = srcW * s;
-  const outH = srcH * s;
+    const srcData = new Uint8ClampedArray(srcRGBA);
+    const s = Math.max(1, Math.round(scale || 1));
+    const outW = srcW * s;
+    const outH = srcH * s;
 
-  // Optional low-light pre-lift gamma + exact inverse LUT
-  let preLut = null, invLut = null;
-  if (usePreLift) {
-    const lumHist = new Uint32Array(256);
-    let lumCnt = 0;
-    for (let i = 0; i < srcData.length; i += 16) {
-      const lv = Math.round(0.299 * srcData[i] + 0.587 * srcData[i + 1] + 0.114 * srcData[i + 2]);
-      if (lv >= 8) { lumHist[clamp(lv, 0, 255)]++; lumCnt++; }
-    }
-    let p25 = 0.5;
-    if (lumCnt > 16) {
-      const tgt = lumCnt * 0.25;
-      let acc = 0;
-      for (let b = 8; b < 256; b++) { acc += lumHist[b]; if (acc >= tgt) { p25 = b / 255; break; } }
-    }
-    const preGamma = p25 < 0.38 ? clamp(0.66 + (p25 - 0.12) * 1.30, 0.66, 1.0) : 1.0;
-    if (preGamma < 0.985) {
-      preLut = new Float32Array(256);
-      invLut = new Uint8Array(1025);
-      const invG = 1 / preGamma;
-      for (let k = 0; k < 256; k++) preLut[k] = Math.pow(k / 255, preGamma);
-      for (let k = 0; k <= 1024; k++) invLut[k] = clamp(Math.round(Math.pow(k / 1024, invG) * 255), 0, 255);
-    }
-  }
-
-  let plan = T.computeAdaptiveTilePlan(srcW, srcH, s, {
-    isMob: !!isMob,
-    heavy: !!heavy,
-    provider,
-    alignTo: alignTo || 8,
-    tileSizeOverride: fixedHW || tileSizeOverride || 0
-  });
-
-  const acc = new T.WeightedTileAccumulator(outW, outH);
-  const inName = session.inputNames?.find(k => k !== 'faithful') || session.inputNames?.[0] || 'input';
-  const outName = session.outputNames?.[0] || 'output';
-  const hasFaithful = !!(session.inputNames && session.inputNames.includes('faithful'));
-  let badTiles = 0;
-  let deviceLostFallback = false;
-
-  for (let idx = 0; idx < plan.tiles.length; idx++) {
-    if (_cancelledTokens.has(jobId)) {
-      _cancelledTokens.delete(jobId);
-      acc.release();
-      self.postMessage({ type: 'cancelled', jobId });
-      return;
+    // Optional low-light pre-lift gamma + exact inverse LUT
+    let preLut = null, invLut = null;
+    if (usePreLift) {
+      const lumHist = new Uint32Array(256);
+      let lumCnt = 0;
+      for (let i = 0; i < srcData.length; i += 16) {
+        const lv = Math.round(0.299 * srcData[i] + 0.587 * srcData[i + 1] + 0.114 * srcData[i + 2]);
+        if (lv >= 8) { lumHist[clamp(lv, 0, 255)]++; lumCnt++; }
+      }
+      let p25 = 0.5;
+      if (lumCnt > 16) {
+        const tgt = lumCnt * 0.25;
+        let accH = 0;
+        for (let b = 8; b < 256; b++) { accH += lumHist[b]; if (accH >= tgt) { p25 = b / 255; break; } }
+      }
+      const preGamma = p25 < 0.38 ? clamp(0.66 + (p25 - 0.12) * 1.30, 0.66, 1.0) : 1.0;
+      if (preGamma < 0.985) {
+        preLut = new Float32Array(256);
+        invLut = new Uint8Array(1025);
+        const invG = 1 / preGamma;
+        for (let k = 0; k < 256; k++) preLut[k] = Math.pow(k / 255, preGamma);
+        for (let k = 0; k <= 1024; k++) invLut[k] = clamp(Math.round(Math.pow(k / 1024, invG) * 255), 0, 255);
+      }
     }
 
-    const tile = plan.tiles[idx];
-    const ts = plan.tileSize;
-    const plane = ts * ts;
-    const oTile = ts * s;
-    const input = new Float32Array(3 * plane);
+    let plan = T.computeAdaptiveTilePlan(srcW, srcH, s, {
+      isMob: !!isMob,
+      heavy: !!heavy,
+      provider,
+      alignTo: alignTo || 8,
+      tileSizeOverride: fixedHW || tileSizeOverride || 0,
+      overlapOverride: overlapOverride || 0,
+      maxBufferBytes: maxBufferBytes || 0
+    });
 
-    for (let y = 0; y < ts; y++) {
-      const gy = T.mirrorIdx(tile.ty0 + y, srcH);
-      const rOff = y * ts;
-      const sOff = gy * srcW;
-      for (let x = 0; x < ts; x++) {
-        const gx = T.mirrorIdx(tile.tx0 + x, srcW);
-        const si = (sOff + gx) * 4;
-        const di = rOff + x;
-        if (preLut) {
-          input[di] = isNegOneToOne ? preLut[srcData[si]] * 2 - 1 : preLut[srcData[si]];
-          input[plane + di] = isNegOneToOne ? preLut[srcData[si + 1]] * 2 - 1 : preLut[srcData[si + 1]];
-          input[2 * plane + di] = isNegOneToOne ? preLut[srcData[si + 2]] * 2 - 1 : preLut[srcData[si + 2]];
-        } else {
-          input[di] = isNegOneToOne ? (srcData[si] / 127.5 - 1) : (srcData[si] / 255);
-          input[plane + di] = isNegOneToOne ? (srcData[si + 1] / 127.5 - 1) : (srcData[si + 1] / 255);
-          input[2 * plane + di] = isNegOneToOne ? (srcData[si + 2] / 127.5 - 1) : (srcData[si + 2] / 255);
+    acc = new T.WeightedTileAccumulator(outW, outH);
+    const inName = session.inputNames?.find(k => k !== 'faithful') || session.inputNames?.[0] || 'input';
+    const outName = session.outputNames?.[0] || 'output';
+    const hasFaithful = !!(session.inputNames && session.inputNames.includes('faithful'));
+    let badTiles = 0;
+    let deviceLostFallback = false;
+    let oomShrinks = 0;
+
+    for (let idx = 0; idx < plan.tiles.length; idx++) {
+      if (_cancelledTokens.has(jobId)) {
+        _cancelledTokens.delete(jobId);
+        self.postMessage({ type: 'cancelled', jobId });
+        return;
+      }
+
+      const tile = plan.tiles[idx];
+      const ts = plan.tileSize;
+      const plane = ts * ts;
+      const oTile = ts * s;
+      const input = new Float32Array(3 * plane);
+
+      for (let y = 0; y < ts; y++) {
+        const gy = T.mirrorIdx(tile.ty0 + y, srcH);
+        const rOff = y * ts;
+        const sOff = gy * srcW;
+        for (let x = 0; x < ts; x++) {
+          const gx = T.mirrorIdx(tile.tx0 + x, srcW);
+          const si = (sOff + gx) * 4;
+          const di = rOff + x;
+          if (preLut) {
+            input[di] = isNegOneToOne ? preLut[srcData[si]] * 2 - 1 : preLut[srcData[si]];
+            input[plane + di] = isNegOneToOne ? preLut[srcData[si + 1]] * 2 - 1 : preLut[srcData[si + 1]];
+            input[2 * plane + di] = isNegOneToOne ? preLut[srcData[si + 2]] * 2 - 1 : preLut[srcData[si + 2]];
+          } else {
+            input[di] = isNegOneToOne ? (srcData[si] / 127.5 - 1) : (srcData[si] / 255);
+            input[plane + di] = isNegOneToOne ? (srcData[si + 1] / 127.5 - 1) : (srcData[si + 1] / 255);
+            input[2 * plane + di] = isNegOneToOne ? (srcData[si + 2] / 127.5 - 1) : (srcData[si + 2] / 255);
+          }
         }
       }
-    }
 
-    let inTensor = null, faithfulTensor = null, outMap = null;
-    let failed = false;
-    try {
-      inTensor = new ort.Tensor('float32', input, [1, 3, ts, ts]);
-      const feeds = { [inName]: inTensor };
-      if (hasFaithful) {
-        try { faithfulTensor = new ort.Tensor('float32', new Float32Array([0.35]), []); }
-        catch { faithfulTensor = new ort.Tensor('float32', new Float32Array([0.35]), [1]); }
-        feeds.faithful = faithfulTensor;
-      }
-      outMap = await session.run(feeds);
-      const outTensor = outMap[outName] || Object.values(outMap)[0];
-      const od = (typeof outTensor.getData === 'function') ? await outTensor.getData() : outTensor.data;
-      if (!od || od.length !== 3 * oTile * oTile) throw new Error('출력 텐서 크기 불일치');
+      let inTensor = null, faithfulTensor = null, outMap = null;
+      let failed = false;
+      try {
+        if (simulateError && !simulatedOnce && idx === 0) {
+          simulatedOnce = true;
+          throw new Error(simulateError === 'oom_buffer' ? 'Simulated OOM buffer allocation failed' : 'Simulated WebGPU device lost');
+        }
+        inTensor = new ort.Tensor('float32', input, [1, 3, ts, ts]);
+        const feeds = { [inName]: inTensor };
+        if (hasFaithful) {
+          try { faithfulTensor = new ort.Tensor('float32', new Float32Array([0.35]), []); }
+          catch { faithfulTensor = new ort.Tensor('float32', new Float32Array([0.35]), [1]); }
+          feeds.faithful = faithfulTensor;
+        }
+        outMap = await session.run(feeds);
+        const outTensor = outMap[outName] || Object.values(outMap)[0];
+        const od = (typeof outTensor.getData === 'function') ? await outTensor.getData() : outTensor.data;
+        if (!od || od.length !== 3 * oTile * oTile) throw new Error('출력 텐서 크기 불일치');
 
-      // Validate finite output and gross brightness drift
-      let bad = false;
-      for (let k = 0; k < od.length; k += 257) {
-        if (!Number.isFinite(od[k])) { bad = true; break; }
-      }
-      if (bad) throw new Error('비유한(NaN/Inf) 출력 감지');
+        let bad = false;
+        for (let k = 0; k < od.length; k += 257) {
+          if (!Number.isFinite(od[k])) { bad = true; break; }
+        }
+        if (bad) throw new Error('비유한(NaN/Inf) 출력 감지');
 
-      let odNorm = od;
-      if (isNegOneToOne) {
-        odNorm = new Float32Array(od.length);
-        for (let k = 0; k < od.length; k++) odNorm[k] = od[k] * 0.5 + 0.5;
-      }
+        let odNorm = od;
+        if (isNegOneToOne) {
+          odNorm = new Float32Array(od.length);
+          for (let k = 0; k < od.length; k++) odNorm[k] = od[k] * 0.5 + 0.5;
+        }
 
-      acc.addTileNCHW(
-        odNorm, oTile,
-        tile.tx0 * s, tile.ty0 * s,
-        tile.validW * s, tile.validH * s,
-        plan.overlap * s, tile.edgeFlags, invLut
-      );
-    } catch (err) {
-      const em = err?.message || String(err);
-      // Detect WebGPU device lost / OOM -> seamlessly fallback session to WASM once!
-      if (provider === 'webgpu' && !deviceLostFallback && /device|lost|oom|alloc|buffer|webgpu/i.test(em)) {
-        deviceLostFallback = true;
-        self.postMessage({ type: 'log', level: 'warn', msg: 'WebGPU 오류 감지 → WASM 폴백 전환: ' + em });
-        try {
-          rec = await ensureSession(modelKey, modelUrl, baseHref, 'wasm', jobId, customBytes);
-          session = rec.session;
-          provider = rec.provider;
-          idx--; // retry this tile on WASM!
+        acc.addTileNCHW(
+          odNorm, oTile,
+          tile.tx0 * s, tile.ty0 * s,
+          tile.validW * s, tile.validH * s,
+          plan.overlap * s, tile.edgeFlags, invLut
+        );
+      } catch (err) {
+        const em = err?.message || String(err);
+        const isRecoverable = /device|lost|oom|alloc|buffer|webgpu|memory|rangeerror/i.test(em);
+        const isOomOnly = /oom|alloc|buffer|memory|rangeerror/i.test(em) && !/device.*lost/i.test(em);
+
+        // Step 1: WebGPU OOM -> evict unused sessions & halve tile size while staying on WebGPU
+        if (isOomOnly && provider === 'webgpu' && oomShrinks === 0 && !fixedHW && plan.tileSize > 128) {
+          oomShrinks++;
+          for (const [k, r0] of Array.from(_sessions.entries())) {
+            if (k !== modelKey) { _sessions.delete(k); try { await r0.session?.release?.(); } catch {} }
+          }
+          const nextTile = Math.max(96, Math.floor((plan.tileSize * 0.5) / (alignTo || 8)) * (alignTo || 8));
+          fallbackEvents.push({ from: 'webgpu', to: 'webgpu_smaller_tile', fromTile: plan.tileSize, toTile: nextTile, reason: em });
+          self.postMessage({ type: 'log', level: 'warn', msg: `WebGPU OOM 감지 → 타일 축소 (${plan.tileSize}→${nextTile}px)` });
+          acc.release();
+          acc = new T.WeightedTileAccumulator(outW, outH);
+          plan = T.computeAdaptiveTilePlan(srcW, srcH, s, {
+            isMob: true, heavy: true, provider, alignTo: alignTo || 8,
+            tileSizeOverride: nextTile, overlapOverride: Math.max(12, Math.floor(nextTile * 0.125)), maxBufferBytes: Math.floor((maxBufferBytes || 128 * 1024 * 1024) * 0.5)
+          });
+          idx = -1;
           continue;
-        } catch {
+        }
+        // Step 2: WebGPU device lost or repeated OOM -> switch session to WASM SIMD
+        if (isRecoverable && provider === 'webgpu' && !deviceLostFallback) {
+          deviceLostFallback = true;
+          fallbackEvents.push({ from: 'webgpu', to: 'wasm', reason: em });
+          self.postMessage({ type: 'log', level: 'warn', msg: 'WebGPU 오류 감지 → WASM 폴백 전환: ' + em });
+          try {
+            rec = await ensureSession(modelKey, modelUrl, baseHref, 'wasm', jobId, customBytes);
+            session = rec.session;
+            provider = rec.provider;
+            idx--;
+            continue;
+          } catch {
+            failed = true;
+          }
+        }
+        // Step 3: WASM OOM -> evict sessions & shrink tile size
+        else if (isRecoverable && provider === 'wasm' && oomShrinks < 2 && !fixedHW && plan.tileSize > 96) {
+          oomShrinks++;
+          for (const [k, r0] of Array.from(_sessions.entries())) {
+            if (k !== modelKey) { _sessions.delete(k); try { await r0.session?.release?.(); } catch {} }
+          }
+          const nextTile = Math.max(64, Math.floor((plan.tileSize * 0.5) / (alignTo || 8)) * (alignTo || 8));
+          fallbackEvents.push({ from: 'wasm', to: 'wasm_smaller_tile', fromTile: plan.tileSize, toTile: nextTile, reason: em });
+          self.postMessage({ type: 'log', level: 'warn', msg: `WASM 메모리 부족 → 타일 축소 (${plan.tileSize}→${nextTile}px)` });
+          acc.release();
+          acc = new T.WeightedTileAccumulator(outW, outH);
+          plan = T.computeAdaptiveTilePlan(srcW, srcH, s, {
+            isMob: true, heavy: true, provider, alignTo: alignTo || 8,
+            tileSizeOverride: nextTile, overlapOverride: Math.max(8, Math.floor(nextTile * 0.125))
+          });
+          idx = -1;
+          continue;
+        } else {
           failed = true;
         }
-      } else {
-        failed = true;
+      } finally {
+        try { inTensor?.dispose?.(); } catch {}
+        try { faithfulTensor?.dispose?.(); } catch {}
+        if (outMap) {
+          for (const t of Object.values(outMap)) { try { t?.dispose?.(); } catch {} }
+        }
       }
-    } finally {
-      try { inTensor?.dispose?.(); } catch {}
-      try { faithfulTensor?.dispose?.(); } catch {}
-      if (outMap) {
-        for (const t of Object.values(outMap)) { try { t?.dispose?.(); } catch {} }
+
+      // Step 4: Graceful tile original fallback
+      if (failed) {
+        badTiles++;
+        acc.addTileRGBAFallback(
+          srcData, srcW, srcH,
+          tile.tx0, tile.ty0, s,
+          tile.tx0 * s, tile.ty0 * s,
+          tile.validW * s, tile.validH * s,
+          plan.overlap * s, tile.edgeFlags
+        );
       }
+
+      self.postMessage({
+        type: 'progress',
+        jobId,
+        stage: 'infer',
+        done: idx + 1,
+        total: plan.total,
+        pct: Math.round(((idx + 1) / plan.total) * 100),
+        provider
+      });
     }
 
-    if (failed) {
-      badTiles++;
-      acc.addTileRGBAFallback(
-        srcData, srcW, srcH,
-        tile.tx0, tile.ty0, s,
-        tile.tx0 * s, tile.ty0 * s,
-        tile.validW * s, tile.validH * s,
-        plan.overlap * s, tile.edgeFlags
-      );
-    }
-
-    self.postMessage({
-      type: 'progress',
-      jobId,
-      stage: 'infer',
-      done: idx + 1,
-      total: plan.total,
-      pct: Math.round(((idx + 1) / plan.total) * 100),
-      provider
-    });
+    const outRGBA = acc.finalizeToRGBA();
+    const ms = +(performance.now() - t0).toFixed(1);
+    self.postMessage(
+      {
+        type: 'done',
+        jobId,
+        outW,
+        outH,
+        outRGBA: outRGBA.buffer,
+        provider,
+        ms,
+        tiles: plan.total,
+        tileSize: plan.tileSize,
+        overlap: plan.overlap,
+        badTiles,
+        fallbackEvents,
+        activeSessions: _sessions.size
+      },
+      [outRGBA.buffer]
+    );
+  } finally {
+    if (acc) { try { acc.release(); } catch {} }
+    _activeJobs = Math.max(0, _activeJobs - 1);
+    scheduleIdleRelease();
   }
-
-  const outRGBA = acc.finalizeToRGBA();
-  acc.release();
-
-  const ms = +(performance.now() - t0).toFixed(1);
-  self.postMessage(
-    {
-      type: 'done',
-      jobId,
-      outW,
-      outH,
-      outRGBA: outRGBA.buffer,
-      provider,
-      ms,
-      tiles: plan.total,
-      tileSize: plan.tileSize,
-      overlap: plan.overlap,
-      badTiles
-    },
-    [outRGBA.buffer]
-  );
 }
 
 self.onmessage = async function (ev) {
@@ -410,7 +502,28 @@ self.onmessage = async function (ev) {
     _cancelledTokens.add(msg.jobId);
     return;
   }
+  if (msg.type === 'configure') {
+    if (msg.maxSessions > 0) _maxSessions = Math.max(1, msg.maxSessions);
+    if (msg.wasmThreads > 0) { _wasmThreads = Math.max(1, Math.min(4, msg.wasmThreads)); applyWasmThreadLimit(); }
+    if (msg.idleReleaseMs > 0) _idleReleaseMs = msg.idleReleaseMs;
+    scheduleIdleRelease();
+    self.postMessage({ type: 'configured', jobId: msg.jobId, maxSessions: _maxSessions, wasmThreads: _wasmThreads, idleReleaseMs: _idleReleaseMs });
+    return;
+  }
+  if (msg.type === 'stats') {
+    self.postMessage({
+      type: 'stats',
+      jobId: msg.jobId,
+      activeSessions: _sessions.size,
+      maxSessions: _maxSessions,
+      wasmThreads: _wasmThreads,
+      idleReleaseMs: _idleReleaseMs,
+      sessions: Array.from(_sessions.keys())
+    });
+    return;
+  }
   if (msg.type === 'release') {
+    clearIdleTimer();
     for (const [k, rec] of _sessions.entries()) {
       if (!msg.modelKey || k === msg.modelKey) {
         _sessions.delete(k);

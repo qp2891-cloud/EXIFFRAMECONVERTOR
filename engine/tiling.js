@@ -89,22 +89,23 @@
    *  - '2x' / 'sr2x'   : if photo is already large (>= 2048), run at up to cap2x (keeps fine detail)
    *  - '4x' / 'sr4x'   : 4x super-resolution (caps input to keep GPU/memory safe while preserving far more detail than v1.3.7 768px)
    */
-  function computeWorkingDimensions(rawW, rawH, mode, isMob, maxCapOverride) {
+  function computeWorkingDimensions(rawW, rawH, mode, isMob, maxCapOverride, policy) {
     const rw = Math.max(16, Math.round(rawW || 16));
     const rh = Math.max(16, Math.round(rawH || 16));
     const longSide = Math.max(rw, rh);
+    const pol = policy || AW.AdaptivePerf?.getPolicy?.() || null;
     let maxIn;
 
     if (maxCapOverride && maxCapOverride > 0) {
       maxIn = Math.round(maxCapOverride);
     } else if (mode === '1x' || mode === 'restore' || mode === 'denoise' || mode === 'deblur' || mode === 'dejpeg') {
-      maxIn = isMob ? 2048 : 4096;
+      maxIn = (pol?.workCaps?.['1x']) || (isMob ? 2048 : 4096);
     } else if (mode === '2x' || mode === 'sr2x') {
       // For 2x SR models (e.g. 2x SPAN): allow up to 1920px desktop / 1280px mobile input (outputs up to 3840px / 2560px)
-      maxIn = isMob ? 1280 : 1920;
+      maxIn = (pol?.workCaps?.['2x']) || (isMob ? 1280 : 1920);
     } else {
       // 4x SR: allow up to 1024px standard / 1536px hiRes on desktop, 640-896px on mobile
-      maxIn = isMob ? 768 : 1280;
+      maxIn = (pol?.workCaps?.['4x']) || (isMob ? 768 : 1280);
     }
 
     const sc = Math.min(1, maxIn / longSide);
@@ -120,10 +121,11 @@
    */
   function computeAdaptiveTilePlan(w, h, scale, opts) {
     const o = opts || {};
+    const pol = o.policy || AW.AdaptivePerf?.getPolicy?.() || null;
     const isMob = !!o.isMob;
     const heavy = !!o.heavy;
     const provider = o.provider || 'webgpu';
-    const maxBufferBytes = o.maxBufferBytes || (isMob ? 128 * 1024 * 1024 : 256 * 1024 * 1024);
+    const maxBufferBytes = o.maxBufferBytes || pol?.maxBufferBytes || (isMob ? 128 * 1024 * 1024 : 256 * 1024 * 1024);
     const s = Math.max(1, Math.round(scale || 1));
 
     let tileSize;
@@ -132,6 +134,14 @@
     if (o.tileSizeOverride && o.tileSizeOverride >= 32) {
       tileSize = Math.round(o.tileSizeOverride);
       overlap = Math.max(8, Math.round(o.overlapOverride || tileSize * 0.125));
+    } else if (pol?.tileSizes?.[s]) {
+      tileSize = pol.tileSizes[s];
+      overlap = o.overlapOverride || pol.overlaps?.[s] || Math.round(tileSize * 0.125);
+      if (heavy && tileSize > 128) tileSize = Math.max(96, tileSize - (s === 1 ? 64 : 32));
+      if (provider === 'wasm' && !isMob && s === 1) {
+        tileSize = Math.min(tileSize, 320);
+        overlap = Math.min(overlap, 48);
+      }
     } else if (s === 1) {
       // 1x restoration (NAFNet, FBCNN, 1x RealPLKSR)
       tileSize = isMob ? 256 : (heavy ? 384 : 512);

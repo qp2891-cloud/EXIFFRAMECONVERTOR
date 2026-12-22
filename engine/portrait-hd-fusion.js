@@ -459,13 +459,14 @@
     return out;
   }
 
-  function prepareFaceCache(baseRGBA, genRGBA, size, kps5Orig) {
+  function prepareFaceCache(baseRGBA, genRGBA, size, kps5Orig, previewSizeOverride) {
     const sz = size || 512;
     // P0-4 IOD contraction fix: align gen eye centers to true base eye centers BEFORE caching!
     const al = realignGenToBaseEyes(baseRGBA, genRGBA, sz);
     const alignedGen = al.rgba;
     const full = buildSingleCache(baseRGBA, alignedGen, sz, kps5Orig, al.meta);
-    const pvSz = Math.min(256, sz);
+    const reqPv = previewSizeOverride && previewSizeOverride >= 128 ? Math.round(previewSizeOverride) : 256;
+    const pvSz = Math.min(reqPv, sz);
     const preview = pvSz < sz
       ? buildSingleCache(downsampleRGBA(baseRGBA, sz, pvSz), downsampleRGBA(alignedGen, sz, pvSz), pvSz, kps5Orig, al.meta)
       : full;
