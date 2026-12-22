@@ -1,0 +1,16 @@
+{
+  "name": "aperture-world1",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./",
+    "binding": "ASSETS"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "aperture-stats",
+      "database_id": "여기에_D1_생성후_받은_ID_입력"
+    }
+  ]
+}
