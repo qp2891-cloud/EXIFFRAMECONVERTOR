@@ -6750,7 +6750,7 @@ async function fetchAiProQuota(silent=true){
   return AI_PRO;
  }
  try{
-  const res=await fetch('/api/ai/quota?cid='+encodeURIComponent(_awGetCid()),{cache:'no-store'});
+  const res=await fetch('/api/ai/quota?cid='+encodeURIComponent(_awAnonCid()),{cache:'no-store'});
   if(res.ok){
    _applyAiQuotaData(await res.json());
    if(!silent)panelUI();
@@ -6845,7 +6845,7 @@ async function runAiProGrade(silent=false){
   const res=await fetch('/api/ai/grade',{
    method:'POST',
    headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({cid:_awGetCid(),image:thumbUrl})
+   body:JSON.stringify({cid:_awAnonCid(),image:thumbUrl})
   });
   const data=await res.json().catch(()=>null);
   if(data?.quota)_applyAiQuotaData(data.quota);
