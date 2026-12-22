@@ -6,14 +6,17 @@
     "directory": "./",
     "binding": "ASSETS"
   },
-  "ai": {
-    "binding": "AI"
-  },
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "aperture-stats",
       "database_id": "5b089c84-ade1-418b-b2fe-be1cc56c876c"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "MODELS",
+      "bucket_name": "aperture-models"
     }
   ]
 }
