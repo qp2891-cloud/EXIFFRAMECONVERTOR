@@ -68,12 +68,12 @@
     float effH = uHdAmt;
 
     if (wEye > 0.1) {
-      float dCap = uIsLowRes > 0.5 ? 0.12 : 0.28;
+      float dCap = uIsLowRes > 0.5 ? 0.12 : 0.55;
       float hCap = uIsLowRes > 0.5 ? 0.0  : 0.25;
       effD = mix(effD, effD * dCap, wEye);
       effH = mix(effH, effH * hCap, wEye);
     } else if (wBrow > 0.1) {
-      float dCap = uIsLowRes > 0.5 ? 0.22 : 0.42;
+      float dCap = uIsLowRes > 0.5 ? 0.22 : 0.62;
       float hCap = uIsLowRes > 0.5 ? 0.15 : 0.58;
       effD = mix(effD, effD * dCap, wBrow);
       effH = mix(effH, effH * hCap, wBrow);
@@ -95,9 +95,19 @@
       effD *= max(0.35, damp);
     }
 
+    // edgeAdp_strict structure-protected YCrCb denoise (g_low=24/255, g_span=48/255, alpha_min=0.48)
+    vec2 tx = 1.0 / vec2(textureSize(uNr, 0));
+    float yL = toYCbCr(texture(uNr, vUv - vec2(tx.x, 0.0)).rgb).x;
+    float yR = toYCbCr(texture(uNr, vUv + vec2(tx.x, 0.0)).rgb).x;
+    float yU = toYCbCr(texture(uNr, vUv - vec2(0.0, tx.y)).rgb).x;
+    float yD = toYCbCr(texture(uNr, vUv + vec2(0.0, tx.y)).rgb).x;
+    float gMag = length(vec2(yR - yL, yD - yU)) * 2.0;
+    float edgeW = clamp((gMag - 0.0941) / 0.1882, 0.0, 1.0);
+    float effDenY = uHasNr > 0.5 ? effD * (1.0 - edgeW * 0.52) : effD;
+
     float hdDeltaY = clamp(hYcc.x - nYcc.x, -0.133, 0.133);
-    float outY = oYcc.x + effD * (nYcc.x - oYcc.x) + effH * hdDeltaY;
-    float effC = clamp(effD * uChromaBoost, 0.0, 1.0);
+    float outY = oYcc.x + effDenY * (nYcc.x - oYcc.x) + effH * hdDeltaY;
+    float effC = uHasNr > 0.5 && uBgD > 0.15 ? clamp(max(effD * uChromaBoost, 0.92), 0.0, 1.0) : clamp(effD * uChromaBoost, 0.0, 1.0);
     float outCb = oYcc.y + effC * (nYcc.y - oYcc.y);
     float outCr = oYcc.z + effC * (nYcc.z - oYcc.z);
     fragColor = vec4(toRGB(vec3(outY, outCb, outCr)), o4.a);

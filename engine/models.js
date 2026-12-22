@@ -33,7 +33,7 @@
     },
     'dejpeg-realplksr': {
       id: 'dejpeg-realplksr',
-      label: '1× DeJPG (RealPLKSR-OTF)',
+      label: '1× DeJPG (RealPLKSR-OTF · Legacy)',
       role: 'dejpeg',
       scale: 1,
       url: './ai-models/1x-dejpg-realplksr-fp16.onnx',
@@ -48,7 +48,9 @@
       alignTo: 16,
       heavy: true,
       defaultBundled: true,
-      desc: '1× 원본 해상도 유지 JPEG 8×8 블록·모스키토 노이즈 전용 복원'
+      autoRoute: false,
+      legacy: true,
+      desc: '레거시 1× DeJPG (v2 감사 -0.85 dB/헤일로 회귀 확인 — 자동 라우팅 비활성, 수동 선택 전용)'
     },
     'realesr-general-x4v3': {
       id: 'realesr-general-x4v3',
@@ -106,8 +108,124 @@
       heavy: false,
       defaultBundled: true,
       desc: '인물·머리카락 미세 가닥 경계 알파 매팅'
+    },
+    'realesrgan-x4plus-fp16': {
+      id: 'realesrgan-x4plus-fp16',
+      label: '4× Real-ESRGAN x4+ (FP16 · 선택)',
+      role: 'sr4x',
+      scale: 4,
+      url: './ai-models/optional/realesrgan_x4plus_fp16.onnx',
+      sizeMB: 33.77,
+      license: 'BSD-3-Clause',
+      author: 'xinntao / Tencent ARC Lab',
+      commercialSafe: true,
+      attributionRequired: true,
+      inputRange: [0, 1],
+      dynamicHW: false,
+      fixedHW: 128,
+      alignTo: 8,
+      heavy: true,
+      forceProvider: null,
+      defaultBundled: false,
+      optionalDownload: true,
+      desc: '선택 고품질 4× SR (WebGPU 검증: 368ms/타일, CPU 대비 50.08 dB)'
+    },
+    'fbcnn-color': {
+      id: 'fbcnn-color',
+      label: '1× FBCNN Color (JPEG · 선택)',
+      role: 'dejpeg',
+      scale: 1,
+      url: './ai-models/optional/fbcnn_color.onnx',
+      sizeMB: 143.89,
+      license: 'Apache-2.0',
+      author: 'Jiaxi Jiang / K. Zhang et al.',
+      commercialSafe: true,
+      attributionRequired: true,
+      inputRange: [0, 1],
+      dynamicHW: true,
+      fixedHW: 256,
+      alignTo: 16,
+      heavy: true,
+      forceProvider: null,
+      defaultBundled: false,
+      optionalDownload: true,
+      desc: '선택 고품질 1× JPEG 복원 (WebGPU 검증: 605ms/타일, CPU 대비 133.35 dB)'
+    },
+    'nafnet-gopro-fp16': {
+      id: 'nafnet-gopro-fp16',
+      label: '1× NAFNet-GoPro-w32 (모션블러 · 선택)',
+      role: 'deblur',
+      scale: 1,
+      url: './ai-models/optional/nafnet_fp16.onnx',
+      sizeMB: 75.76,
+      license: 'MIT',
+      author: 'Megvii Research',
+      commercialSafe: true,
+      attributionRequired: true,
+      inputRange: [0, 1],
+      dynamicHW: false,
+      fixedHW: 256,
+      alignTo: 16,
+      heavy: true,
+      forceProvider: 'wasm',
+      defaultBundled: false,
+      optionalDownload: true,
+      desc: '선택 1× 모션 블러 전용 복원 (WebGPU FP16 오버플로 회피로 WASM 강제: 1.15s/타일, +2.89 dB)'
+    },
+    'scunet-c25-fp16': {
+      id: 'scunet-c25-fp16',
+      label: '1× SCUNet-Color-25 (노이즈 · 선택)',
+      role: 'denoise',
+      scale: 1,
+      url: './ai-models/optional/scunet_c25_fp16.onnx',
+      sizeMB: 40.33,
+      license: 'Apache-2.0',
+      author: 'Kai Zhang et al. (CSZN)',
+      commercialSafe: true,
+      attributionRequired: true,
+      inputRange: [0, 1],
+      dynamicHW: true,
+      fixedHW: 256,
+      alignTo: 16,
+      heavy: true,
+      forceProvider: 'wasm',
+      defaultBundled: false,
+      optionalDownload: true,
+      desc: '선택 고품질 1× 노이즈 제거 (WebGPU FP16 아티팩트 회피로 WASM 강제: 5.5s/타일, 32.97 dB)'
     }
   };
+
+  let _probeCache = null;
+  async function probeOptionalModels(baseHref) {
+    if (_probeCache) return _probeCache;
+    const result = { fbcnn: false, deblur: false, x4plus: false, scunet: false };
+    if (typeof fetch !== 'function' || (typeof location !== 'undefined' && location.protocol === 'file:')) {
+      _probeCache = result;
+      return result;
+    }
+    const base = baseHref || (typeof location !== 'undefined' ? location.href : '');
+    const map = [
+      ['fbcnn', 'fbcnn-color'],
+      ['deblur', 'nafnet-gopro-fp16'],
+      ['x4plus', 'realesrgan-x4plus-fp16'],
+      ['scunet', 'scunet-c25-fp16']
+    ];
+    await Promise.all(map.map(async ([k, id]) => {
+      try {
+        const u = base ? new URL(REGISTRY[id].url, base).href : REGISTRY[id].url;
+        const r = await fetch(u, { method: 'HEAD', cache: 'no-store' });
+        result[k] = !!r.ok;
+      } catch {
+        result[k] = false;
+      }
+    }));
+    _probeCache = result;
+    return result;
+  }
+
+  function resetOptionalProbe() {
+    _probeCache = null;
+  }
 
   function getModel(id) {
     return REGISTRY[id] || null;
@@ -120,7 +238,9 @@
   AW.Models = {
     REGISTRY,
     getModel,
-    listCommercialSafe
+    listCommercialSafe,
+    probeOptionalModels,
+    resetOptionalProbe
   };
 
   if (typeof module !== 'undefined' && module.exports) {

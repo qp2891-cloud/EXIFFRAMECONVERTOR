@@ -170,7 +170,11 @@ def run_tests(html_path: Path, image_path: Path, out_dir: Path, is_mobile: bool,
     page_errors: list[str] = []
 
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
+        _sys_chrome = Path(r"C:\Program Files\Google\Chrome\Application\chrome.exe")
+        _kw = {"headless": True}
+        if _sys_chrome.exists():
+            _kw["executable_path"] = str(_sys_chrome)
+        browser = p.chromium.launch(**_kw)
         context = browser.new_context(viewport={"width": viewport[0], "height": viewport[1]}, device_scale_factor=2)
         page = context.new_page()
 

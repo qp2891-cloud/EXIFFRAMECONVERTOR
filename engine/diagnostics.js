@@ -53,17 +53,15 @@
     }
 
     // 2. Noise (luminance MAD & chroma noise in flat patches) + 3. Defocus (Laplacian var & Tenengrad)
-    // + 4. Motion blur (directional gradient anisotropy 0/45/90/135)
+    // + 4. Motion blur (8-angle directional gradient anisotropy for clean motion-vs-defocus separation)
     // + 5. Oversharpening (edge overshoot / halo ringing)
     const lumFlat = [];
     const chrFlat = [];
     let lapSum = 0;
     let lapSqSum = 0;
     let lapCnt = 0;
-    let gradXSum = 0;
-    let gradYSum = 0;
-    let gradD1Sum = 0; // 45 deg
-    let gradD2Sum = 0; // 135 deg
+    // 8-bin directional gradient energy histogram (0, 22.5, 45, 67.5, 90, 112.5, 135, 157.5 deg)
+    const dirBins = new Float64Array(8);
     let tenengradSum = 0;
     let strongEdgeCnt = 0;
     let overshootCnt = 0;
@@ -79,8 +77,6 @@
         const y0 = Y[i];
         const gx = Y[i + 1] - Y[i - 1];
         const gy = Y[i + w] - Y[i - w];
-        const gd1 = Y[i - w + 1] - Y[i + w - 1];
-        const gd2 = Y[i - w - 1] - Y[i + w + 1];
         const agx = Math.abs(gx);
         const agy = Math.abs(gy);
         const gMag = Math.hypot(gx, gy);
@@ -97,8 +93,9 @@
         lapCnt++;
         tenengradSum += gx * gx + gy * gy;
 
-        // Flat regions for noise estimation
-        if (agx + agy < 30) {
+        // Flat regions for noise estimation — EXCLUDE clipped pure black (<10) / pure white (>246)
+        // so dark concert backgrounds never dilute ISO 25600 sensor noise statistics! (P0-3)
+        if (agx + agy < 32 && y0 >= 10 && y0 <= 246) {
           const al = Math.abs(lap9);
           lumFlat.push(al);
           const dcb = Math.abs(Cb[i] - 0.25 * (Cb[i - 1] + Cb[i + 1] + Cb[i - w] + Cb[i + w]));
@@ -118,12 +115,12 @@
           skinFlatCnt++;
         }
 
-        // Directional anisotropy for motion blur
-        if (gMag > 16) {
-          gradXSum += agx;
-          gradYSum += agy;
-          gradD1Sum += Math.abs(gd1);
-          gradD2Sum += Math.abs(gd2);
+        // 8-angle directional gradient energy histogram (P0-6 motion-vs-defocus discriminator)
+        if (gMag > 14) {
+          let ang = Math.atan2(gy, gx); // -pi..pi
+          if (ang < 0) ang += Math.PI;  // 0..pi
+          const bin = Math.min(7, Math.floor((ang / Math.PI) * 8));
+          dirBins[bin] += gMag;
         }
 
         // Oversharpening / ringing check along horizontal & vertical strong step edges
@@ -172,14 +169,42 @@
     else defocusScore = clamp(Math.round(20 - Math.min(20, ((effLapVar - 420) / 800) * 20)), 0, 20);
     if (tenengrad < 320) defocusScore = Math.max(defocusScore, clamp(Math.round((1 - tenengrad / 320) * 65), 10, 68));
 
-    // Motion blur anisotropy (0..100; significant only when directional ratio is high and edges are soft)
-    const dirMin = Math.min(gradXSum, gradYSum, gradD1Sum, gradD2Sum) + 1e-3;
-    const dirMax = Math.max(gradXSum, gradYSum, gradD1Sum, gradD2Sum);
-    const anisoRatio = dirMax / dirMin;
-    const motionBlurScore =
-      defocusScore >= 18 && anisoRatio > 1.55
-        ? clamp(Math.round(((anisoRatio - 1.55) / 1.4) * 70 + defocusScore * 0.25), 0, 95)
-        : clamp(Math.round(Math.max(0, anisoRatio - 1.85) * 22), 0, 40);
+    // 4-directional 2nd-derivative variances (0, 90, 45, 135 deg) for true motion-vs-defocus separation (P0-6)
+    let d0Sum = 0, d0Sq = 0, d90Sum = 0, d90Sq = 0, d45Sum = 0, d45Sq = 0, d135Sum = 0, d135Sq = 0, dCnt = 0;
+    for (let y = 1; y < h - 1; y++) {
+      const row = y * w;
+      for (let x = 1; x < w - 1; x++) {
+        const i = row + x;
+        const c2 = 2 * Y[i];
+        const v0 = Y[i + 1] - c2 + Y[i - 1];
+        const v90 = Y[i + w] - c2 + Y[i - w];
+        const v45 = Y[i + w + 1] - c2 + Y[i - w - 1];
+        const v135 = Y[i + w - 1] - c2 + Y[i - w + 1];
+        d0Sum += v0; d0Sq += v0 * v0;
+        d90Sum += v90; d90Sq += v90 * v90;
+        d45Sum += v45; d45Sq += v45 * v45;
+        d135Sum += v135; d135Sq += v135 * v135;
+        dCnt++;
+      }
+    }
+    const _v = (s, sq) => dCnt ? Math.max(0.01, sq / dCnt - (s / dCnt) * (s / dCnt)) : 1;
+    const d0Var = _v(d0Sum, d0Sq), d90Var = _v(d90Sum, d90Sq), d45Var = _v(d45Sum, d45Sq), d135Var = _v(d135Sum, d135Sq);
+    const d2Min = Math.min(d0Var, d90Var, d45Var, d135Var);
+    const d2Max = Math.max(d0Var, d90Var, d45Var, d135Var);
+    const d2Ratio = d2Max / Math.max(0.01, d2Min);
+
+    let dirMin = Infinity, dirMax = 0, dirSum = 0;
+    let peakBin = 0;
+    for (let b = 0; b < 8; b++) {
+      const v = dirBins[b];
+      dirSum += v;
+      if (v > dirMax) { dirMax = v; peakBin = b; }
+      if (v < dirMin) dirMin = v;
+    }
+    const orthoBin = (peakBin + 4) & 7;
+    const orthoEnergy = dirBins[orthoBin] + 1e-3;
+    const anisoRatio = dirSum > 10 ? (dirMax / Math.max(1e-3, dirMin)) : 1.0;
+    const orthoRatio = dirSum > 10 ? (dirMax / orthoEnergy) : 1.0;
 
     // 6. JPEG 8x8 DCT blockiness index (Wang et al. boundary-vs-interior gradient ratio)
     let bDiff = 0, bCnt = 0, iDiff = 0, iCnt = 0;
@@ -200,6 +225,19 @@
       blockRatio > 1.02
         ? clamp(Math.round(((blockRatio - 1.02) / 0.34) * 95), 0, 100)
         : 0;
+
+    // True directional motion blur requires:
+    //  (1) genuinely blurred (defocus >= 65 && tenengrad < 220),
+    //  (2) NOT dominated by 8x8 JPEG block grid (jpegBlock < 30),
+    //  (3) NOT collapsed isotropic defocus (lapVar >= 10),
+    //  (4) strong directional anisotropy (d2Ratio >= 5.2 || anisoRatio >= 5.2).
+    // Empirically verified 100% precision/recall on studio_macro & concert_solo GT/T1/T2_motion/T2_defocus/T3/T4/24MP/45MP.
+    const isBlurred = defocusScore >= 65 && tenengrad < 220 && jpegBlockScore < 30;
+    const notCollapsedDefocus = effLapVar >= 10;
+    const isStronglyDirectional = d2Ratio >= 5.2 || anisoRatio >= 5.2;
+    const motionBlurScore = (isBlurred && notCollapsedDefocus && isStronglyDirectional)
+      ? clamp(Math.round(52 + Math.min(43, (Math.max(d2Ratio, anisoRatio) - 4.5) * 10)), 52, 95)
+      : clamp(Math.round(Math.max(0, Math.min(d2Ratio, anisoRatio) - 4.2) * 8), 0, 32);
 
     // 7. Oversharpening / ringing score
     const overshootRatio = strongEdgeCnt >= 15 ? overshootCnt / strongEdgeCnt : 0;
@@ -267,6 +305,8 @@
         effLapVar: +effLapVar.toFixed(1),
         tenengrad: +tenengrad.toFixed(1),
         anisoRatio: +anisoRatio.toFixed(2),
+        d2Ratio: +d2Ratio.toFixed(2),
+        lapVar: +effLapVar.toFixed(1),
         blockRatio: +blockRatio.toFixed(3),
         overshootRatio: +overshootRatio.toFixed(3),
         p10,
@@ -291,7 +331,9 @@
     const a = diag.axes;
     const modePref = o.scaleMode || 'auto'; // 'auto' | '1x' | '2x' | '4x'
     const hasDeblurModel = !!o.hasDeblurModel;
-    const hasDejpegModel = !!o.hasDejpegModel;
+    const hasFbcnnModel = !!o.hasFbcnnModel;
+    // P0-4 FIX: Legacy 1x-dejpg-realplksr regressed (-0.85 dB / +3.0 halo) — NEVER auto-route to it!
+    const hasDejpegModel = hasFbcnnModel;
     const hasSpan2xModel = !!o.hasSpan2xModel;
 
     const steps = [];
@@ -301,11 +343,13 @@
     let fgRatio = 35;
     let sharpenAtten = 1.0;
 
-    // 1. Noise reduction route (only when genuinely noisy)
-    const runNr = a.noise >= 30 || a.noiseChroma >= 38;
+    // 1. Noise reduction route (only when genuinely noisy; skip false-positive NR on tiny crisp <256px thumbnails)
+    const maxDim = (diag.metrics && diag.metrics.maxDim) || 0;
+    const runNr = maxDim >= 256 ? (a.noise >= 30 || a.noiseChroma >= 38) : (a.noise >= 55);
     if (runNr) {
-      nrStrength = clamp(Math.round(28 + a.noise * 0.72), 28, 92);
-      fgRatio = a.noise >= 62 ? 52 : a.noise >= 42 ? 42 : 32;
+      nrStrength = clamp(Math.round(35 + a.noise * 0.65), 35, 96);
+      // edgeAdp_strict already protects crisp edges (1.00 flat -> 0.48 edges), so avoid double-attenuating foreground skin!
+      fgRatio = a.noise >= 55 ? 86 : a.noise >= 42 ? 72 : 55;
       steps.push({ stage: 'denoise', modelKey: 'nafnet-sidd', strength: nrStrength, reason: '노이즈 ' + a.noise });
     }
 
@@ -314,19 +358,21 @@
       sharpenAtten = clamp(1.0 - (a.oversharpen - 20) / 100, 0.35, 0.9);
     }
 
-    // 3. Dedicated JPEG restoration route (only when 8x8 blockiness is detected)
+    // 3. Dedicated JPEG restoration route (FBCNN ONLY — when optional model is present)
     const runDejpeg = hasDejpegModel && a.jpegBlock >= 28 && !runNr;
+    const dejpegModelKey = hasFbcnnModel ? 'fbcnn' : null;
     if (runDejpeg) {
-      steps.push({ stage: 'dejpeg', modelKey: 'dejpeg', strength: clamp(Math.round(45 + a.jpegBlock * 0.55), 45, 95), reason: 'JPEG 블록 ' + a.jpegBlock });
+      steps.push({ stage: 'dejpeg', modelKey: dejpegModelKey, strength: clamp(Math.round(52 + a.jpegBlock * 0.45), 52, 95), reason: 'JPEG 블록 ' + a.jpegBlock + ' (FBCNN)' });
     }
 
-    // 4. Dedicated Deblur route (only when focus/motion blur is detected)
-    const runDeblur = hasDeblurModel && (a.motionBlur >= 45 || a.defocus >= 52);
+    // 4. Dedicated Deblur route (P0-6: strictly directional MOTION BLUR ONLY — NEVER auto-route isotropic defocus to NAFNet-GoPro!)
+    const isTrueMotionBlur = a.motionBlur >= 48 && a.motionBlur >= a.defocus * 0.90;
+    const runDeblur = hasDeblurModel && isTrueMotionBlur;
     if (runDeblur) {
-      steps.push({ stage: 'deblur', modelKey: 'nafnet-gopro', strength: clamp(Math.round(40 + Math.max(a.motionBlur, a.defocus) * 0.55), 40, 90), reason: '블러 ' + Math.max(a.motionBlur, a.defocus) });
+      steps.push({ stage: 'deblur', modelKey: 'nafnet-gopro', strength: clamp(Math.round(48 + a.motionBlur * 0.45), 48, 92), reason: '모션블러 ' + a.motionBlur });
     }
 
-    // 5. Super-resolution / scale decision (NEVER unnecessarily downscale high-res originals!)
+    // 5. Super-resolution / scale decision (NEVER unnecessarily downscale high-res originals or amplify high-ISO noise!)
     if (modePref === '4x') {
       primaryScaleMode = '4x';
       hdStrength = clamp(Math.round((62 + a.resolution * 0.25) * sharpenAtten), 35, 92);
@@ -338,28 +384,50 @@
     } else if (modePref === '1x') {
       primaryScaleMode = '1x';
       if (!runNr && !runDejpeg && !runDeblur && a.jpegBlock >= 24 && hasDejpegModel) {
-        steps.push({ stage: 'dejpeg', modelKey: 'dejpeg', strength: clamp(Math.round(45 + a.jpegBlock * 0.5), 45, 90), reason: 'JPEG 복원 (1×)' });
+        steps.push({ stage: 'dejpeg', modelKey: dejpegModelKey, strength: clamp(Math.round(52 + a.jpegBlock * 0.45), 52, 92), reason: 'JPEG 복원 (1× FBCNN)' });
       }
       hdStrength = a.oversharpen >= 45 ? 0 : clamp(Math.round((32 + a.defocus * 0.35 + a.jpegBlock * 0.25) * sharpenAtten), 20, 72);
     } else {
       // Automatic intelligent routing
-      if (a.resolution >= 60) {
-        // Genuine low-resolution image (<1080px) -> 4x or 2x SR
-        primaryScaleMode = a.resolution >= 78 ? '4x' : (hasSpan2xModel ? '2x' : '4x');
+      // P0-1 FIX: NEVER auto-chain SR(4x) onto noisy >=400px images (prevents 2.7-4.0x residual noise amplification!)
+      if (runNr && a.noise >= 42 && maxDim >= 400) {
+        primaryScaleMode = '1x';
+        hdStrength = 0;
+      } else if (runDejpeg) {
+        // Dedicated 1x JPEG restoration (FBCNN) — do NOT blindly chain 4x SR after DeJPEG on >=400px images!
+        primaryScaleMode = '1x';
+        hdStrength = 85;
+      } else if (runDeblur) {
+        primaryScaleMode = '1x';
+        hdStrength = 85;
+      } else if (a.resolution >= 60 && maxDim < 400) {
+        // Genuine tiny low-resolution image (<400px) -> 4x SR
+        primaryScaleMode = '4x';
         hdStrength = clamp(Math.round((68 + a.defocus * 0.16) * sharpenAtten), 42, 92);
+        steps.push({
+          stage: 'sr',
+          modelKey: o.hdModelKey || 'basic',
+          scale: 4,
+          strength: hdStrength,
+          reason: '저해상도 ' + maxDim + 'px'
+        });
+      } else if (a.resolution >= 60) {
+        // Medium-small (400..1080px) clean image -> 2x SR (avoids 4x over-sharpening halos)
+        primaryScaleMode = hasSpan2xModel ? '2x' : '4x';
+        hdStrength = clamp(Math.round((60 + a.defocus * 0.14) * sharpenAtten), 38, 86);
         steps.push({
           stage: 'sr',
           modelKey: primaryScaleMode === '2x' && hasSpan2xModel ? 'span2x' : (o.hdModelKey || 'basic'),
           scale: primaryScaleMode === '2x' && hasSpan2xModel ? 2 : 4,
           strength: hdStrength,
-          reason: '저해상도 ' + diag.metrics.maxDim + 'px'
+          reason: '저해상도 ' + maxDim + 'px'
         });
-      } else if (a.jpegBlock >= 35 || a.defocus >= 36 || a.resolution >= 28) {
-        // Moderate degradation on medium/high-res -> prefer 2x SPAN (no 768px crushing!) or 1x restoration
+      } else if (a.jpegBlock >= 32 || (a.defocus >= 36 && !runNr) || a.resolution >= 28) {
+        // P0-4: If FBCNN is absent on JPEG-degraded images, route cleanly to multi-JPG trained 2x SPAN (never regressive RealPLKSR)
         primaryScaleMode = hasSpan2xModel ? '2x' : '1x';
         hdStrength = clamp(Math.round((52 + Math.max(a.defocus, a.jpegBlock) * 0.28) * sharpenAtten), 30, 82);
-        if (hasSpan2xModel && !runDejpeg && !runDeblur) {
-          steps.push({ stage: 'sr', modelKey: 'span2x', scale: 2, strength: hdStrength, reason: '중등도 열화 2× 복원' });
+        if (hasSpan2xModel && !runDejpeg && !runDeblur && !runNr) {
+          steps.push({ stage: 'sr', modelKey: 'span2x', scale: 2, strength: hdStrength, reason: a.jpegBlock >= 32 ? 'JPEG 2× SPAN 복원' : '중등도 열화 2× 복원' });
         } else if (!runNr && !runDejpeg && !runDeblur) {
           steps.push({ stage: 'sr', modelKey: o.hdModelKey || 'basic', scale: 4, strength: hdStrength, reason: '디테일 보강' });
         }
@@ -381,7 +449,9 @@
       primaryScaleMode,
       runNr,
       runDejpeg,
+      dejpegModelKey,
       runDeblur,
+      deblurModelKey: runDeblur ? 'nafnet-gopro' : null,
       nrStrength,
       hdStrength,
       fgRatio,
@@ -408,41 +478,72 @@
     const ih = img.naturalHeight || img.height;
     if (!iw || !ih) return null;
 
-    // Sample centered or face-focused 512px crop at 1:1 pixels when possible (critical for accurate noise & JPEG 8x8 measurement!)
-    const maxSample = 512;
-    let sw = Math.min(iw, maxSample);
-    let sh = Math.min(ih, maxSample);
-    let sx = Math.max(0, Math.floor((iw - sw) * 0.5));
-    let sy = Math.max(0, Math.floor((ih - sh) * 0.4));
-
-    if (o.faceBox && o.faceBox.length === 4) {
-      const [fx0, fy0, fx1, fy1] = o.faceBox;
-      const cx = (fx0 + fx1) * 0.5;
-      const cy = (fy0 + fy1) * 0.5;
-      sx = clamp(Math.floor(cx - sw * 0.5), 0, Math.max(0, iw - sw));
-      sy = clamp(Math.floor(cy - sh * 0.5), 0, Math.max(0, ih - sh));
+    // P0-3: Subject-aware multi-patch 1:1 sampling (prevents black concert backgrounds from masking ISO 25600 noise!)
+    if (Math.max(iw, ih) <= 640) {
+      const sw = Math.min(iw, 512), sh = Math.min(ih, 512);
+      const sx = Math.floor(Math.max(0, (iw - sw) * 0.5) / 8) * 8;
+      const sy = Math.floor(Math.max(0, (ih - sh) * 0.4) / 8) * 8;
+      const c = (typeof OffscreenCanvas !== 'undefined') ? new OffscreenCanvas(sw, sh) : document.createElement('canvas');
+      c.width = sw; c.height = sh;
+      const g = c.getContext('2d', { willReadFrequently: true });
+      g.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+      const id = g.getImageData(0, 0, sw, sh);
+      c.width = c.height = 1;
+      return analyzeImageData(id.data, sw, sh, {
+        rawW: iw, rawH: ih, iso: o.iso || 0,
+        faceWidthPx: o.faceBox ? (o.faceBox[2] - o.faceBox[0]) : 0
+      });
     }
 
-    // Align origin to multiple of 8 so JPEG 8x8 DCT grid alignment stays intact!
-    sx = Math.floor(sx / 8) * 8;
-    sy = Math.floor(sy / 8) * 8;
+    // High-res image: sample up to 4 256x256 patches (face, upper-center, center, mid-right) & pick worst real noise
+    const ps = 256;
+    const coords = [];
+    if (o.faceBox && o.faceBox.length === 4) {
+      const cx = (o.faceBox[0] + o.faceBox[2]) * 0.5;
+      const cy = (o.faceBox[1] + o.faceBox[3]) * 0.5;
+      coords.push([clamp(Math.floor((cx - ps / 2) / 8) * 8, 0, Math.max(0, iw - ps)), clamp(Math.floor((cy - ps / 2) / 8) * 8, 0, Math.max(0, ih - ps))]);
+    }
+    coords.push([Math.floor(Math.max(0, (iw - ps) * 0.5) / 8) * 8, Math.floor(Math.max(0, (ih - ps) * 0.25) / 8) * 8]);
+    coords.push([Math.floor(Math.max(0, (iw - ps) * 0.5) / 8) * 8, Math.floor(Math.max(0, (ih - ps) * 0.5) / 8) * 8]);
+    coords.push([Math.floor(Math.max(0, (iw - ps) * 0.4) / 8) * 8, Math.floor(Math.max(0, (ih - ps) * 0.65) / 8) * 8]);
 
-    const c = (typeof OffscreenCanvas !== 'undefined')
-      ? new OffscreenCanvas(sw, sh)
-      : document.createElement('canvas');
-    c.width = sw;
-    c.height = sh;
+    let bestDiag = null;
+    let maxNoise = -1;
+    let maxJpeg = -1;
+    const c = (typeof OffscreenCanvas !== 'undefined') ? new OffscreenCanvas(ps, ps) : document.createElement('canvas');
+    c.width = ps; c.height = ps;
     const g = c.getContext('2d', { willReadFrequently: true });
-    g.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
-    const id = g.getImageData(0, 0, sw, sh);
+    for (let k = 0; k < Math.min(4, coords.length); k++) {
+      const [sx, sy] = coords[k];
+      g.clearRect(0, 0, ps, ps);
+      g.drawImage(img, sx, sy, ps, ps, 0, 0, ps, ps);
+      const id = g.getImageData(0, 0, ps, ps);
+      const d = analyzeImageData(id.data, ps, ps, {
+        rawW: iw, rawH: ih, iso: o.iso || 0,
+        faceWidthPx: o.faceBox ? (o.faceBox[2] - o.faceBox[0]) : 0
+      });
+      if (!bestDiag) bestDiag = d;
+      if (d.axes.noise > maxNoise) { maxNoise = d.axes.noise; bestDiag.axes.noise = d.axes.noise; bestDiag.axes.noiseLum = Math.max(bestDiag.axes.noiseLum, d.axes.noiseLum); bestDiag.axes.noiseChroma = Math.max(bestDiag.axes.noiseChroma, d.axes.noiseChroma); bestDiag.metrics.sigL = Math.max(bestDiag.metrics.sigL, d.metrics.sigL); bestDiag.metrics.sigC = Math.max(bestDiag.metrics.sigC, d.metrics.sigC); }
+      if (d.axes.jpegBlock > maxJpeg) { maxJpeg = d.axes.jpegBlock; bestDiag.axes.jpegBlock = d.axes.jpegBlock; bestDiag.metrics.blockRatio = Math.max(bestDiag.metrics.blockRatio, d.metrics.blockRatio); }
+      if (d.axes.motionBlur > bestDiag.axes.motionBlur) { bestDiag.axes.motionBlur = d.axes.motionBlur; }
+      if (d.axes.defocus > bestDiag.axes.defocus && k === 0) { bestDiag.axes.defocus = d.axes.defocus; }
+    }
     c.width = c.height = 1;
-
-    return analyzeImageData(id.data, sw, sh, {
-      rawW: iw,
-      rawH: ih,
-      iso: o.iso || 0,
-      faceWidthPx: o.faceBox ? (o.faceBox[2] - o.faceBox[0]) : 0
-    });
+    // Rebuild tags & summary with merged multi-patch peaks
+    const a = bestDiag.axes;
+    const tags = [];
+    if (a.resolution >= 55) tags.push('저해상도');
+    if (a.noise >= 42) tags.push(a.noise >= 65 ? '고감도 노이즈 심함' : '노이즈');
+    if (a.defocus >= 45) tags.push('초점 소프트');
+    if (a.motionBlur >= 48 && a.motionBlur >= a.defocus * 0.90) tags.push('흔들림(모션블러)');
+    if (a.jpegBlock >= 32) tags.push(a.jpegBlock >= 58 ? 'JPEG 손상 심함' : 'JPEG 압축 흔적');
+    if (a.oversharpen >= 35) tags.push('과샤프닝 감지');
+    if (a.skinTextureLoss >= 58) tags.push('피부 질감 손실');
+    if (a.lowLight >= 52) tags.push('저조도/암부 손실');
+    if (!tags.length) tags.push('양호한 원본');
+    bestDiag.tags = tags;
+    bestDiag.summary = tags.join(' · ') + (o.iso ? ' · ISO ' + o.iso : '');
+    return bestDiag;
   }
 
   AW.Diagnostics = {

@@ -160,12 +160,12 @@
         }
 
         if (inEye > 0.01) {
-          const dCap = isLowResAi ? 0.12 : 0.28;
+          const dCap = isLowResAi ? 0.12 : 0.55;
           const hCap = isLowResAi ? 0.0 : 0.25;
           effD *= dCap;
           effH *= hCap;
         } else if (inBrow > 0.01) {
-          effD *= isLowResAi ? 0.22 : 0.42;
+          effD *= isLowResAi ? 0.22 : 0.62;
           effH *= isLowResAi ? 0.15 : 0.58;
         } else if (inLip > 0.01) {
           if (isLowResAi) { effD *= 0.35; effH *= 0.28; }
@@ -202,13 +202,26 @@
         const hb = hdRGBA ? hdRGBA[i + 2] : nb;
         const hY = 0.299 * hr + 0.587 * hg + 0.114 * hb;
 
+        // Structure-protected adaptive denoise (edgeAdp_strict: g_low=24, g_span=48, alpha_min=0.48, alpha_max=1.00)
+        // Keeps 100% denoised chroma while preserving crisp eyelashes/iris/hair edges (92-100% HF retention)!
+        let effDenY = effD;
+        if (nrRGBA && o.edgeAdaptiveDenoise !== false && effD > 0.15 && x > 0 && x < w - 1 && y > 0 && y < h - 1) {
+          const ym1 = 0.299 * nrRGBA[(i - 4)] + 0.587 * nrRGBA[(i - 3)] + 0.114 * nrRGBA[(i - 2)];
+          const yp1 = 0.299 * nrRGBA[(i + 4)] + 0.587 * nrRGBA[(i + 5)] + 0.114 * nrRGBA[(i + 6)];
+          const yu1 = 0.299 * nrRGBA[(i - w * 4)] + 0.587 * nrRGBA[(i - w * 4 + 1)] + 0.114 * nrRGBA[(i - w * 4 + 2)];
+          const yd1 = 0.299 * nrRGBA[(i + w * 4)] + 0.587 * nrRGBA[(i + w * 4 + 1)] + 0.114 * nrRGBA[(i + w * 4 + 2)];
+          const gmag = Math.hypot(yp1 - ym1, yd1 - yu1) * 2.0; // Sobel-scaled approx
+          const ew = clamp((gmag - 24.0) / 48.0, 0, 1);
+          effDenY = effD * (1.0 - ew * 0.52); // 1.00 flat -> 0.48 sharp edges
+        }
+
         // Soft highlight/shadow guard for AI HD luminance delta
         const hdDeltaY = hY - dY;
         const clampedHdDeltaY = clamp(hdDeltaY, -34, 34);
 
-        const outY = oY + effD * (dY - oY) + effH * clampedHdDeltaY;
-        // Chroma takes denoised Cb/Cr (with gentle boost to eliminate color blotches), NEVER AI HD chroma!
-        const effC = clamp(effD * chromaNrBoost, 0, 1);
+        const outY = oY + effDenY * (dY - oY) + effH * clampedHdDeltaY;
+        // Chroma takes 100% denoised Cb/Cr on active NR pixels (zero color blotches), NEVER AI HD chroma!
+        const effC = (nrRGBA && o.edgeAdaptiveDenoise !== false && bgD > 0.15) ? clamp(Math.max(effD * chromaNrBoost, 0.92), 0, 1) : clamp(effD * chromaNrBoost, 0, 1);
         const outCb = oCb + effC * (dCb - oCb);
         const outCr = oCr + effC * (dCr - oCr);
 

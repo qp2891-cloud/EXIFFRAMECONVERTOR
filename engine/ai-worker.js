@@ -209,8 +209,9 @@ async function ensureSession(modelKey, absUrl, baseHref, forceProvider, jobId, c
 async function runTiledInference(msg) {
   const {
     jobId, modelKey, modelUrl, baseHref, scale, fixedHW, alignTo, heavy,
-    isMob, srcW, srcH, srcRGBA, usePreLift, tileSizeOverride, customBytes, maxSessions
+    isMob, srcW, srcH, srcRGBA, usePreLift, tileSizeOverride, customBytes, maxSessions, inputRange
   } = msg;
+  const isNegOneToOne = Array.isArray(inputRange) && inputRange[0] === -1 && inputRange[1] === 1;
 
   if (maxSessions) _maxSessions = Math.max(1, maxSessions);
   const T = self.AWEngine.Tiling;
@@ -288,13 +289,13 @@ async function runTiledInference(msg) {
         const si = (sOff + gx) * 4;
         const di = rOff + x;
         if (preLut) {
-          input[di] = preLut[srcData[si]];
-          input[plane + di] = preLut[srcData[si + 1]];
-          input[2 * plane + di] = preLut[srcData[si + 2]];
+          input[di] = isNegOneToOne ? preLut[srcData[si]] * 2 - 1 : preLut[srcData[si]];
+          input[plane + di] = isNegOneToOne ? preLut[srcData[si + 1]] * 2 - 1 : preLut[srcData[si + 1]];
+          input[2 * plane + di] = isNegOneToOne ? preLut[srcData[si + 2]] * 2 - 1 : preLut[srcData[si + 2]];
         } else {
-          input[di] = srcData[si] / 255;
-          input[plane + di] = srcData[si + 1] / 255;
-          input[2 * plane + di] = srcData[si + 2] / 255;
+          input[di] = isNegOneToOne ? (srcData[si] / 127.5 - 1) : (srcData[si] / 255);
+          input[plane + di] = isNegOneToOne ? (srcData[si + 1] / 127.5 - 1) : (srcData[si + 1] / 255);
+          input[2 * plane + di] = isNegOneToOne ? (srcData[si + 2] / 127.5 - 1) : (srcData[si + 2] / 255);
         }
       }
     }
@@ -321,8 +322,14 @@ async function runTiledInference(msg) {
       }
       if (bad) throw new Error('비유한(NaN/Inf) 출력 감지');
 
+      let odNorm = od;
+      if (isNegOneToOne) {
+        odNorm = new Float32Array(od.length);
+        for (let k = 0; k < od.length; k++) odNorm[k] = od[k] * 0.5 + 0.5;
+      }
+
       acc.addTileNCHW(
-        od, oTile,
+        odNorm, oTile,
         tile.tx0 * s, tile.ty0 * s,
         tile.validW * s, tile.validH * s,
         plan.overlap * s, tile.edgeFlags, invLut
