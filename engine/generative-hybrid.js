@@ -1,18 +1,17 @@
-/* Aperture World Portrait HD — Experimental Hybrid ROI Generative Portrait Engine (Phase 5)
+/* Aperture World Portrait HD — Experimental Hybrid ROI Generative Portrait Engine (Phase 5/8/9)
  *
  * IMPORTANT:
  *  - Strictly OPT-IN (OFF by default). Never alters the default real-restoration pipeline.
  *  - All synthesized pixels are explicitly labeled "추정 디테일 (생성형)" — NOT recovered optical ground truth.
  *  - Uses ONLY Apache-2.0 RestoreFormer++ (int8w 74.4 MB / fp16w 147.5 MB, [-1, 1] input)
- *    via either:
+ *    and optional 2-stage CC-BY-4.0 2x NomosUni SPAN SR (512->1024px on Local GPU Backend), via:
  *      (B) Browser High-Quality Mode: Web Worker (WebGPU -> WASM fallback), 512x512 aligned face ROI
- *      (C) Optional Local HQ Backend: http://127.0.0.1:8799 (100% localhost, zero cloud upload)
+ *      (C) Optional Local GPU Backend: http://127.0.0.1:8799 (DirectML/CUDA/CPU, zero cloud upload)
  *
- * Fusion Strategy: part_confidence_adaptive (Phase 4 benchmark winner)
- *   - 5-point canonical FFHQ-512 similarity transform (4-DOF) from MediaPipe 478-pt landmarks
- *   - Multi-scale frequency separation in YCrCb (low-freq strictly faithful to base; high-freq detail injected)
- *   - Anatomical confidence map: high on eyes/lashes/brows/lips, conservative on skin (preserves pores & moles),
- *     pupil core protected, glasses/edge-erase consistency gate.
+ * Fusion Strategy: Phase 8 8-Region Anatomical Hue-Locked Fusion (engine/portrait-hd-fusion.js)
+ *   - Supports 3 profiles: Natural | Portrait HD | Ultra HD + 8 manual per-region sliders
+ *   - Falls back cleanly to legacy Phase 4 fuseAdaptive512 if PortraitHdFusion is absent.
+ *   - Caches raw generative ROIs so switching profiles/sliders re-fuses in <40ms without re-running ONNX!
  *
  * Exposes globalThis.AWEngine.GenerativeHybrid
  */
@@ -215,13 +214,19 @@
     }
   }
 
-  async function restoreFaceViaLocalBackend(canvas512, modelKey, baseUrl) {
+  async function restoreFaceViaLocalBackend(canvas512, opts, baseUrl) {
+    const o = typeof opts === 'string' ? { model: opts } : (opts || {});
     const url = (baseUrl || DEFAULT_LOCAL_BACKEND).replace(/\/$/, '') + '/restore_face';
     const b64 = canvas512.toDataURL('image/png');
     const r = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ image_b64: b64, model: modelKey || 'rfpp_int8w' })
+      body: JSON.stringify({
+        image_b64: b64,
+        model: o.model || 'rfpp_int8w',
+        two_stage_sr: !!o.twoStageSr,
+        fuse: false
+      })
     });
     if (!r.ok) throw new Error('Local HQ backend HTTP ' + r.status);
     const data = await r.json();
@@ -229,16 +234,79 @@
     const img = new Image();
     img.src = data.image_b64;
     await img.decode();
+    const outSz = data.out_size || img.naturalWidth || 512;
     const outCv = document.createElement('canvas');
-    outCv.width = 512; outCv.height = 512;
+    outCv.width = outSz; outCv.height = outSz;
     const og = outCv.getContext('2d', { willReadFrequently: true });
-    og.drawImage(img, 0, 0, 512, 512);
-    return { rgba: og.getImageData(0, 0, 512, 512).data, provider: 'local-backend', ms: data.ms, model: data.model };
+    og.drawImage(img, 0, 0, outSz, outSz);
+    return {
+      rgba: og.getImageData(0, 0, outSz, outSz).data,
+      outSize: outSz,
+      provider: 'local-backend',
+      activeEp: data.provider || 'local',
+      twoStageSr: !!data.two_stage_sr,
+      ms: data.ms,
+      model: data.model,
+      licenseWarning: data.license_warning || ''
+    };
+  }
+
+  /**
+   * Re-fuses cached raw face ROIs onto a fresh clone of srcCanvas instantaneously (<40ms/face, no ONNX re-run!).
+   */
+  function refuseCachedFaces(srcCanvas, rawFaces, opts) {
+    const o = opts || {};
+    const iw = srcCanvas.width, ih = srcCanvas.height;
+    const outCv = document.createElement('canvas');
+    outCv.width = iw; outCv.height = ih;
+    const outCtx = outCv.getContext('2d', { willReadFrequently: true });
+    outCtx.drawImage(srcCanvas, 0, 0);
+
+    const PHF = AW.PortraitHdFusion;
+    const profileKey = o.profile || 'portrait_hd';
+    const overrides = o.overrides || null;
+    const strength01 = clamp(o.strength01 ?? 1.0, 0, 1);
+    const stats = [];
+
+    for (const f of (rawFaces || [])) {
+      const sz = f.outSize || 512;
+      let fusedRGBA;
+      let fMeta = { profile: profileKey, yawRatio: 0, poseGate: 1, estimatedDetail: true };
+      if (PHF && typeof PHF.fuseAnatomical === 'function') {
+        const res = PHF.fuseAnatomical(f.baseRGBA, f.genRGBA, sz, profileKey, overrides, f.kps5);
+        fusedRGBA = res.rgba;
+        fMeta = res.meta;
+      } else {
+        // Legacy fallback strictly for 512px if PortraitHdFusion isn't loaded
+        const b512 = sz === 512 ? f.baseRGBA : f.baseRGBA512;
+        const g512 = sz === 512 ? f.genRGBA : f.genRGBA512;
+        fusedRGBA = fuseAdaptive512(b512, g512, strength01);
+      }
+
+      const fCv = document.createElement('canvas');
+      fCv.width = sz; fCv.height = sz;
+      fCv.getContext('2d').putImageData(new ImageData(fusedRGBA, sz, sz), 0, 0);
+
+      // Scale inverse transform back cleanly from sz (512 or 1024) -> native srcCanvas coords
+      const sc = sz / 512;
+      const Minv = f.Minv;
+      outCtx.save();
+      outCtx.globalAlpha = strength01;
+      outCtx.imageSmoothingEnabled = true;
+      outCtx.imageSmoothingQuality = 'high';
+      outCtx.setTransform(Minv.a / sc, Minv.b / sc, -Minv.b / sc, Minv.a / sc, Minv.tx, Minv.ty);
+      outCtx.drawImage(fCv, 0, 0);
+      outCtx.restore();
+      fCv.width = fCv.height = 1;
+
+      stats.push(Object.assign({}, f.stat, fMeta, { outSize: sz }));
+    }
+    return { canvas: outCv, facesProcessed: stats.length, stats, estimatedDetail: true };
   }
 
   /**
    * Executes full ROI hybrid generative detail pass onto targetCanvas (mutates a clone and returns it).
-   * opts: { landmarksList, strength01, modelUrl, backendMode: 'auto'|'browser'|'local', localBackendUrl }
+   * opts: { landmarksList, strength01, profile, overrides, modelUrl, localModelKey, twoStageSr, backendMode: 'auto'|'browser'|'local', localBackendUrl }
    */
   async function applyToCanvas(srcCanvas, opts) {
     const o = opts || {};
@@ -248,20 +316,16 @@
       throw new Error('검출된 얼굴 랜드마크가 없습니다 (생성형 ROI 적용 생략)');
     }
 
-    const outCv = document.createElement('canvas');
-    outCv.width = iw; outCv.height = ih;
-    const outCtx = outCv.getContext('2d', { willReadFrequently: true });
-    outCtx.drawImage(srcCanvas, 0, 0);
-
     const backendPref = o.backendMode || 'auto';
     let useLocal = false;
+    let healthInfo = null;
     if (backendPref === 'local' || backendPref === 'auto') {
-      const h = await probeLocalBackend(o.localBackendUrl);
-      if (h && h.ok && Array.isArray(h.models) && h.models.length > 0) useLocal = true;
+      healthInfo = await probeLocalBackend(o.localBackendUrl);
+      if (healthInfo && healthInfo.ok && Array.isArray(healthInfo.models) && healthInfo.models.length > 0) useLocal = true;
       else if (backendPref === 'local') throw new Error('로컬 고품질 백엔드(127.0.0.1:8799)에 연결할 수 없습니다.');
     }
 
-    const stats = [];
+    const rawFaces = [];
     for (let fIdx = 0; fIdx < Math.min(4, lms.length); fIdx++) {
       const kps = extract5PtsFromMediaPipe(lms[fIdx], iw, ih);
       if (!kps) continue;
@@ -277,11 +341,14 @@
       rg.setTransform(M.a, M.b, -M.b, M.a, M.tx, M.ty);
       rg.drawImage(srcCanvas, 0, 0);
       rg.setTransform(1, 0, 0, 1, 0, 0);
-      const baseRGBA = rg.getImageData(0, 0, 512, 512).data;
+      const base512RGBA = rg.getImageData(0, 0, 512, 512).data;
 
       let genRes;
       if (useLocal) {
-        genRes = await restoreFaceViaLocalBackend(roiCv, o.localModelKey || 'rfpp_int8w', o.localBackendUrl);
+        genRes = await restoreFaceViaLocalBackend(roiCv, {
+          model: o.localModelKey || 'rfpp_int8w',
+          twoStageSr: !!o.twoStageSr
+        }, o.localBackendUrl);
       } else {
         if (!AW.AiClient?.canUseWorker?.()) throw new Error('브라우저 Web Worker를 사용할 수 없습니다.');
         const mUrl = o.modelUrl || './ai-models/optional/restoreformer_pp_int8w.onnx';
@@ -296,30 +363,61 @@
           isMob: false,
           srcW: 512,
           srcH: 512,
-          srcRGBA: baseRGBA
+          srcRGBA: base512RGBA
         }, o.onProgress);
-        genRes = { rgba: new Uint8ClampedArray(wRes.outRGBA), provider: wRes.provider, ms: wRes.ms, model: 'restoreformer_pp' };
+        genRes = {
+          rgba: new Uint8ClampedArray(wRes.outRGBA),
+          outSize: 512,
+          provider: wRes.provider,
+          activeEp: wRes.provider,
+          twoStageSr: false,
+          ms: wRes.ms,
+          model: 'restoreformer_pp'
+        };
       }
 
-      const fusedRGBA = fuseAdaptive512(baseRGBA, genRes.rgba, o.strength01 ?? 0.85);
-      const fCv = document.createElement('canvas');
-      fCv.width = 512; fCv.height = 512;
-      fCv.getContext('2d').putImageData(new ImageData(fusedRGBA, 512, 512), 0, 0);
+      // If local backend returned 1024x1024 (two-stage SR), sample native base at 1024x1024 for crisp fusion!
+      const outSz = genRes.outSize || 512;
+      let baseForFusion = base512RGBA;
+      if (outSz !== 512) {
+        const sc = outSz / 512;
+        const hiCv = document.createElement('canvas');
+        hiCv.width = outSz; hiCv.height = outSz;
+        const hg = hiCv.getContext('2d', { willReadFrequently: true });
+        hg.imageSmoothingEnabled = true;
+        hg.imageSmoothingQuality = 'high';
+        hg.setTransform(M.a * sc, M.b * sc, -M.b * sc, M.a * sc, M.tx * sc, M.ty * sc);
+        hg.drawImage(srcCanvas, 0, 0);
+        hg.setTransform(1, 0, 0, 1, 0, 0);
+        baseForFusion = hg.getImageData(0, 0, outSz, outSz).data;
+        hiCv.width = hiCv.height = 1;
+      }
 
-      // Inverse warp back onto full-resolution output canvas (feathered oval alpha stored in fusedRGBA A channel!)
-      outCtx.save();
-      outCtx.imageSmoothingEnabled = true;
-      outCtx.imageSmoothingQuality = 'high';
-      outCtx.setTransform(Minv.a, Minv.b, -Minv.b, Minv.a, Minv.tx, Minv.ty);
-      outCtx.drawImage(fCv, 0, 0);
-      outCtx.restore();
-
+      rawFaces.push({
+        kps5: kps,
+        Minv,
+        outSize: outSz,
+        baseRGBA: baseForFusion,
+        genRGBA: genRes.rgba,
+        baseRGBA512: base512RGBA,
+        genRGBA512: outSz === 512 ? genRes.rgba : null,
+        stat: {
+          face: fIdx,
+          provider: genRes.provider,
+          activeEp: genRes.activeEp,
+          model: genRes.model,
+          twoStageSr: genRes.twoStageSr,
+          ms: genRes.ms,
+          licenseWarning: genRes.licenseWarning || ''
+        }
+      });
       roiCv.width = roiCv.height = 1;
-      fCv.width = fCv.height = 1;
-      stats.push({ face: fIdx, provider: genRes.provider, model: genRes.model, ms: genRes.ms });
     }
 
-    return { canvas: outCv, facesProcessed: stats.length, stats, estimatedDetail: true };
+    const fused = refuseCachedFaces(srcCanvas, rawFaces, o);
+    fused.rawFaces = rawFaces;
+    fused.health = healthInfo;
+    return fused;
   }
 
   AW.GenerativeHybrid = {
@@ -329,6 +427,7 @@
     estimateSimilarityTransform,
     invertSimilarity,
     fuseAdaptive512,
+    refuseCachedFaces,
     probeLocalBackend,
     applyToCanvas
   };

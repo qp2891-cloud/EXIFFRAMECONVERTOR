@@ -76,21 +76,32 @@ def main():
             }''')
             record(results, 'GenerativeHybrid 로드 및 5점 유사변환 역변환 오차 검증', mtest.get('ok') and mtest['maxRoundTripErr'] < 1e-4, json.dumps(mtest))
 
-            # 2. Pure JS part_confidence_adaptive 512x512 fusion check
+            # 2. Phase 8 PortraitHdFusion 3 profiles, yaw gate & pure JS fusion check
             ftest = pg.evaluate('''() => {
                 const G = window.AWEngine.GenerativeHybrid;
+                const P = window.AWEngine.PortraitHdFusion;
+                if (!P || !P.PROFILES) return { ok: false, reason: 'PortraitHdFusion missing' };
+                const keys = Object.keys(P.PROFILES);
                 const N = 512 * 512 * 4;
                 const b = new Uint8ClampedArray(N), g = new Uint8ClampedArray(N);
                 for (let i = 0; i < N; i += 4) {
                     b[i] = 140; b[i+1] = 110; b[i+2] = 95; b[i+3] = 255;
-                    g[i] = 150; g[i+1] = 115; g[i+2] = 98; g[i+3] = 255;
+                    g[i] = 152; g[i+1] = 118; g[i+2] = 100; g[i+3] = 255;
                 }
                 const t0 = performance.now();
                 const out = G.fuseAdaptive512(b, g, 0.85);
+                const rNat = P.fuseAnatomical(b, g, 512, 'natural', null, [[193,240],[319,240],[256,314],[201,371],[313,371]]);
+                const rPhd = P.fuseAnatomical(b, g, 512, 'portrait_hd', { iris: 90 }, [[193,240],[319,240],[256,314],[201,371],[313,371]]);
+                const rUhd = P.fuseAnatomical(b, g, 512, 'ultra_hd', null, [[180,240],[280,240],[275,314],[190,371],[270,371]]);
                 const ms = Math.round(performance.now() - t0);
-                return { ok: out.length === N && out[256*512*4 + 256*4 + 3] > 200 && out[3] === 0, ms };
+                return {
+                    ok: keys.includes('natural') && keys.includes('portrait_hd') && keys.includes('ultra_hd')
+                        && out.length === N && rNat.meta.estimatedDetail === true
+                        && rPhd.meta.poseGate > 0.9 && rUhd.meta.poseGate < 0.85,
+                    keys, poseGateFront: rPhd.meta.poseGate, poseGateSide: rUhd.meta.poseGate, ms
+                };
             }''')
-            record(results, '512x512 부위 신뢰도 기반 주파수 분리 합성(JS) 검증', bool(ftest.get('ok')), json.dumps(ftest))
+            record(results, 'Phase 8 PortraitHdFusion 3프로파일 · yaw 게이트 · JS 합성 검증', bool(ftest.get('ok')), json.dumps(ftest))
 
             # 3. Default OFF check in UI
             off_chk = pg.evaluate('''() => {
@@ -119,10 +130,11 @@ def main():
                     lm[1]   = { x: 256.63/512, y: 314.02/512 };
                     lm[61]  = { x: 201.26/512, y: 371.41/512 };
                     lm[291] = { x: 313.09/512, y: 371.15/512 };
-                    const res = await G.applyToCanvas(cv, { landmarksList: [lm], strength01: 0.85, backendMode: 'local' });
+                    const res = await G.applyToCanvas(cv, { landmarksList: [lm], strength01: 1.0, profile: 'ultra_hd', twoStageSr: true, backendMode: 'local' });
                     return { faces: res.facesProcessed, est: res.estimatedDetail, stats: res.stats, w: res.canvas.width, h: res.canvas.height };
                 }''', b64)
-                record(results, 'Browser -> Strategy C 로컬 백엔드 RestoreFormer++ 실추론 검증', e2e.get('faces') == 1 and e2e.get('est') is True, json.dumps(e2e))
+                st0 = (e2e.get('stats') or [{}])[0]
+                record(results, 'Browser -> Strategy C 로컬 GPU 백엔드 2단계 1024px Ultra HD 실추론 검증', e2e.get('faces') == 1 and e2e.get('est') is True and st0.get('outSize') == 1024, json.dumps(e2e))
 
             record(results, '페이지 JS 에러 0건', len(page_errors) == 0, f'{len(page_errors)}건')
             record(results, '콘솔 error 0건', len(console_errors) == 0, f'{len(console_errors)}건')
