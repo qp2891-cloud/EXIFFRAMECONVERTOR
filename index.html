@@ -849,18 +849,13 @@ body.culling.cull-grid #cullWorkspace{grid-template-rows:minmax(0,1fr)}
 .awAdminRankRow{display:grid;grid-template-columns:110px 1fr 44px;align-items:center;gap:8px;font-size:.78rem}
 .awAdminRankTrack{height:8px;border-radius:999px;background:var(--bg);border:1px solid var(--hair);overflow:hidden}
 .awAdminRankFill{height:100%;border-radius:999px;background:var(--accent)}
-.aiProCard{border:1px solid var(--hair);border-radius:12px;padding:10px 11px;margin-bottom:10px;background:color-mix(in srgb,var(--card) 92%,var(--accent) 8%)}
-.aiProHead{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.aiProTitle{font-size:.82rem;font-weight:700;display:flex;align-items:center;gap:5px}
-.aiProToggle{display:inline-flex;align-items:center;gap:6px;font-size:.75rem;font-weight:600;cursor:pointer;user-select:none}
-.aiProToggle input{width:16px;height:16px;accent-color:var(--accent);cursor:pointer}
-.aiProMeta{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-top:6px}
-.aiProPill{font-size:.71rem;font-weight:600;padding:2px 8px;border-radius:999px;font-variant-numeric:tabular-nums}
-.aiProPill.ok{background:rgba(52,211,153,.15);color:#34d399}
-.aiProPill.warn{background:rgba(250,204,21,.16);color:#facc15}
-.aiProPill.off{background:rgba(148,163,184,.16);color:var(--muted)}
-.aiProHint{font-size:.71rem;color:var(--muted);line-height:1.45;margin-top:5px}
-.aiProDiag{margin-top:6px;padding:7px 9px;border-radius:8px;background:rgba(59,130,246,.12);border:1px solid rgba(59,130,246,.28);font-size:.74rem;line-height:1.45;color:var(--text)}
+.aiOnnxRow{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 9px;margin:6px 0;border-radius:10px;border:1px solid var(--hair);background:color-mix(in srgb,var(--card) 93%,var(--accent) 7%)}
+.aiOnnxRow label{display:flex;align-items:center;gap:6px;font-size:.76rem;font-weight:600;cursor:pointer;user-select:none}
+.aiOnnxRow input[type=checkbox]{width:15px;height:15px;accent-color:var(--accent);cursor:pointer}
+.aiOnnxPill{font-size:.68rem;font-weight:600;padding:2px 7px;border-radius:999px;white-space:nowrap}
+.aiOnnxPill.ok{background:rgba(52,211,153,.15);color:#34d399}
+.aiOnnxPill.dl{background:rgba(59,130,246,.18);color:#60a5fa}
+.aiOnnxPill.off{background:rgba(148,163,184,.16);color:var(--muted)}
 .awAdminPinBox{display:flex;flex-direction:column;gap:10px;padding:6px 2px}
 .awAdminPinBox input{width:100%;height:42px;text-align:center;font-size:1.15rem;letter-spacing:.3em;border-radius:10px;border:1px solid var(--hair);background:var(--bg);color:var(--text)}
 
@@ -6614,7 +6609,7 @@ function openSettingsDialog(){
     '<button type="button" class="btn" data-set-act="openHelp">사용법·단축키</button>'+
     '<button type="button" class="btn" data-set-act="resetSettings">설정 초기화</button>'+
    '</div>'+
-   '<div id="awVerTap" style="text-align:center;font-size:11px;color:var(--muted);opacity:.62;margin-top:10px;padding:4px 0;user-select:none;cursor:default">Aperture World · Portrait HD v1.8</div>'
+   '<div id="awVerTap" style="text-align:center;font-size:11px;color:var(--muted);opacity:.62;margin-top:10px;padding:4px 0;user-select:none;cursor:default">Aperture World · Portrait HD v1.9</div>'
   );
  show('settingsbox','앱 설정',bodyHtml);
  {
@@ -6680,7 +6675,7 @@ function openSettingsDialog(){
 }
 // === Anonymous Usage Analytics & Hidden Admin Stats Dashboard ===
 const _AW_TRACK_ALLOW=new Set(['quickRun','cmOpen','cmAdd','aiFusionRun','aiHdRun','aiNrFull','cull','cullSendToQuick','cullSendToGrade','export','aiFaceShadow','aiSkinRetouch','aiAutoStageLight','aiRedEye','aiSegBokeh','single','collage','convert','pdf','gif','studio']);
-const _AW_FEAT_LABELS={quickRun:'딸깍 보정',aiProGrade:'고급 AI 진단',cmOpen:'레퍼런스 불러오기',cmAdd:'레퍼런스 추가',aiFusionRun:'AI 노이즈·HD 통합',aiHdRun:'AI HD 복원',aiNrFull:'AI 디노이즈',cull:'사진 선별기',cullSendToQuick:'선별→딸깍 보정',cullSendToGrade:'선별→일반 보정',export:'저장 / 내보내기',aiFaceShadow:'얼굴 그림자 제거',aiSkinRetouch:'AI 피부결 보정',aiAutoStageLight:'무대 조명 제거',aiRedEye:'적목·눈 보정',aiSegBokeh:'배경 아웃포커싱',single:'단일 프레임',collage:'콜라주',convert:'이미지 변환',pdf:'PDF 도구',gif:'GIF / 영상',studio:'로고 무비'};
+const _AW_FEAT_LABELS={quickRun:'딸깍 보정',cmOpen:'레퍼런스 불러오기',cmAdd:'레퍼런스 추가',aiFusionRun:'AI 노이즈·HD 통합',aiHdRun:'AI HD 복원',aiNrFull:'AI 디노이즈',cull:'사진 선별기',cullSendToQuick:'선별→딸깍 보정',cullSendToGrade:'선별→일반 보정',export:'저장 / 내보내기',aiFaceShadow:'얼굴 그림자 제거',aiSkinRetouch:'AI 피부결 보정',aiAutoStageLight:'무대 조명 제거',aiRedEye:'적목·눈 보정',aiSegBokeh:'배경 아웃포커싱',single:'단일 프레임',collage:'콜라주',convert:'이미지 변환',pdf:'PDF 도구',gif:'GIF / 영상',studio:'로고 무비'};
 const _AW_LOCAL_HASH='863fee92546dba04474d686036a3ab7b9d96681ca4350a46d7c516c52ccd4850';
 function _awAnonCid(){
  try{
@@ -6723,168 +6718,6 @@ function awTrack(ev){
  }catch{}
 }
 setTimeout(()=>awTrack('visit'),600);
-
-const AI_PRO={
- enabled:false,loaded:false,busy:false,hasAiBinding:false,available:false,
- globalUsed:0,globalLimit:200,globalRemaining:200,
- userUsed:0,userLimit:15,userRemaining:15,
- resetLabel:'매일 오전 9시 초기화',lastSummary:'',lastMode:''
-};
-function _applyAiQuotaData(q){
- if(!q||typeof q!=='object')return;
- AI_PRO.loaded=true;
- AI_PRO.hasAiBinding=!!q.hasAiBinding;
- AI_PRO.available=!!q.available;
- if(typeof q.globalUsed==='number')AI_PRO.globalUsed=q.globalUsed;
- if(typeof q.globalLimit==='number')AI_PRO.globalLimit=q.globalLimit;
- if(typeof q.globalRemaining==='number')AI_PRO.globalRemaining=q.globalRemaining;
- if(typeof q.userUsed==='number')AI_PRO.userUsed=q.userUsed;
- if(typeof q.userLimit==='number')AI_PRO.userLimit=q.userLimit;
- if(typeof q.userRemaining==='number')AI_PRO.userRemaining=q.userRemaining;
- if(q.resetLabel)AI_PRO.resetLabel=q.resetLabel;
- if(!AI_PRO.available)AI_PRO.enabled=false;
-}
-async function fetchAiProQuota(silent=true){
- if(!/^https?:/.test(location.protocol)){
-  AI_PRO.loaded=true;AI_PRO.hasAiBinding=false;AI_PRO.available=false;AI_PRO.enabled=false;
-  return AI_PRO;
- }
- try{
-  const res=await fetch('/api/ai/quota?cid='+encodeURIComponent(_awAnonCid()),{cache:'no-store'});
-  if(res.ok){
-   _applyAiQuotaData(await res.json());
-   if(!silent)panelUI();
-   else if(S.tab==='quick'||S.tab==='grade')panelUI();
-  }else{
-   AI_PRO.loaded=true;AI_PRO.hasAiBinding=false;AI_PRO.available=false;AI_PRO.enabled=false;
-  }
- }catch{
-  AI_PRO.loaded=true;AI_PRO.hasAiBinding=false;AI_PRO.available=false;AI_PRO.enabled=false;
- }
- return AI_PRO;
-}
-setTimeout(()=>fetchAiProQuota(true),800);
-
-function _makeAiThumbDataUrl(img,maxSide=512){
- const iw=img.naturalWidth||img.width||1,ih=img.naturalHeight||img.height||1;
- const sc=Math.min(1,maxSide/Math.max(iw,ih));
- const w=Math.max(32,Math.round(iw*sc)),h=Math.max(32,Math.round(ih*sc));
- const c=cv(w,h),ctx=c.getContext('2d');
- ctx.drawImage(img,0,0,w,h);
- const url=c.toDataURL('image/jpeg',0.78);
- c.width=c.height=1;
- return url;
-}
-
-function aiProCardHtml(){
- let pillCls='off',pillTxt='로컬 엔진 무제한';
- if(!AI_PRO.loaded&&/^https?:/.test(location.protocol)){
-  pillCls='off';pillTxt='한도 확인 중…';
- }else if(!AI_PRO.hasAiBinding){
-  pillCls='off';pillTxt='로컬 전용 · 무제한';
- }else if(AI_PRO.available){
-  pillCls='ok';
-  pillTxt='오늘 잔여 '+AI_PRO.globalRemaining+'/'+AI_PRO.globalLimit+'회 · 내 '+AI_PRO.userRemaining+'/'+AI_PRO.userLimit;
- }else{
-  pillCls='warn';
-  pillTxt=AI_PRO.globalRemaining<=0?'오늘 전체 한도 소진 · 로컬 전환':'오늘 내 한도 소진 · 로컬 전환';
- }
- const canToggle=AI_PRO.hasAiBinding&&AI_PRO.available;
- const btnLbl=AI_PRO.busy
-  ?'AI 진단 중…'
-  :(AI_PRO.enabled&&canToggle?'✨ 고급 AI 사진 진단 · 보정':'기존 로컬 모델로 자동 보정');
- return '<div class="aiProCard">'+
-  '<div class="aiProHead">'+
-   '<span class="aiProTitle">✨ 고급 AI 모드</span>'+
-   '<label class="aiProToggle" title="'+(canToggle?'고급 서버 AI 진단 켜기/끄기':'한도 소진 또는 미연결 시 기본 로컬 모델만 사용')+'">'+
-    '<span>'+(AI_PRO.enabled&&canToggle?'ON':'OFF')+'</span>'+
-    '<input type="checkbox" id="aiProToggle"'+(AI_PRO.enabled&&canToggle?' checked':'')+(canToggle?'':' disabled')+'>'+
-   '</label>'+
-  '</div>'+
-  '<div class="aiProMeta">'+
-   '<span class="aiProPill '+pillCls+'">'+pillTxt+'</span>'+
-   '<span style="font-size:.69rem;color:var(--muted)">'+esc(AI_PRO.resetLabel)+'</span>'+
-  '</div>'+
-  '<div style="margin-top:7px">'+btn('aiProDiagnose',btnLbl,'WandSparkles',AI_PRO.enabled&&canToggle?'btn primary':'btn')+'</div>'+
-  (AI_PRO.lastSummary?('<div class="aiProDiag"><b>'+(AI_PRO.lastMode==='pro'?'✨ 고급 AI 진단':'⚡ 로컬 모델 보정')+':</b> '+esc(AI_PRO.lastSummary)+'</div>'):'')+
-  '<div class="aiProHint"><b>OFF</b>면 기존 로컬 엔진으로 무제한 보정하고, <b>ON</b>이면 서버 비전 AI가 조명·피부톤을 정밀 진단합니다. 한도가 끝나면 자동으로 기존 모델로 전환돼요.</div>'+
- '</div>';
-}
-
-async function runAiProGrade(silent=false){
- const p=photo();
- if(!p){if(!silent)say('먼저 보정할 사진을 불러와 주세요.');return false}
- // Toggle OFF -> strictly local model
- if(!AI_PRO.enabled){
-  AI_PRO.lastMode='local';
-  AI_PRO.lastSummary='기존 로컬 엔진으로 얼굴 조명과 색온도를 자동 보정했습니다.';
-  await runAiFaceAutoWb(silent);
-  panelUI();
-  return true;
- }
- // Quota already exhausted or AI binding unavailable -> automatic fallback
- if(!AI_PRO.hasAiBinding||!AI_PRO.available){
-  AI_PRO.enabled=false;
-  AI_PRO.lastMode='local';
-  AI_PRO.lastSummary='고급 AI 한도가 소진되어 기존 로컬 엔진으로 자동 전환해 보정했습니다.';
-  if(!silent)say('오늘 고급 AI 한도가 소진되어 기존 로컬 모델로 자동 전환했어요.',2800);
-  await runAiFaceAutoWb(silent);
-  panelUI();
-  return true;
- }
- AI_PRO.busy=true;
- panelUI();
- task(true);
- progress('✨ 고급 AI가 조명·피부톤을 정밀 진단 중…',0.45);
- let owned=false,srcImg=null;
- try{
-  const r=await resolvePhotoSrc(p,false);
-  srcImg=r.img;owned=r.owned;
-  if(!srcImg)throw new Error('NO_IMG');
-  const thumbUrl=_makeAiThumbDataUrl(srcImg,512);
-  const res=await fetch('/api/ai/grade',{
-   method:'POST',
-   headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({cid:_awAnonCid(),image:thumbUrl})
-  });
-  const data=await res.json().catch(()=>null);
-  if(data?.quota)_applyAiQuotaData(data.quota);
-  if(res.ok&&data?.ok&&data?.adjustments){
-   if(!silent)checkpoint();
-   const a=data.adjustments;
-   S.g.gradeScope='all';
-   const keys=['exp','con','high','shad','white','black','temp','tint','sat','vib','clarity'];
-   for(const k of keys){
-    if(typeof a[k]==='number'&&Number.isFinite(a[k]))S.g[k]=a[k];
-   }
-   AI_PRO.lastMode='pro';
-   AI_PRO.lastSummary=data.summary||'조명과 피부톤을 정밀 분석해 맞춤 보정값을 적용했습니다.';
-   gradeCache.clear();panelUI();paint(true);
-   if(!silent)say('✨ 고급 AI 진단 완료 · '+AI_PRO.lastSummary,3200);
-   return true;
-  }
-  // Fallback seamlessly to local model on quota exhaustion or server error
-  const quotaHit=data?.reason==='GLOBAL_QUOTA_EXCEEDED'||data?.reason==='USER_QUOTA_EXCEEDED'||res.status===429;
-  if(quotaHit)AI_PRO.enabled=false;
-  AI_PRO.lastMode='local';
-  AI_PRO.lastSummary=quotaHit
-   ?'오늘 고급 AI 한도가 소진되어 기존 로컬 모델로 자동 보정했습니다.'
-   :'서버 연결이 원활하지 않아 기존 로컬 모델로 자동 보정했습니다.';
-  if(!silent)say(AI_PRO.lastSummary,2800);
- }catch{
-  AI_PRO.lastMode='local';
-  AI_PRO.lastSummary='오프라인/연결 오류로 기존 로컬 모델로 자동 보정했습니다.';
-  if(!silent)say(AI_PRO.lastSummary,2800);
- }finally{
-  if(owned)srcImg?.close?.();
-  AI_PRO.busy=false;
-  task(false);
- }
- await runAiFaceAutoWb(true);
- panelUI();
- return true;
-}
-
 
 async function _awSha256Hex(str){
  if(crypto?.subtle){
@@ -6995,7 +6828,6 @@ function paintAdminStatsData(d){
    '<div class="awAdminKpi"><small>기능 실행</small><b>'+(d.events||0).toLocaleString()+'</b></div>'+
    '<div class="awAdminKpi"><small>모바일 비율</small><b>'+mobPct+'% <small style="font-weight:500">('+(d.mobile||0)+'/'+(d.desktop||0)+')</small></b></div>'+
   '</div>'+
-  (d.ai?('<div class="awAdminKpi" style="margin-bottom:10px"><small>고급 AI 오늘 사용량 (매일 오전 9시 리셋)</small><b>'+(d.ai.used||0)+' / '+(d.ai.limit||200)+'회 <small style="font-weight:500;color:'+(d.ai.hasAiBinding?'#34d399':'#facc15')+'">'+(d.ai.hasAiBinding?('잔여 '+(d.ai.remaining||0)+'회 · 1인당 '+(d.ai.userLimit||15)+'회'):'AI 바인딩 미연결')+'</small></b></div>'):'')+
   block(title('일별 접속 추이 (PV)')+'<div class="awAdminBars">'+barsHtml+'</div>')+
   block(title('인기 기능 TOP')+'<div class="awAdminRank">'+rankHtml+'</div>')+
   '<div class="setActs" style="margin-top:8px">'+
@@ -7170,7 +7002,6 @@ async function action(k,v,el=null){
  case 'slUndoStroke':{const p=photo();if(p?.stageLight?.strokes?.length){checkpoint();p.stageLight.strokes.pop();gradeCache.clear();panelUI();paint(true);say('마지막 색상 브러시를 취소했습니다.',1800)}break}
  case 'slClearStrokes':{const p=photo();if(p?.stageLight?.strokes?.length){checkpoint();p.stageLight.strokes=[];gradeCache.clear();panelUI();paint(true);say('색상 브러시 칠하기를 모두 삭제했습니다.',1800)}break}
  case 'aiAutoWb':await runAiFaceAutoWb();break;
- case 'aiProDiagnose':await runAiProGrade(false);break;
  case 'quickRun':await runQuickClick();break;
  case 'quickNrRun':await runQuickNr();break;
  case 'gradeNrAuto':{const p=photo();if(!p){say('먼저 보정할 사진을 불러와 주세요.');break}const img=previewFor(p,true);if(!img){say('사진을 불러오는 중입니다. 잠시 후 다시 눌러주세요.');break}checkpoint();const sc=S.g.gradeScope||'all';const rec=estimatePhotoNoise(img,p);if(sc==='all'){const hasSeg=await ensureSegForNr(p,img);S.g.nrAiProtect=hasSeg;S.g.nrCol=rec.nrCol;S.g.nrLum=rec.nrLum;S.g.sharp=rec.sharp;QKNR.applied=true;QKNR.adaptive=hasSeg;QKNR.strength=100;QKNR.rec=rec;QKNR.label=rec.label;QKNR.iso=rec.iso;gradeCache.clear();panelUI();paint(true);say(rec.label+' 감지'+(hasSeg?' (AI 인물 보호 ON)':'')+' → 색노이즈 '+rec.nrCol+' / 휘도 '+rec.nrLum+' / 선명도 +'+rec.sharp+' 적용!',3400);break}const tgt=gradeLayerObj(sc);const k=sc==='bg'?1.2:0.55;tgt.nrCol=clamp(Math.round(rec.nrCol*k),10,92);tgt.nrLum=clamp(Math.round(rec.nrLum*k),6,85);tgt.sharp=sc==='fg'?rec.sharp:0;gradeCache.clear();panelUI();paint(true);say((sc==='fg'?'인물만':'배경만')+' · '+rec.label+' 감지 → 색노이즈 '+tgt.nrCol+' / 휘도 '+tgt.nrLum+' 추천 적용!',3200);break}
@@ -7190,6 +7021,7 @@ async function action(k,v,el=null){
  case 'aiFusionCancel':{cancelAiFusion();break}
  case 'aiFusionResetRec':{applyAiFusionRec(true);break}
  case 'aiHdMode':{setAiHdMode(v);break}
+ case 'aiHdModel':{setAiHdModel(v);break}
  case 'quickClear':{checkpoint();if(QK.baseG)Object.assign(S.g,QK.baseG);QK.applied=false;QK.strength=100;QK.baseG=QK.wbG=null;clearColorMatch();gradeCache.clear();panelUI();paint(true);say('딸깍 보정을 해제했습니다.');break}
  case 'aiAutoMaskFaces':await runAiAutoMaskFaces();break;
  case 'aiSmartCrop':await runAiSmartCrop();break;
@@ -12845,7 +12677,7 @@ async function runQuickClick(){
   S.g.gradeScope='all';
   await applyColorMatch(true);
   const baseLutAmt=S.g.lutAmt>0?S.g.lutAmt:85;
-  if(AI_PRO.enabled&&AI_PRO.available){await runAiProGrade(true);}else{await runAiFaceAutoWb(true);}
+  await runAiFaceAutoWb(true);
   const wbG={exp:S.g.exp||0,con:S.g.con||0,sat:S.g.sat||0,temp:S.g.temp||0,tint:S.g.tint||0};
   QK.applied=true;QK.strength=100;QK.baseG=baseG;QK.wbG=wbG;
   S.g.lutAmt=baseLutAmt;
@@ -12948,7 +12780,7 @@ function qkOrderBar(){
 }
 function quickPanel(){
  const pct=QK.strength,nrPct=QKNR.strength;
- return gradeHistBox()+aiProCardHtml()+
+ return gradeHistBox()+
  stageLightPanel(photo(),true)+
  faceShadowPanel(photo(),true)+
  skinRetouchPanel(photo(),true)+
@@ -13512,6 +13344,7 @@ async function runAiFullImage(){
      inTensor=new TensorCtor('float32',input,[1,3,tileSize,tileSize]);
      const feeds={};
      feeds[inName]=inTensor;
+     if(session.inputNames&&session.inputNames.includes('faithful')){try{feeds['faithful']=new TensorCtor('float32',new Float32Array([0.35]),[]);}catch{feeds['faithful']=new TensorCtor('float32',new Float32Array([0.35]),[1]);}}
      const outMap=await session.run(feeds);
      outTensor=outMap[outName]||Object.values(outMap)[0];
      const od=(typeof outTensor.getData==='function')?(await outTensor.getData()):outTensor.data;
@@ -13670,15 +13503,22 @@ function openAiNrConfigModal(){
 
 // Local .onnx file picker & AI strength slider delegation
 $('panel')?.addEventListener('change',async e=>{
- if(e.target?.id==='aiProToggle'){
-  if(e.target.checked&&(!AI_PRO.hasAiBinding||!AI_PRO.available)){
-   e.target.checked=false;AI_PRO.enabled=false;
-   say('오늘 고급 AI 한도가 소진되어 기존 로컬 모델만 사용할 수 있어요.',2400);
-  }else{
-   AI_PRO.enabled=!!e.target.checked;
-   say(AI_PRO.enabled?'✨ 고급 AI 모드를 켰습니다. (잔여 '+AI_PRO.globalRemaining+'회 · 소진 시 로컬 자동 전환)':'기존 로컬 모델 전용 모드로 전환했습니다. (무제한)',2400);
-  }
-  panelUI();return;
+ if(e.target?.classList?.contains('aiParseProChk')){
+  AI_PARSE.enabled=!!e.target.checked;
+  const curP=photo();if(curP)curP.cmMc=null;
+  panelUI();
+  say(AI_PARSE.enabled?'✨ 고급 19부위 AI 마스크 ON (그림자 제거·피부결 재분석 시 적용)':'기본 내장 마스크로 전환했습니다.',2600);
+  return;
+ }
+ if(e.target?.id==='aiHdProChk'){
+  setAiHdModel(e.target.checked?(AI_HD.proChoice||'photo'):'basic');
+  return;
+ }
+ if(e.target?.id==='aiHdHiResChk'){
+  AI_HD.hiRes=!!e.target.checked;
+  panelUI();
+  say(AI_HD.hiRes?'고해상도 HD 처리를 켰습니다. (더 선명하게 복원)':'기본 해상도 HD 처리로 전환했습니다.',2200);
+  return;
  }
  if(e.target?.id==='quickAiFusionChk'){
   QK.withAiFusion=!!e.target.checked;
@@ -13781,7 +13621,7 @@ const HD_MODE_PRESETS={
 };
 const AI_HD={
  enabled:false,strength:85,status:'idle',errorReason:'',
- modelUrl:'./ai-models/realesr-general-x4v3.onnx',
+ modelKey:'basic',proOn:false,proChoice:'photo',hiRes:false,dlPct:-1,modelUrl:'./ai-models/realesr-general-x4v3.onnx',
  session:null,initPromise:null,provider:null,inFlight:false,runToken:0,
  fullCache:null,fullSeq:0,fullRunning:false,fullDone:0,fullTotal:0,tileSize:128,
  mode:'portrait',native:true,
@@ -14072,6 +13912,201 @@ function cancelAiHdRun(){
  say('AI HD 화질 개선을 취소했습니다.');
 }
 
+
+const AW_ONNX_CACHE='aw-onnx-models-v1';
+const AI_HD_MODELS={
+ basic:{
+  label:'기본 내장 HD',
+  url:'./ai-models/realesr-general-x4v3.onnx',
+  remote:false,
+  desc:'내장 경량 모델 · 가장 빠르고 안정적'
+ },
+ photo:{
+  label:'고급 사진 HD (Nomos)',
+  url:'/r2-models/photo-x4.onnx',
+  remote:true,
+  desc:'4xNomosWebPhoto · 자연스러운 사진 질감 특화 (최초 1회 캐시)'
+ },
+ x4plus:{
+  label:'초정밀 HD (x4+)',
+  url:'/r2-models/realesrgan_x4plus.onnx',
+  remote:true,
+  desc:'RealESRGAN x4+ · 고선명 인물·디테일 복원 (최초 1회 캐시)'
+ }
+};
+
+const AI_PARSE={
+ enabled:false,
+ url:'/r2-models/model_quantized.onnx',
+ session:null,initPromise:null,provider:null,cached:false,dlPct:-1,status:'idle'
+};
+
+async function _isOnnxCached(url){
+ try{
+  if(!('caches' in window))return false;
+  const c=await caches.open(AW_ONNX_CACHE);
+  return !!(await c.match(new URL(url,location.href).href));
+ }catch{return false;}
+}
+
+async function _fetchCachedOnnx(url,onProg){
+ const absUrl=new URL(url,location.href).href;
+ try{
+  if('caches' in window){
+   const cache=await caches.open(AW_ONNX_CACHE);
+   const hit=await cache.match(absUrl);
+   if(hit){
+    const buf=new Uint8Array(await hit.arrayBuffer());
+    if(buf.byteLength>100000)return buf;
+   }
+  }
+ }catch{}
+ const res=await fetch(absUrl,{cache:'default'});
+ if(!res.ok)throw new Error('모델 다운로드 실패 (HTTP '+res.status+')');
+ const ct=(res.headers.get('content-type')||'').toLowerCase();
+ if(ct.includes('text/html'))throw new Error('유효한 ONNX 모델 파일이 아닙니다.');
+ const total=parseInt(res.headers.get('content-length')||'0',10)||0;
+ let bytes=null;
+ if(res.body&&typeof res.body.getReader==='function'&&total>0){
+  const reader=res.body.getReader();
+  const chunks=[];let got=0,lastPct=-1;
+  while(true){
+   const {done,value}=await reader.read();
+   if(done)break;
+   chunks.push(value);got+=value.byteLength;
+   const pct=Math.min(99,Math.round(got*100/total));
+   if(pct!==lastPct){lastPct=pct;onProg?.(pct,got,total);}
+  }
+  bytes=new Uint8Array(got);
+  let off=0;
+  for(const ch of chunks){bytes.set(ch,off);off+=ch.byteLength;}
+ }else{
+  bytes=new Uint8Array(await res.arrayBuffer());
+ }
+ if(bytes.byteLength<100000)throw new Error('모델 파일이 손상되었거나 비어 있습니다.');
+ try{
+  if('caches' in window){
+   const cache=await caches.open(AW_ONNX_CACHE);
+   await cache.put(absUrl,new Response(bytes,{headers:{'Content-Type':'application/octet-stream'}}));
+  }
+ }catch{}
+ return bytes;
+}
+
+async function ensureFaceParseSession(){
+ if(AI_PARSE.session)return AI_PARSE.session;
+ if(AI_PARSE.initPromise)return AI_PARSE.initPromise;
+ AI_PARSE.status='loading';AI_PARSE.dlPct=0;panelUI();
+ const job=(async()=>{
+  const ort=await loadOrtWeb();
+  const bytes=await _fetchCachedOnnx(AI_PARSE.url,pct=>{
+   AI_PARSE.dlPct=pct;
+   progress('✨ 정밀 19부위 AI 마스크 다운로드 중… '+pct+'%',Math.min(0.85,0.1+pct*0.007));
+   panelUI();
+  });
+  AI_PARSE.cached=true;AI_PARSE.dlPct=-1;
+  let sess=null,epUsed=null,lastErr=null;
+  const order=(navigator.gpu?['webgpu','wasm']:['wasm']);
+  for(const ep of order){
+   try{
+    sess=await ort.InferenceSession.create(bytes,{executionProviders:[ep],graphOptimizationLevel:'all'});
+    epUsed=ep;break;
+   }catch(e){lastErr=e;}
+  }
+  if(!sess)throw new Error('정밀 파싱 세션 생성 실패: '+(lastErr?.message||'unknown'));
+  AI_PARSE.session=sess;AI_PARSE.provider=epUsed;AI_PARSE.status='ready';
+  panelUI();
+  return sess;
+ })();
+ AI_PARSE.initPromise=job;
+ try{return await job;}catch(e){
+  AI_PARSE.initPromise=null;AI_PARSE.status='idle';AI_PARSE.dlPct=-1;panelUI();
+  throw e;
+ }
+}
+
+async function computeSegFormerFaceMasks(img){
+ const sess=await ensureFaceParseSession();
+ const ort=await loadOrtWeb();
+ const SIZ=512;
+ const c=cv(SIZ,SIZ),ctx=c.getContext('2d',{willReadFrequently:true});
+ ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+ ctx.drawImage(img,0,0,SIZ,SIZ);
+ const d=ctx.getImageData(0,0,SIZ,SIZ).data;
+ c.width=c.height=1;
+ const plane=SIZ*SIZ;
+ const inp=new Float32Array(3*plane);
+ const m0=0.485,m1=0.456,m2=0.406,s0=0.229,s1=0.224,s2=0.225;
+ for(let i=0,z=0;i<plane;i++,z+=4){
+  inp[i]=(d[z]/255-m0)/s0;
+  inp[plane+i]=(d[z+1]/255-m1)/s1;
+  inp[2*plane+i]=(d[z+2]/255-m2)/s2;
+ }
+ const inName=sess.inputNames?.[0]||'pixel_values';
+ const outName=sess.outputNames?.[0]||'logits';
+ const tIn=new ort.Tensor('float32',inp,[1,3,SIZ,SIZ]);
+ const outMap=await sess.run({[inName]:tIn});
+ const outT=outMap[outName]||Object.values(outMap)[0];
+ const dims=outT.dims||[1,19,128,128];
+ const C=dims[1]||19,oh=dims[2]||128,ow=dims[3]||128,olen=ow*oh;
+ const logits=(typeof outT.getData==='function')?(await outT.getData()):outT.data;
+ try{tIn.dispose?.();outT.dispose?.();}catch{}
+ const bg=new Float32Array(olen),hair=new Float32Array(olen),skin=new Float32Array(olen),clothes=new Float32Array(olen);
+ // CelebAMask-HQ 19 classes: 0:bg, 1:skin, 2:nose, 3:eye_g, 4:l_eye, 5:r_eye, 6:l_brow, 7:r_brow,
+ // 8:l_ear, 9:r_ear, 10:mouth, 11:u_lip, 12:l_lip, 13:hair, 14:hat, 15:ear_r, 16:neck_l, 17:neck, 18:cloth
+ for(let i=0;i<olen;i++){
+  let bestC=0,bestV=-1e9;
+  for(let k=0;k<C;k++){
+   const v=logits[k*olen+i];
+   if(v>bestV){bestV=v;bestC=k;}
+  }
+  if(bestC===0)bg[i]=1;
+  else if(bestC===13)hair[i]=1;
+  else if(bestC===1||bestC===2||bestC===8||bestC===9||bestC===17)skin[i]=1;
+  else if(bestC===14||bestC===18)clothes[i]=1;
+ }
+ return {w:ow,h:oh,bg,hair,skin,clothes,pro:true};
+}
+
+function aiParseProRowHtml(){
+ let pillCls='off',pillTxt='OFF · 내장 기본 모델';
+ if(AI_PARSE.dlPct>=0){pillCls='dl';pillTxt='다운로드 '+AI_PARSE.dlPct+'%';}
+ else if(AI_PARSE.enabled){
+  pillCls='ok';
+  pillTxt=AI_PARSE.session?'ON · 19부위 준비됨':(AI_PARSE.cached?'ON · 캐시됨 (즉시)':'ON · 첫 실행 시 다운');
+ }else if(AI_PARSE.cached){
+  pillCls='off';pillTxt='OFF · 캐시됨';
+ }
+ return '<div class="aiOnnxRow">'+
+  '<label title="ON: 눈·입술·앞머리·안경을 픽셀 단위로 분리하는 고급 AI 마스크(최초 1회 다운·무제한) / OFF: 기존 내장 모델">'+
+   '<input type="checkbox" class="aiParseProChk"'+(AI_PARSE.enabled?' checked':'')+'>'+
+   '<span>✨ 고급 AI 마스크 (19부위)</span>'+
+  '</label>'+
+  '<span class="aiOnnxPill '+pillCls+'">'+pillTxt+'</span>'+
+ '</div>';
+}
+setTimeout(async()=>{
+ AI_PARSE.cached=await _isOnnxCached(AI_PARSE.url);
+},1200);
+
+function setAiHdModel(key){
+ if(!AI_HD_MODELS[key])return;
+ if(AI_HD.fullRunning||AI_FUSION.running){say('진행 중인 HD 작업을 먼저 취소해 주세요.');return;}
+ if(key==='basic'){
+  AI_HD.proOn=false;
+  AI_HD.modelKey='basic';
+ }else{
+  AI_HD.proOn=true;
+  AI_HD.proChoice=key;
+  AI_HD.modelKey=key;
+ }
+ AI_HD.modelUrl=AI_HD_MODELS[AI_HD.modelKey].url;
+ if(AI_HD.session){try{AI_HD.session.release?.();}catch{}AI_HD.session=null;}
+ AI_HD.initPromise=null;AI_HD.status='idle';AI_HD.errorReason='';AI_HD.dlPct=-1;
+ panelUI();
+ say('HD 모델: '+AI_HD_MODELS[AI_HD.modelKey].label+(AI_HD_MODELS[AI_HD.modelKey].remote?' (첫 실행 시 1회 자동 캐시)':' (기존 내장 모델)'),2400);
+}
+
 async function ensureAiHdSession(token){
  if(AI_HD.session)return AI_HD.session;
  if(AI_HD.initPromise)return AI_HD.initPromise;
@@ -14079,13 +14114,31 @@ async function ensureAiHdSession(token){
  const p=(async()=>{
   const ort=await loadOrtWeb();
   if(token!==AI_HD.runToken)throw new Error('CANCELLED');
-  const absUrl=new URL(AI_HD.modelUrl,location.href).href;
-  const res=await fetch(absUrl,{cache:'force-cache'});
-  if(!res.ok)throw new Error('realesr-general-x4v3.onnx 없음 (HTTP '+res.status+') — ai-models/ 폴더에 올려주세요.');
-  const ct=(res.headers.get('content-type')||'').toLowerCase();
-  if(ct.includes('text/html'))throw new Error('realesr-general-x4v3.onnx 파일이 ai-models/ 폴더에 없습니다.');
-  const bytes=new Uint8Array(await res.arrayBuffer());
-  if(bytes.byteLength<100000)throw new Error('HD 모델 파일이 손상되었거나 비어 있습니다.');
+  const mCfg=AI_HD_MODELS[AI_HD.modelKey]||AI_HD_MODELS.basic;
+  let bytes=null;
+  if(mCfg.remote){
+   try{
+    AI_HD.dlPct=0;panelUI();
+    bytes=await _fetchCachedOnnx(mCfg.url,pct=>{
+     AI_HD.dlPct=pct;
+     if(token===AI_HD.runToken)panelUI();
+    });
+    AI_HD.dlPct=-1;
+   }catch(remoteErr){
+    AI_HD.dlPct=-1;
+    AI_HD.proOn=false;AI_HD.modelKey='basic';AI_HD.modelUrl=AI_HD_MODELS.basic.url;
+    say('고급 HD 모델 다운로드 실패 → 기존 내장 HD 모델로 자동 전환합니다.',2800);
+   }
+  }
+  if(!bytes){
+   const absUrl=new URL(AI_HD_MODELS.basic.url,location.href).href;
+   const res=await fetch(absUrl,{cache:'force-cache'});
+   if(!res.ok)throw new Error('realesr-general-x4v3.onnx 없음 (HTTP '+res.status+') — ai-models/ 폴더에 올려주세요.');
+   const ct=(res.headers.get('content-type')||'').toLowerCase();
+   if(ct.includes('text/html'))throw new Error('realesr-general-x4v3.onnx 파일이 ai-models/ 폴더에 없습니다.');
+   bytes=new Uint8Array(await res.arrayBuffer());
+   if(bytes.byteLength<100000)throw new Error('HD 모델 파일이 손상되었거나 비어 있습니다.');
+  }
   let sess=null,provider=null,lastErr=null;
   const order=(navigator.gpu?['webgpu','wasm']:['wasm']);
   for(const ep of order){
@@ -14300,6 +14353,7 @@ async function hdPass(srcImg,w,h,session,token,isMob,progress,valid,local){
      inTensor=new TensorCtor('float32',input,[1,3,tileSize,tileSize]);
      const feeds={};
      feeds[inName]=inTensor;
+     if(session.inputNames&&session.inputNames.includes('faithful')){try{feeds['faithful']=new TensorCtor('float32',new Float32Array([0.35]),[]);}catch{feeds['faithful']=new TensorCtor('float32',new Float32Array([0.35]),[1]);}}
      const outMap=await session.run(feeds);
      outTensor=outMap[outName]||Object.values(outMap)[0];
      const od=(typeof outTensor.getData==='function')?(await outTensor.getData()):outTensor.data;
@@ -14383,7 +14437,7 @@ async function runAiHdEnhance(){
   if(token!==AI_HD.runToken||!AI_HD.enabled)return;
   const rawW=srcImg.width||srcImg.naturalWidth,rawH=srcImg.height||srcImg.naturalHeight;
   const isMob=window.innerWidth<=820;
-  const maxIn=isMob?512:768;
+  const maxIn=isMob?(AI_HD.hiRes?768:512):(AI_HD.hiRes?1024:768);
   const sc=Math.min(1,maxIn/Math.max(rawW,rawH));
   const w=Math.max(16,Math.round(rawW*sc)),h=Math.max(16,Math.round(rawH*sc));
   const progress={done:0,total:0},nrSeq=AI_NR.fullCache?.seq;
@@ -14664,8 +14718,23 @@ function aiUnifiedPanelHtml(){
    :('<div class="aiNrMsg">사진의 노이즈·선명도·ISO를 자동 분석해 <b>디노이즈 + HD 디테일 복원</b> 적정값을 한 번에 적용합니다. (개발용 설정: <b>앱 설정</b>)</div>'));
 
  const pd=AI_HD.partDetail;
+ const curHdM=AI_HD_MODELS[AI_HD.modelKey]||AI_HD_MODELS.basic;
+ const hdPillCls=AI_HD.dlPct>=0?'dl':(AI_HD.proOn?'ok':'off');
+ const hdPillTxt=AI_HD.dlPct>=0?('다운로드 '+AI_HD.dlPct+'%'):(AI_HD.proOn?'ON · 고급 모델':'OFF · 내장 기본');
+ const hdModelRowHtml='<div class="aiOnnxRow">'+
+  '<label title="ON: 브라우저 1회 다운로드 고급 HD 모델 사용 / OFF: 기존 내장 HD 모델 사용">'+
+   '<input type="checkbox" id="aiHdProChk"'+(AI_HD.proOn?' checked':'')+'>'+
+   '<span>✨ 고급 HD 모델 (무제한)</span>'+
+  '</label>'+
+  '<span class="aiOnnxPill '+hdPillCls+'">'+hdPillTxt+'</span>'+
+ '</div>'+
+ (AI_HD.proOn?('<div style="margin:4px 0 8px"><div class="tags" style="margin-bottom:4px">'+
+  ['photo','x4plus'].map(k=>'<button type="button" class="tag'+(AI_HD.modelKey===k?' active':'')+'" data-act="aiHdModel" data-v="'+k+'">'+AI_HD_MODELS[k].label+'</button>').join('')+
+  '</div><div style="font-size:11px;color:var(--muted);line-height:1.35">'+esc(curHdM.desc)+'</div>'+
+  '<label class="check" style="margin-top:6px"><span>고해상도 HD 처리 (모바일 768px · 더 선명)</span><input type="checkbox" id="aiHdHiResChk"'+(AI_HD.hiRes?' checked':'')+'></label></div>'):'')+
+ '';
  const curModePr=HD_MODE_PRESETS[AI_HD.mode]||HD_MODE_PRESETS.portrait;
- const modeRowHtml='<div style="margin:6px 0 8px"><div class="tags" style="margin-bottom:4px">'+
+ const modeRowHtml=hdModelRowHtml+'<div style="margin:6px 0 8px"><div class="tags" style="margin-bottom:4px">'+
   Object.entries(HD_MODE_PRESETS).map(([k,m])=>'<button type="button" class="tag'+(AI_HD.mode===k?' active':'')+'" data-act="aiHdMode" data-v="'+k+'">'+m.label+'</button>').join('')+
   '</div><div style="font-size:11px;color:var(--muted);line-height:1.35">'+esc(curModePr.desc)+'</div></div>';
  const pdRow=(id,lbl,val)=>'<div class="field" style="margin-top:6px"><div class="row"><span>'+lbl+'</span><b id="'+id+'Val">'+val+'%</b></div><input type="range" id="'+id+'In" min="0" max="100" step="1" value="'+val+'" style="--fill:'+val+'%"></div>';
@@ -14940,7 +15009,7 @@ function gradePanel(){
  const lutPresets={none:'없음 (원본)',teal:'시네마 틸 & 오렌지',warm:'필름 웜 톤',cool:'쿨 매트',bw:'흑백 콘트라스트'};
  const maskModes={mosaic:'모자이크',blur:'가우시안 블러',emoji:'스티커 가림'};
  const stickers=['😊','⭐','🤍','🐾','🖤'];
- return gradeHistBox()+aiProCardHtml()+block(title('레퍼런스 컬러 매칭 (실험적인 기능)',CM.ref?btn('cmClear','해제','X','plain'):'')+
+ return gradeHistBox()+ block(title('레퍼런스 컬러 매칭 (실험적인 기능)',CM.ref?btn('cmClear','해제','X','plain'):'')+
   '<label class="row" style="gap:8px;cursor:pointer;font-size:.82rem;margin:2px 0 4px"><span>매칭 후 AI 색감 보정 이어서 적용</span><input type="checkbox" id="cmAutoWbIn"'+(CM.autoWbAfter?' checked':'')+'></label>'+
   (CM.ref
    ?(cmRefCardHtml()+
@@ -18191,6 +18260,9 @@ async function ensureMulticlassSegmenter(){
 
 // Returns Float32Array confidence maps for: 0=background, 1=hair, 2=body-skin, 3=face-skin, 4=clothes
 async function computeMulticlassMasks(img){
+ if(AI_PARSE.enabled){
+  try{return await computeSegFormerFaceMasks(img);}catch(e){say('고급 AI 마스크 로드 실패 → 기존 내장 마스크로 자동 전환합니다.',2400);}
+ }
  const seg=await ensureMulticlassSegmenter();
  const iw=img.naturalWidth||img.width,ih=img.naturalHeight||img.height;
  const maxSide=256,sc=Math.min(1,maxSide/Math.max(iw,ih));
@@ -18505,7 +18577,7 @@ function faceShadowPanel(p,isQuick=false){
  const cool=p?.faceLightCool??35;
  return block(title((isQuick?'② ':'')+'AI 그림자 제거 (얼굴 반사광)',on?btn('aiFaceShadowClear','해제','X','plain'):'')+
   (isQuick?qkOrderBar():'')+
-  btn('aiFaceShadow',on?'그림자 영역 재분석':'원클릭 AI 그림자 제거','Contrast',on?'btn active':'btn primary')+
+  aiParseProRowHtml()+btn('aiFaceShadow',on?'그림자 영역 재분석':'원클릭 AI 그림자 제거','Contrast',on?'btn active':'btn primary')+
   (on?(
    '<div class="field" style="margin-top:8px"><div class="row"><span>그림자 완화 강도</span><b id="faceLightVal">'+amt+'%</b></div><input type="range" id="faceLightIn" min="0" max="100" step="0.1" value="'+amt+'" style="--fill:'+amt+'%"></div>'+
    '<div class="field"><div class="row"><span>리프트 그림자 노이즈 완화</span><b id="faceLightDnVal">'+dn+'%</b></div><input type="range" id="faceLightDnIn" min="0" max="100" step="1" value="'+dn+'" style="--fill:'+dn+'%"></div>'+
@@ -18518,7 +18590,7 @@ function skinRetouchPanel(p,isQuick=false){
  const on=!!(sr?.on&&p?.skinRetouchMask?.canvas);
  return block(title((isQuick?'③ ':'')+'AI 피부결 보정 (자연 질감 유지)',on?btn('aiSkinRetouchClear','해제','X','plain'):'')+
   (isQuick?qkOrderBar():'')+
-  btn('aiSkinRetouch',on?'피부 영역 재분석':'원클릭 AI 피부결 보정','Sparkles',on?'btn active':'btn primary')+
+  aiParseProRowHtml()+btn('aiSkinRetouch',on?'피부 영역 재분석':'원클릭 AI 피부결 보정','Sparkles',on?'btn active':'btn primary')+
   (on?('<div class="adjScopeRow" style="margin-top:6px">'+
     '<button type="button" class="adjScopeBtn'+(sr.mode==='highpass'?' on':'')+'" data-act="srMode" data-v="highpass">자연 피부결 (반전 하이패스)</button>'+
     '<button type="button" class="adjScopeBtn'+(sr.mode==='gaussian'?' on':'')+'" data-act="srMode" data-v="gaussian">부드러운 톤 (가우시안)</button>'+
@@ -20578,7 +20650,6 @@ const mobileUI=(()=>{
   if(el.id==='smallTools')return ['',''];
   if(S.quickMode){
    if(has('#gHistCanvas'))return ['hist','히스토그램'];
-   if(has('[data-act="aiProDiagnose"]'))return ['color','④ 색감 보정'];
    if(has('[data-act="stageLightAuto"]'))return ['stage','① 조명 제거'];
    if(has('[data-act="aiFaceShadow"]'))return ['shadow','② 그림자 제거'];
    if(has('[data-act="aiSkinRetouch"]'))return ['skin','③ 피부결'];
@@ -20588,7 +20659,6 @@ const mobileUI=(()=>{
   }
   if(S.tab==='grade'){
    if(has('#gHistCanvas'))return ['hist','히스토그램'];
-   if(has('[data-act="aiProDiagnose"]'))return ['aipro','✨ 고급 AI'];
    if(has('[data-act="cmOpen"]'))return ['ref','색감 매칭'];
    if(has('[data-act="gradeReset"]'))return ['color','색감'];
    if(has('[data-act="stageLightAuto"]'))return ['stage','조명 제거'];
@@ -20629,7 +20699,7 @@ const mobileUI=(()=>{
   if(!available.has(group))group=available.keys().next().value;
   const keys=[...available.keys()];
   if(S.tab==='grade'&&!S.quickMode){
-   const order=['aipro','stage','shadow','skin','color','iris','details','part','bg','ref','lut','mask','hist','privacy'];
+   const order=['stage','shadow','skin','color','ref','iris','details','part','bg','lut','mask','hist','privacy'];
    keys.sort((a,b)=>order.indexOf(a)-order.indexOf(b));
   }
   const sig=keys.join(' ')+S.tab+mode();
