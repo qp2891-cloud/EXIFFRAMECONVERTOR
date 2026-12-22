@@ -849,13 +849,23 @@ body.culling.cull-grid #cullWorkspace{grid-template-rows:minmax(0,1fr)}
 .awAdminRankRow{display:grid;grid-template-columns:110px 1fr 44px;align-items:center;gap:8px;font-size:.78rem}
 .awAdminRankTrack{height:8px;border-radius:999px;background:var(--bg);border:1px solid var(--hair);overflow:hidden}
 .awAdminRankFill{height:100%;border-radius:999px;background:var(--accent)}
-.aiOnnxRow{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 9px;margin:6px 0;border-radius:10px;border:1px solid var(--hair);background:color-mix(in srgb,var(--card) 93%,var(--accent) 7%)}
-.aiOnnxRow label{display:flex;align-items:center;gap:6px;font-size:.76rem;font-weight:600;cursor:pointer;user-select:none}
-.aiOnnxRow input[type=checkbox]{width:15px;height:15px;accent-color:var(--accent);cursor:pointer}
-.aiOnnxPill{font-size:.68rem;font-weight:600;padding:2px 7px;border-radius:999px;white-space:nowrap}
-.aiOnnxPill.ok{background:rgba(52,211,153,.15);color:#34d399}
-.aiOnnxPill.dl{background:rgba(59,130,246,.18);color:#60a5fa}
-.aiOnnxPill.off{background:rgba(148,163,184,.16);color:var(--muted)}
+.aiMenuBox{margin-top:10px;padding:10px 12px;border-radius:12px;border:1px solid var(--hair);background:color-mix(in srgb,var(--card) 92%,var(--accent) 8%)}
+.aiMenuTop{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.aiMenuTxt{display:flex;flex-direction:column;gap:2px;min-width:0}
+.aiMenuTxt b{font-size:.84rem;font-weight:700;display:flex;align-items:center;gap:5px}
+.aiMenuTxt small{font-size:.71rem;color:var(--muted)}
+.aiMenuFold{margin-top:8px;border-top:1px solid var(--hair);padding-top:7px}
+.aiMenuFold summary{list-style:none;cursor:pointer;font-size:.75rem;font-weight:600;color:var(--muted);display:flex;align-items:center;justify-content:space-between;user-select:none;padding:2px 0}
+.aiMenuFold summary::-webkit-details-marker{display:none}
+.aiMenuFold summary::after{content:"▾";font-size:.82rem;transition:transform .15s}
+.aiMenuFold[open] summary::after{transform:rotate(180deg)}
+.aiMenuSub{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.aiMenuOpt{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:.77rem}
+.aiMenuOpt span{display:flex;flex-direction:column;gap:1px}
+.aiMenuOpt small{font-size:.69rem;color:var(--muted)}
+.aiMenuTags{display:flex;gap:6px;flex-wrap:wrap;padding-top:2px}
+.aiMenuTag{flex:1;min-width:110px;height:30px;padding:0 8px;border-radius:8px;border:1px solid var(--hair);background:var(--bg);color:var(--muted);font-size:.73rem;font-weight:600;cursor:pointer}
+.aiMenuTag.active{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 18%,var(--bg));color:var(--text)}
 .awAdminPinBox{display:flex;flex-direction:column;gap:10px;padding:6px 2px}
 .awAdminPinBox input{width:100%;height:42px;text-align:center;font-size:1.15rem;letter-spacing:.3em;border-radius:10px;border:1px solid var(--hair);background:var(--bg);color:var(--text)}
 
@@ -1877,6 +1887,36 @@ html[data-theme="light"] .tipsNum{background:rgba(37,99,235,.14);color:#1d4ed8}
    <button type="button" class="btn" data-act="light"><i data-ico="Sun"></i>테마 전환</button>
    <button type="button" class="btn" data-act="settings"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>앱 설정</button>
    <button type="button" class="btn" data-act="help"><i data-ico="CircleHelp"></i>도움말</button>
+  </div>
+  <div id="mobAiProBox" class="aiMenuBox">
+   <div class="aiMenuTop">
+    <div class="aiMenuTxt">
+     <b>✨ 고급 AI 모델 (R2)</b>
+     <small id="aiMenuStatus">OFF · 기존 내장 모델 사용</small>
+    </div>
+    <input type="checkbox" id="aiMenuMasterChk" aria-label="고급 AI 모델 일괄 켜기/끄기">
+   </div>
+   <details class="aiMenuFold" id="aiMenuFold">
+    <summary>개별 옵션 펼치기</summary>
+    <div class="aiMenuSub">
+     <label class="aiMenuOpt">
+      <span><b>정밀 AI 마스크 (19부위)</b><small>그림자 제거 · 피부결 · 눈·입술 보호</small></span>
+      <input type="checkbox" id="aiMenuParseChk">
+     </label>
+     <label class="aiMenuOpt">
+      <span><b>고급 HD 화질 모델</b><small>R2 1회 캐시 · 무제한 로컬 실행</small></span>
+      <input type="checkbox" id="aiMenuHdChk">
+     </label>
+     <div class="aiMenuTags" id="aiMenuHdModels" hidden>
+      <button type="button" class="aiMenuTag active" data-hd-model="photo">고급 사진 HD (Nomos)</button>
+      <button type="button" class="aiMenuTag" data-hd-model="x4plus">초정밀 HD (x4+)</button>
+     </div>
+     <label class="aiMenuOpt">
+      <span><b>고해상도 HD 처리</b><small>모바일 768px · 더 선명 (시간 증가)</small></span>
+      <input type="checkbox" id="aiMenuHiResChk">
+     </label>
+    </div>
+   </details>
   </div>
  </div>
  <div class="tools"><button class="tipsPill" id="deskTipsBtn" type="button" data-act="tips" title="보정 추천 작업순서 · TIPS">TIPS</button><button class="ib help" data-act="help" title="사용법 및 단축키 (?)"><i data-ico="CircleHelp"></i></button><button class="ib" id="settingsBtn" data-act="settings" title="앱 설정"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button><button class="ib" id="light" title="화면 모드 변경" data-act="light"><i data-ico="Sun"></i></button><span class="vline"></span>
@@ -6577,6 +6617,15 @@ function openSettingsDialog(){
    '<div class="setRow"><span>모바일 드래그 안내</span><button type="button" class="btn" data-set-act="resetDragHint" style="height:34px;font-size:.82rem;padding:0 12px">힌트 다시 보기</button></div>'
   )+
   block(
+   title('✨ 고급 AI 모델 (R2 캐시 · 무제한)')+
+   '<div class="setRow"><span>고급 AI 모델 일괄 ON/OFF</span><input type="checkbox" id="setAiMasterChk"'+(AI_PARSE.enabled||AI_HD.proOn?' checked':'')+'></div>'+
+   '<details class="aiMenuFold" style="margin-top:4px"><summary>개별 옵션 펼치기</summary><div class="aiMenuSub">'+
+    '<label class="aiMenuOpt"><span><b>정밀 AI 마스크 (19부위)</b><small>그림자 제거 · 피부결 · 눈·입술 보호</small></span><input type="checkbox" id="setAiParseChk"'+(AI_PARSE.enabled?' checked':'')+'></label>'+
+    '<label class="aiMenuOpt"><span><b>고급 HD 화질 모델</b><small>NomosPhoto / RealESRGAN x4+</small></span><input type="checkbox" id="setAiHdChk"'+(AI_HD.proOn?' checked':'')+'></label>'+
+    '<label class="aiMenuOpt"><span><b>고해상도 HD 처리</b><small>더 선명 (처리시간 증가)</small></span><input type="checkbox" id="setAiHiResChk"'+(AI_HD.hiRes?' checked':'')+'></label>'+
+   '</div></details>'
+  )+
+  block(
    title('히스토그램')+
    '<div class="setRow"><span>표시 채널</span>'+segHtml('histChan',[['rgb','RGB'],['luma','LUMA']],gHistMode)+'</div>'+
    '<div class="setRow"><span>모바일 플로팅 HUD</span>'+segHtml('mobHist',[['off','꺼짐'],['on','항상'],['auto','자동']],mobHist)+'</div>'
@@ -6609,9 +6658,13 @@ function openSettingsDialog(){
     '<button type="button" class="btn" data-set-act="openHelp">사용법·단축키</button>'+
     '<button type="button" class="btn" data-set-act="resetSettings">설정 초기화</button>'+
    '</div>'+
-   '<div id="awVerTap" style="text-align:center;font-size:11px;color:var(--muted);opacity:.62;margin-top:10px;padding:4px 0;user-select:none;cursor:default">Aperture World · Portrait HD v1.9</div>'
+   '<div id="awVerTap" style="text-align:center;font-size:11px;color:var(--muted);opacity:.62;margin-top:10px;padding:4px 0;user-select:none;cursor:default">Aperture World · Portrait HD v2.0</div>'
   );
  show('settingsbox','앱 설정',bodyHtml);
+ $('setAiMasterChk')?.addEventListener('change',e=>setAllAiPro(e.target.checked));
+ $('setAiParseChk')?.addEventListener('change',e=>{AI_PARSE.enabled=!!e.target.checked;const p=photo();if(p)p.cmMc=null;syncAiMenuUI();panelUI();});
+ $('setAiHdChk')?.addEventListener('change',e=>{setAiHdModel(e.target.checked?(AI_HD.proChoice||'photo'):'basic');syncAiMenuUI();});
+ $('setAiHiResChk')?.addEventListener('change',e=>{AI_HD.hiRes=!!e.target.checked;syncAiMenuUI();panelUI();});
  {
   const vt=$('awVerTap');
   if(vt){
@@ -14105,7 +14158,74 @@ function setAiHdModel(key){
  AI_HD.initPromise=null;AI_HD.status='idle';AI_HD.errorReason='';AI_HD.dlPct=-1;
  panelUI();
  say('HD 모델: '+AI_HD_MODELS[AI_HD.modelKey].label+(AI_HD_MODELS[AI_HD.modelKey].remote?' (첫 실행 시 1회 자동 캐시)':' (기존 내장 모델)'),2400);
+ syncAiMenuUI();
 }
+
+function syncAiMenuUI(){
+ const allOn=!!(AI_PARSE.enabled&&AI_HD.proOn);
+ const anyOn=!!(AI_PARSE.enabled||AI_HD.proOn||AI_HD.hiRes);
+ const mChk=$('aiMenuMasterChk');if(mChk)mChk.checked=anyOn;
+ const pChk=$('aiMenuParseChk');if(pChk)pChk.checked=!!AI_PARSE.enabled;
+ const hChk=$('aiMenuHdChk');if(hChk)hChk.checked=!!AI_HD.proOn;
+ const rChk=$('aiMenuHiResChk');if(rChk)rChk.checked=!!AI_HD.hiRes;
+ const st=$('aiMenuStatus');
+ if(st){
+  if(allOn)st.textContent='ON · 19부위 마스크 + 고급 HD 활성';
+  else if(anyOn)st.textContent='일부 ON · '+(AI_PARSE.enabled?'19부위 마스크 ':'')+(AI_HD.proOn?'고급 HD ':'')+(AI_HD.hiRes?'고해상도':'');
+  else st.textContent='OFF · 기존 내장 모델 사용 (빠름)';
+ }
+ const mRow=$('aiMenuHdModels');
+ if(mRow){
+  mRow.hidden=!AI_HD.proOn;
+  mRow.querySelectorAll('[data-hd-model]').forEach(b=>b.classList.toggle('active',b.dataset.hdModel===AI_HD.modelKey));
+ }
+ // Also sync Settings modal checkboxes if open
+ const sp=$('setAiMasterChk');if(sp)sp.checked=anyOn;
+ const s1=$('setAiParseChk');if(s1)s1.checked=!!AI_PARSE.enabled;
+ const s2=$('setAiHdChk');if(s2)s2.checked=!!AI_HD.proOn;
+ const s3=$('setAiHiResChk');if(s3)s3.checked=!!AI_HD.hiRes;
+}
+
+function setAllAiPro(on){
+ AI_PARSE.enabled=!!on;
+ const curP=photo();if(curP)curP.cmMc=null;
+ setAiHdModel(on?(AI_HD.proChoice||'photo'):'basic');
+ if(!on)AI_HD.hiRes=false;
+ syncAiMenuUI();
+ say(on?'✨ 고급 AI 모델(R2)을 일괄 켰습니다.':'기존 내장 모델로 일괄 전환했습니다.',2400);
+}
+
+$('mobAiProBox')?.addEventListener('change',e=>{
+ const id=e.target?.id;
+ if(id==='aiMenuMasterChk'){setAllAiPro(e.target.checked);return;}
+ if(id==='aiMenuParseChk'){
+  AI_PARSE.enabled=!!e.target.checked;
+  const curP=photo();if(curP)curP.cmMc=null;
+  syncAiMenuUI();panelUI();
+  say(AI_PARSE.enabled?'✨ 정밀 19부위 AI 마스크 ON':'기본 내장 마스크로 전환했습니다.',2200);
+  return;
+ }
+ if(id==='aiMenuHdChk'){
+  setAiHdModel(e.target.checked?(AI_HD.proChoice||'photo'):'basic');
+  syncAiMenuUI();return;
+ }
+ if(id==='aiMenuHiResChk'){
+  AI_HD.hiRes=!!e.target.checked;
+  syncAiMenuUI();panelUI();
+  say(AI_HD.hiRes?'고해상도 HD 처리 ON':'기본 해상도 HD 처리로 전환했습니다.',2000);
+  return;
+ }
+});
+$('mobAiProBox')?.addEventListener('click',e=>{
+ const btnEl=e.target.closest('[data-hd-model]');
+ if(btnEl){
+  e.stopPropagation();
+  setAiHdModel(btnEl.dataset.hdModel);
+  syncAiMenuUI();
+ }
+});
+setTimeout(syncAiMenuUI,400);
+
 
 async function ensureAiHdSession(token){
  if(AI_HD.session)return AI_HD.session;
@@ -14718,23 +14838,9 @@ function aiUnifiedPanelHtml(){
    :('<div class="aiNrMsg">사진의 노이즈·선명도·ISO를 자동 분석해 <b>디노이즈 + HD 디테일 복원</b> 적정값을 한 번에 적용합니다. (개발용 설정: <b>앱 설정</b>)</div>'));
 
  const pd=AI_HD.partDetail;
- const curHdM=AI_HD_MODELS[AI_HD.modelKey]||AI_HD_MODELS.basic;
- const hdPillCls=AI_HD.dlPct>=0?'dl':(AI_HD.proOn?'ok':'off');
- const hdPillTxt=AI_HD.dlPct>=0?('다운로드 '+AI_HD.dlPct+'%'):(AI_HD.proOn?'ON · 고급 모델':'OFF · 내장 기본');
- const hdModelRowHtml='<div class="aiOnnxRow">'+
-  '<label title="ON: 브라우저 1회 다운로드 고급 HD 모델 사용 / OFF: 기존 내장 HD 모델 사용">'+
-   '<input type="checkbox" id="aiHdProChk"'+(AI_HD.proOn?' checked':'')+'>'+
-   '<span>✨ 고급 HD 모델 (무제한)</span>'+
-  '</label>'+
-  '<span class="aiOnnxPill '+hdPillCls+'">'+hdPillTxt+'</span>'+
- '</div>'+
- (AI_HD.proOn?('<div style="margin:4px 0 8px"><div class="tags" style="margin-bottom:4px">'+
-  ['photo','x4plus'].map(k=>'<button type="button" class="tag'+(AI_HD.modelKey===k?' active':'')+'" data-act="aiHdModel" data-v="'+k+'">'+AI_HD_MODELS[k].label+'</button>').join('')+
-  '</div><div style="font-size:11px;color:var(--muted);line-height:1.35">'+esc(curHdM.desc)+'</div>'+
-  '<label class="check" style="margin-top:6px"><span>고해상도 HD 처리 (모바일 768px · 더 선명)</span><input type="checkbox" id="aiHdHiResChk"'+(AI_HD.hiRes?' checked':'')+'></label></div>'):'')+
- '';
+ const hdDlNotice=AI_HD.dlPct>=0?('<div style="font-size:11px;color:#60a5fa;margin:4px 0 6px">✨ 고급 HD 모델 R2 캐시 다운로드 중… '+AI_HD.dlPct+'%</div>'):'';
  const curModePr=HD_MODE_PRESETS[AI_HD.mode]||HD_MODE_PRESETS.portrait;
- const modeRowHtml=hdModelRowHtml+'<div style="margin:6px 0 8px"><div class="tags" style="margin-bottom:4px">'+
+ const modeRowHtml=hdDlNotice+'<div style="margin:6px 0 8px"><div class="tags" style="margin-bottom:4px">'+
   Object.entries(HD_MODE_PRESETS).map(([k,m])=>'<button type="button" class="tag'+(AI_HD.mode===k?' active':'')+'" data-act="aiHdMode" data-v="'+k+'">'+m.label+'</button>').join('')+
   '</div><div style="font-size:11px;color:var(--muted);line-height:1.35">'+esc(curModePr.desc)+'</div></div>';
  const pdRow=(id,lbl,val)=>'<div class="field" style="margin-top:6px"><div class="row"><span>'+lbl+'</span><b id="'+id+'Val">'+val+'%</b></div><input type="range" id="'+id+'In" min="0" max="100" step="1" value="'+val+'" style="--fill:'+val+'%"></div>';
@@ -18577,7 +18683,7 @@ function faceShadowPanel(p,isQuick=false){
  const cool=p?.faceLightCool??35;
  return block(title((isQuick?'② ':'')+'AI 그림자 제거 (얼굴 반사광)',on?btn('aiFaceShadowClear','해제','X','plain'):'')+
   (isQuick?qkOrderBar():'')+
-  aiParseProRowHtml()+btn('aiFaceShadow',on?'그림자 영역 재분석':'원클릭 AI 그림자 제거','Contrast',on?'btn active':'btn primary')+
+  btn('aiFaceShadow',on?'그림자 영역 재분석':'원클릭 AI 그림자 제거','Contrast',on?'btn active':'btn primary')+
   (on?(
    '<div class="field" style="margin-top:8px"><div class="row"><span>그림자 완화 강도</span><b id="faceLightVal">'+amt+'%</b></div><input type="range" id="faceLightIn" min="0" max="100" step="0.1" value="'+amt+'" style="--fill:'+amt+'%"></div>'+
    '<div class="field"><div class="row"><span>리프트 그림자 노이즈 완화</span><b id="faceLightDnVal">'+dn+'%</b></div><input type="range" id="faceLightDnIn" min="0" max="100" step="1" value="'+dn+'" style="--fill:'+dn+'%"></div>'+
@@ -18590,7 +18696,7 @@ function skinRetouchPanel(p,isQuick=false){
  const on=!!(sr?.on&&p?.skinRetouchMask?.canvas);
  return block(title((isQuick?'③ ':'')+'AI 피부결 보정 (자연 질감 유지)',on?btn('aiSkinRetouchClear','해제','X','plain'):'')+
   (isQuick?qkOrderBar():'')+
-  aiParseProRowHtml()+btn('aiSkinRetouch',on?'피부 영역 재분석':'원클릭 AI 피부결 보정','Sparkles',on?'btn active':'btn primary')+
+  btn('aiSkinRetouch',on?'피부 영역 재분석':'원클릭 AI 피부결 보정','Sparkles',on?'btn active':'btn primary')+
   (on?('<div class="adjScopeRow" style="margin-top:6px">'+
     '<button type="button" class="adjScopeBtn'+(sr.mode==='highpass'?' on':'')+'" data-act="srMode" data-v="highpass">자연 피부결 (반전 하이패스)</button>'+
     '<button type="button" class="adjScopeBtn'+(sr.mode==='gaussian'?' on':'')+'" data-act="srMode" data-v="gaussian">부드러운 톤 (가우시안)</button>'+
