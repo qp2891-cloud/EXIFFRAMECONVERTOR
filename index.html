@@ -1,6 +1,6 @@
 <!doctype html><html lang="ko"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover,interactive-widget=resizes-content"><meta name="theme-color" id="metaThemeColor" content="#1b1c1f"><meta name="color-scheme" id="metaColorScheme" content="dark light">
-<title>Aperture World · Portrait HD 1.3.4</title>
+<title>Aperture World · Portrait HD 1.3.7</title>
 <meta name="description" content="가입·워터마크·서버 전송 없이 브라우저에서 바로 쓰는 무료 로컬 AI 사진 보정, 무대조명 제거, EXIF 프레임, 포맷 컨버터">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Aperture World · 무료 로컬 AI 사진 보정 & EXIF 프레임">
@@ -5840,6 +5840,7 @@ function say(txt,ms=2600){
  const el=$('toast');(modal.open?modal:document.body).append(el);el.textContent=txt;el.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.hidden=true,ms)
 }
 function show(kind,title,content){
+ if(typeof _obIdx!=='undefined'&&_obIdx>=0&&typeof closeOnboardTour==='function')closeOnboardTour(true);
  $('toast').hidden=true;dialog=kind;modal.className=kind;$('modtitle').textContent=title;$('modbody').onclick=null;$('modbody').onchange=null;$('modbody').innerHTML=content;modal.scrollTop=0;
  if(!modal.open)modal.showModal();act('close').focus({preventScroll:true})
 }
@@ -6915,13 +6916,21 @@ function openSettingsDialog(){
    hint('기본 배포 환경에서는 건드리지 않아도 됩니다. 오프라인 단일 HTML에서 모델을 직접 시험하거나 R2 URL로 바꿀 때만 사용하세요.<br>현재 경로: <code>'+esc(AI_NR.localBytes?('로컬 파일 · '+(AI_NR.modelName||'ONNX')):AI_NR.modelUrl)+'</code>')
   )+
   block(
+   title('앱 상태 점검 (자가 진단)')+
+   '<div class="setActs" style="margin-bottom:6px">'+
+    '<button type="button" class="btn primary" data-set-act="runDiag">지금 상태 점검</button>'+
+    '<button type="button" class="btn" data-set-act="copyDiag">결과 복사</button>'+
+   '</div>'+
+   '<pre id="awDiagOut" style="margin:0;padding:8px 10px;border-radius:10px;background:var(--well);border:1px solid var(--hair);font-size:11px;line-height:1.5;color:var(--muted);white-space:pre-wrap;word-break:break-word;font-family:inherit">버튼을 눌러 자동 저장 · AI 캐시 · 실행 환경 · 에러 로그를 점검하세요.</pre>'
+  )+
+  block(
    title('앱 관리 · 안내')+
    '<div class="setActs">'+
     '<button type="button" class="btn" data-set-act="openSaved">프리셋 관리</button>'+
     '<button type="button" class="btn" data-set-act="openHelp">사용법·단축키</button>'+
     '<button type="button" class="btn" data-set-act="resetSettings">설정 초기화</button>'+
    '</div>'+
-   '<div id="awVerTap" style="text-align:center;font-size:11px;color:var(--muted);opacity:.62;margin-top:10px;padding:4px 0;user-select:none;cursor:default">Aperture World · Portrait HD v2.2</div>'
+   '<div id="awVerTap" style="text-align:center;font-size:11px;color:var(--muted);opacity:.62;margin-top:10px;padding:4px 0;user-select:none;cursor:default">Aperture World · Portrait HD v1.3.7</div>'
   );
  show('settingsbox','앱 설정',bodyHtml);
  for(const k of ['Master','Parse','Hd','HiRes']){
@@ -6965,6 +6974,18 @@ function openSettingsDialog(){
   if(k==='aiNrPickFile'){$('modal')?.close();$('aiNrFileInput')?.click();return}
   if(k==='aiNrConfig'){openAiNrConfigModal();return}
   if(k==='openSaved'){savedDialog();return}
+  if(k==='runDiag'){
+   const box=$('awDiagOut');if(box)box.textContent='점검 중…';
+   runAppDiagnostics().then(txt=>{if($('awDiagOut'))$('awDiagOut').textContent=txt;});
+   return
+  }
+  if(k==='copyDiag'){
+   const txt=$('awDiagOut')?.textContent||'';
+   if(!txt||txt.startsWith('버튼을 눌러')){say('먼저 [지금 상태 점검]을 실행해 주세요.',1800);return}
+   if(navigator.clipboard?.writeText){navigator.clipboard.writeText(txt).then(()=>say('진단 결과를 복사했어요.',1800)).catch(()=>{});}
+   else{const ta=document.createElement('textarea');ta.value=txt;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();say('진단 결과를 복사했어요.',1800);}
+   return
+  }
   if(k==='openHelp'){help();return}
   if(k==='resetSettings'){
    light(false);gHistMode='rgb';C.histMode='rgb';put('efc_cull_histmode','rgb');
@@ -7359,7 +7380,7 @@ async function action(k,v,el=null){
  case 'gradeReset':{checkpoint();const sc=S.g.gradeScope||'all';const tgt=gradeLayerObj(sc);Object.assign(tgt,emptyGradeLayer());if(sc==='all'){S.lut=null;CM.active=false}gradeCache.clear();panelUI();paint(true);say((sc==='fg'?'인물만':sc==='bg'?'배경만':'전체')+' 레이어 보정을 초기화했습니다.');break}
  case 'detailReset':{checkpoint();const sc=S.g.gradeScope||'all';const tgt=gradeLayerObj(sc);Object.assign(tgt,{clarity:0,sharp:0,nrLum:0,nrCol:0,vig:0});if(sc==='all'){S.g.nrAiProtect=false;QKNR.applied=false}gradeCache.clear();panelUI();paint(true);say((sc==='fg'?'인물만':sc==='bg'?'배경만':'전체')+' 디테일·노이즈·비네팅을 초기화했습니다.');break}
  case 'gradeSub':{S.gradeSub=v||'tone';panelUI();break}
-  case 'replayTour':{startOnboardTour(true);break}
+  case 'replayTour':{try{localStorage.removeItem('aw_mode_tips_v1');localStorage.removeItem('aw_mob_gesture_tip_v1');}catch(_){}_mobTipShown=false;startOnboardTour(true);break}
   case 'batchSyncAll':{
    const cur=photo();if(!cur||S.photos.length<2){say('복사할 다른 사진이 2장 이상 필요해요.',2200);break}
    const targets=S.photos.filter(x=>x!==cur&&(!x.sample||cur.sample));
@@ -7667,6 +7688,47 @@ document.addEventListener('keydown',e=>{
  if(cmd){e.preventDefault();action(cmd)}
 });
 let _mobTipShown=false;
+const _awErrLog=[];
+window.addEventListener('error',e=>{
+ _awErrLog.push(new Date().toTimeString().slice(0,8)+' '+(e.message||'Error')+(e.lineno?(' (L'+e.lineno+')'):''));
+ if(_awErrLog.length>5)_awErrLog.shift();
+});
+window.addEventListener('unhandledrejection',e=>{
+ const msg=e.reason?.message||String(e.reason||'Unhandled rejection');
+ _awErrLog.push(new Date().toTimeString().slice(0,8)+' [Promise] '+msg.slice(0,90));
+ if(_awErrLog.length>5)_awErrLog.shift();
+});
+async function runAppDiagnostics(){
+ const out=[];
+ const isMob=window.innerWidth<=820;
+ out.push('• 환경: '+(isMob?'모바일 메모리 가드 ON (≤820px)':'데스크톱 모드')+' · '+window.innerWidth+'×'+window.innerHeight+' (DPR '+(window.devicePixelRatio||1).toFixed(1)+')');
+ out.push('• 가속: WASM '+(typeof WebAssembly==='object'?'지원':'미지원')+' · WebGPU '+(navigator.gpu?'지원':'미지원'));
+ try{
+  const snap=await loadSessionSnapshot();
+  if(snap?.items?.length){
+   const dt=new Date(snap.savedAt||Date.now());
+   out.push('• 자동 저장(IDB): 정상 ('+snap.items.length+'장 · '+String(dt.getHours()).padStart(2,'0')+':'+String(dt.getMinutes()).padStart(2,'0')+')');
+  }else{
+   out.push('• 자동 저장(IDB): 대기 중 (저장된 사용자 사진 없음)');
+  }
+ }catch(err){out.push('• 자동 저장(IDB): 접근 불가 ('+(err.message||'오류')+')');}
+ try{
+  let cachedModels=0;
+  if('caches' in window){
+   const names=await caches.keys();
+   for(const n of names){
+    if(/aw|r2|onnx|ai/i.test(n)){
+     const c=await caches.open(n);
+     const ks=await c.keys();
+     cachedModels+=ks.length;
+    }
+   }
+  }
+  out.push('• 고급 AI(R2): '+(AI_PARSE.enabled||AI_HD.proOn?'ON':'OFF')+' · 캐시된 모델 '+cachedModels+'개');
+ }catch(_){out.push('• 고급 AI(R2): 캐시 확인 불가');}
+ out.push('• 최근 런타임 에러: '+(_awErrLog.length?(_awErrLog.length+'건\n  '+_awErrLog.join('\n  ')):'0건 (정상)'));
+ return out.join('\n');
+}
 const ONBOARD_STEPS=[
  {title:'내 사진 올리기',body:'사진은 서버로 전송되지 않고 기기 안에서만 무료로 처리돼요.',sel:()=>window.innerWidth<=820?($('mobSampleCta')?.offsetParent?$('mobSampleCta'):$('mobAdd')):document.querySelector('header [data-act="add"]')},
  {title:'왼쪽부터 순서대로 톡톡',body:'1 조명 → 2 그림자 → 3 피부결 → 4 색감 순으로 필요한 것만 눌러보세요.',sel:()=>window.innerWidth<=820?$('mobToolDock'):$('panel')},
@@ -7695,7 +7757,7 @@ function renderOnboardStep(i){
  if(tgt&&tgt.offsetParent!==null){_obSpot=tgt;_obSpot.classList.add('tourSpot');}
 }
 function startOnboardTour(force=false){
- if(!force){try{if(localStorage.getItem('aw_onboard_tour_v1'))return;}catch(_){}}
+ if(!force){if(($('mobModeMenu')&&!$('mobModeMenu').hidden)||dialog)return;try{if(localStorage.getItem('aw_onboard_tour_v1'))return;}catch(_){}}
  const box=$('onboardToast');if(!box)return;
  if(!box.dataset.wired){
   box.dataset.wired='1';
@@ -7706,6 +7768,27 @@ function startOnboardTour(force=false){
   });
  }
  renderOnboardStep(0);
+}
+const MODE_TIPS={
+ cull:'💡 선별: 폴더를 불러와 합격/제외로 빠르게 고르고, 합격 사진만 보정으로 바로 넘길 수 있어요.',
+ single:'💡 프레임/보정: 아래 메뉴를 좌우로 밀어 프레임·색감·AI 보정을 고르고, ⌄ 버튼으로 돌아가요.',
+ collage:'💡 콜라주: 여러 장을 올려 레이아웃·여백·프레임을 골라 한 장으로 합칠 수 있어요.',
+ convert:'💡 컨버트: 사진 여러 장을 한 번에 WebP·JPEG·PNG로 포맷·용량 변환해요.',
+ gif:'💡 GIF: 영상이나 사진에서 원하는 구간·크롭을 골라 가볍게 GIF로 만들 수 있어요.',
+ studio:'💡 로고 무비: 로고나 텍스트를 넣어 짧은 오프닝·아웃트로 영상을 제작해요.',
+ pdf:'💡 PDF: 여러 장의 사진을 원하는 순서·여백으로 묶어 한 파일로 저장해요.'
+};
+function maybeShowModeTip(key){
+ const msg=MODE_TIPS[key];if(!msg||!photo&&key==='single')return;
+ if(($('mobModeMenu')&&!$('mobModeMenu').hidden)||dialog)return;
+ try{
+  const raw=localStorage.getItem('aw_mode_tips_v1');
+  const seen=raw?JSON.parse(raw):{};
+  if(seen[key])return;
+  seen[key]=1;
+  localStorage.setItem('aw_mode_tips_v1',JSON.stringify(seen));
+ }catch(_){return;}
+ setTimeout(()=>{if((!$('mobModeMenu')||$('mobModeMenu').hidden)&&!dialog)say(msg,4200);},420);
 }
 function maybeShowMobGestureTip(){
  if(_mobTipShown||window.innerWidth>820||!photo())return;
@@ -8115,7 +8198,7 @@ async function saveAll(asZip){
 function showExport(){
  if(!photo())return;
  const o=S.o,p=photo(),co=S.co,n=co?pages():S.photos.length;
- const _resLbl=o.resize==='natural'?'원본 해상도':(o.resize==='width'?'너비 '+o.size+'px':'긴 변 '+o.size+'px');
+ const _resLbl=co?'콜라주 캔버스':(o.resize==='natural'?'원본 해상도':(o.resize==='width'?'너비 '+o.size+'px':'긴 변 '+o.size+'px'));
  const _fmtLbl=o.format.toUpperCase()+(o.format==='png'?' 무손실':' '+o.quality+'%');
  show('publish','내보내기',
  '<div class="quickExpBar"><div><b>현재 설정으로 바로 저장</b><small>'+_fmtLbl+' · '+_resLbl+'</small></div>'+btn('download',n>1?'전체 저장':'바로 저장','Download','btn primary')+'</div>'+
@@ -21672,7 +21755,9 @@ const mobileUI=(()=>{
   const key=mode();
   cl.toggle('mxCullLoaded',C.active&&C.items.length>0);
   if(key!==lastMode){
+   const _wasInit=!!lastMode;
    if(lastMode){closeSheets();cl.remove('mob-tray-open','mxFull');group=tab=''}
+   if(_wasInit&&MODE_TIPS[key])maybeShowModeTip(key);
    lastMode=key;
    $('mobModeLbl').textContent=modes[key];
    menu.querySelector('[data-act=add]').hidden=!editor();
@@ -21684,6 +21769,7 @@ const mobileUI=(()=>{
   if(editor()){info();buildNav()}else syncAux();syncMobHistUI(mobHistMode==='auto'&&mobHistOv?.classList.contains('vis'));
  }
  function setMenu(on){
+  if(on&&typeof closeOnboardTour==="function"&&typeof _obIdx!=="undefined"&&_obIdx>=0)closeOnboardTour(true);
   if(on)closeSheets();
   modeBtn.setAttribute('aria-expanded',String(on));menu.hidden=$('mobVeil').hidden=!on;
   if(on)menu.scrollTop=0
@@ -21863,6 +21949,7 @@ const mobileUI=(()=>{
   show('mxFiles','사진 관리',block('<div class="sampleline"><img alt="" src="'+esc(p.src)+'"><div class="grow"><b>'+esc(p.name)+'</b><small>'+p.w+' × '+p.h+' px · '+(S.i+1)+' / '+n+'</small></div></div>'+
    cols(ui('left','앞으로','ChevronLeft','class="btn" '+(!S.i?'disabled':'')),ui('right','뒤로','ChevronRight','class="btn" '+(S.i===n-1?'disabled':'')))+
    cols(ui('add','사진 추가','Plus','class="btn"'),ui('folder','폴더 선택','FolderOpen','class="btn"'))+
+   ui('syncAll','현재 보정 모든 사진에 복사','Sparkles','class="btn" '+(n<2?'disabled':''))+
    ui('remove','현재 사진 빼기','X','class="btn"')+ui('clear','목록 비우기','Trash2','class="btn danger"')+
    hint('목록에서 빼도 기기에 있는 원본은 그대로 남습니다.')))
  }
@@ -21870,6 +21957,7 @@ const mobileUI=(()=>{
  modal.addEventListener('click',e=>{
   const el=e.target.closest('[data-mx]');if(!el||busy)return;
   const k=el.dataset.mx;
+  if(k==='syncAll'){close();action('batchSyncAll');return}
   if(k==='clear'){show('mxConfirm','목록 비우기',block('<p>사진 '+S.photos.length+'장을 편집 목록에서 뺄까요?</p>'+cols(btn('close','취소'),ui('empty','비우기','','class="btn danger"'))));return}
   if(k==='left'||k==='right'){reorder(S.i,S.i+(k==='left'?-1:1));manage();return}
   dismiss();
