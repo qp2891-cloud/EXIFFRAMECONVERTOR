@@ -15684,11 +15684,20 @@ window._awAiNr={
  }
 };
 
+let _histLastTs=0;
 function scheduleGradeHist(){
  const mobVis=_mobHistVisible();
  if(S.co||(!mobVis&&!S.quickMode&&S.tab!=='grade'))return;
- if(_fastDrag){clearTimeout(_histTimer);_histTimer=0;return}
- clearTimeout(_histTimer);_histTimer=0;drawGradeHist();
+ if(_fastDrag){
+  const now=performance.now();
+  if(now-_histLastTs>=45){
+   clearTimeout(_histTimer);_histTimer=0;_histLastTs=now;drawGradeHist();
+  }else if(!_histTimer){
+   _histTimer=setTimeout(()=>{_histTimer=0;_histLastTs=performance.now();drawGradeHist();},45-(now-_histLastTs));
+  }
+  return;
+ }
+ clearTimeout(_histTimer);_histTimer=0;_histLastTs=performance.now();drawGradeHist();
 }
 document.addEventListener('pointerdown',e=>{
  if(e.target?.tagName==='INPUT'&&e.target.type==='range'){_fastDrag=true;_fastDragId=e.target.id||''}
