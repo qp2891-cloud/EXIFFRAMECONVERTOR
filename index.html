@@ -837,6 +837,21 @@ body.culling.cull-grid #cullWorkspace{grid-template-rows:minmax(0,1fr)}
 .cmIdxBadge{flex:0 0 auto;font-size:.68rem;font-weight:700;padding:1px 6px;border-radius:999px;background:color-mix(in srgb,var(--accent) 22%,var(--ctrl));color:var(--text);font-variant-numeric:tabular-nums}
 .cmDelBtn{flex:0 0 auto;width:20px;height:20px;border-radius:50%;border:1px solid var(--hair);background:transparent;color:var(--muted);font-size:.75rem;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
 .cmDelBtn:hover{color:#f87171;border-color:color-mix(in srgb,#ef4444 45%,var(--hair))}
+.awAdminKpis{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:10px}
+.awAdminKpi{padding:10px 12px;border-radius:10px;background:var(--bg);border:1px solid var(--hair);display:flex;flex-direction:column;gap:2px}
+.awAdminKpi small{font-size:.72rem;color:var(--muted)}
+.awAdminKpi b{font-size:1.18rem;font-weight:800;font-variant-numeric:tabular-nums;color:var(--text)}
+.awAdminBars{display:flex;align-items:flex-end;gap:4px;height:92px;padding:8px 6px 4px;border-radius:10px;background:var(--bg);border:1px solid var(--hair);overflow-x:auto}
+.awAdminBarCol{flex:1;min-width:16px;display:flex;flex-direction:column;align-items:center;gap:3px;height:100%;justify-content:flex-end}
+.awAdminBarFill{width:100%;max-width:22px;border-radius:4px 4px 0 0;background:var(--accent);min-height:3px;transition:height .2s}
+.awAdminBarLbl{font-size:9px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.awAdminRank{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.awAdminRankRow{display:grid;grid-template-columns:110px 1fr 44px;align-items:center;gap:8px;font-size:.78rem}
+.awAdminRankTrack{height:8px;border-radius:999px;background:var(--bg);border:1px solid var(--hair);overflow:hidden}
+.awAdminRankFill{height:100%;border-radius:999px;background:var(--accent)}
+.awAdminPinBox{display:flex;flex-direction:column;gap:10px;padding:6px 2px}
+.awAdminPinBox input{width:100%;height:42px;text-align:center;font-size:1.15rem;letter-spacing:.3em;border-radius:10px;border:1px solid var(--hair);background:var(--bg);color:var(--text)}
+
 .cmSwatches{display:flex;gap:4px}
 .cmSwatches i{width:16px;height:10px;border-radius:3px;border:1px solid rgba(255,255,255,.18);display:block}
 .facePickGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;max-height:280px;overflow:auto}
@@ -6586,9 +6601,22 @@ function openSettingsDialog(){
     '<button type="button" class="btn" data-set-act="openSaved">프리셋 관리</button>'+
     '<button type="button" class="btn" data-set-act="openHelp">사용법·단축키</button>'+
     '<button type="button" class="btn" data-set-act="resetSettings">설정 초기화</button>'+
-   '</div>'
+   '</div>'+
+   '<div id="awVerTap" style="text-align:center;font-size:11px;color:var(--muted);opacity:.62;margin-top:10px;padding:4px 0;user-select:none;cursor:default">Aperture World · Portrait HD v1.7</div>'
   );
  show('settingsbox','앱 설정',bodyHtml);
+ {
+  const vt=$('awVerTap');
+  if(vt){
+   let taps=0,lastT=0;
+   vt.addEventListener('click',()=>{
+    const now=Date.now();
+    if(now-lastT>2200)taps=0;
+    lastT=now;taps++;
+    if(taps>=5){taps=0;openAdminStatsModal();}
+   });
+  }
+ }
  const mb=$('modbody');
  mb.onclick=e=>{
   const b=e.target.closest('[data-set-act]');if(!b)return;
@@ -6638,6 +6666,174 @@ function openSettingsDialog(){
   if(k==='stripGps'){S.g.stripGps=on;if(S.tab==='grade')panelUI();say('저장 시 GPS 제거: '+(on?'켜짐':'꺼짐'))}
  };
 }
+// === Anonymous Usage Analytics & Hidden Admin Stats Dashboard ===
+const _AW_TRACK_ALLOW=new Set(['quickRun','cmOpen','cmAdd','aiFusionRun','aiHdRun','aiNrFull','cull','cullSendToQuick','cullSendToGrade','export','aiFaceShadow','aiSkinRetouch','aiAutoStageLight','aiRedEye','aiSegBokeh','single','collage','convert','pdf','gif','studio']);
+const _AW_FEAT_LABELS={quickRun:'딸깍 보정',cmOpen:'레퍼런스 불러오기',cmAdd:'레퍼런스 추가',aiFusionRun:'AI 노이즈·HD 통합',aiHdRun:'AI HD 복원',aiNrFull:'AI 디노이즈',cull:'사진 선별기',cullSendToQuick:'선별→딸깍 보정',cullSendToGrade:'선별→일반 보정',export:'저장 / 내보내기',aiFaceShadow:'얼굴 그림자 제거',aiSkinRetouch:'AI 피부결 보정',aiAutoStageLight:'무대 조명 제거',aiRedEye:'적목·눈 보정',aiSegBokeh:'배경 아웃포커싱',single:'단일 프레임',collage:'콜라주',convert:'이미지 변환',pdf:'PDF 도구',gif:'GIF / 영상',studio:'로고 무비'};
+const _AW_LOCAL_HASH='863fee92546dba04474d686036a3ab7b9d96681ca4350a46d7c516c52ccd4850';
+function _awAnonCid(){
+ try{
+  let cid=localStorage.getItem('aw_anon_cid_v1');
+  if(!cid){cid=(crypto?.randomUUID?crypto.randomUUID():('c'+Date.now().toString(36)+Math.random().toString(36).slice(2,10)));localStorage.setItem('aw_anon_cid_v1',cid);}
+  return cid;
+ }catch{return 'anon'}
+}
+function _awTodayKey(){
+ const d=new Date(Date.now()+9*3600*1000);
+ return d.toISOString().slice(0,10);
+}
+function _awDeviceType(){
+ return (window.innerWidth<=860||/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent))?'mobile':'desktop';
+}
+function _awRecordLocal(ev){
+ try{
+  const key='aw_local_stats_v1';
+  const db=JSON.parse(localStorage.getItem(key)||'{"days":{},"feats":{}}');
+  const day=_awTodayKey(),dev=_awDeviceType();
+  if(!db.days[day])db.days[day]={pv:0,uv:1,ev:0,mob:0,pc:0};
+  if(ev==='visit'){db.days[day].pv++;if(dev==='mobile')db.days[day].mob++;else db.days[day].pc++;}
+  else{db.days[day].ev++;db.feats[ev]=(db.feats[ev]||0)+1;}
+  const ks=Object.keys(db.days).sort();
+  while(ks.length>45){delete db.days[ks.shift()];}
+  localStorage.setItem(key,JSON.stringify(db));
+ }catch{}
+}
+function awTrack(ev){
+ if(!ev)return;
+ _awRecordLocal(ev);
+ if(!/^https?:/.test(location.protocol))return;
+ try{
+  const payload=JSON.stringify({ev,cid:_awAnonCid(),dev:_awDeviceType(),day:_awTodayKey()});
+  if(navigator.sendBeacon){
+   navigator.sendBeacon('/api/track',new Blob([payload],{type:'application/json'}));
+  }else{
+   fetch('/api/track',{method:'POST',headers:{'Content-Type':'application/json'},body:payload,keepalive:true}).catch(()=>{});
+  }
+ }catch{}
+}
+setTimeout(()=>awTrack('visit'),600);
+
+async function _awSha256Hex(str){
+ if(crypto?.subtle){
+  const buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(str));
+  return Array.from(new Uint8Array(buf)).map(b=>b.toString(16).padStart(2,'0')).join('');
+ }
+ return '';
+}
+function _awBuildLocalSummary(daysCount){
+ let db={days:{},feats:{}};
+ try{db=JSON.parse(localStorage.getItem('aw_local_stats_v1')||'{}');}catch{}
+ const daysMap=db.days||{};
+ const series=[];
+ for(let i=daysCount-1;i>=0;i--){
+  const d=new Date(Date.now()+9*3600*1000-i*86400000).toISOString().slice(0,10);
+  const row=daysMap[d]||{pv:0,uv:0,ev:0,mob:0,pc:0};
+  series.push({day:d,uv:row.uv||0,pv:row.pv||0,ev:row.ev||0,mob:row.mob||0,pc:row.pc||0});
+ }
+ const sum=(k)=>series.reduce((a,b)=>a+(b[k]||0),0);
+ const features=Object.entries(db.feats||{}).map(([ev,cnt])=>({ev,cnt})).sort((a,b)=>b.cnt-a.cnt).slice(0,10);
+ return {source:'local',days:daysCount,uv:sum('uv'),pv:sum('pv'),events:sum('ev'),mobile:sum('mob'),desktop:sum('pc'),series,features};
+}
+let _awAdminPass='';
+let _awAdminDays=7;
+function openAdminStatsModal(){
+ if(_awAdminPass){renderAdminStatsView(_awAdminDays);return;}
+ const pinHtml=block(
+  '<div class="awAdminPinBox">'+
+   '<div style="font-size:.82rem;color:var(--muted);text-align:center">관리자 비밀번호를 입력하세요</div>'+
+   '<input type="password" id="awAdminPinIn" inputmode="numeric" maxlength="16" placeholder="•••••" autocomplete="off">'+
+   '<div id="awAdminPinErr" style="font-size:.76rem;color:#f87171;text-align:center;min-height:16px"></div>'+
+   '<div class="setActs">'+
+    '<button type="button" class="btn primary" id="awAdminPinGo">잠금 해제</button>'+
+    '<button type="button" class="btn" id="awAdminPinBack">돌아가기</button>'+
+   '</div>'+
+  '</div>'
+ );
+ show('adminstats','관리자 통계',pinHtml);
+ const inp=$('awAdminPinIn'),errEl=$('awAdminPinErr');
+ setTimeout(()=>inp?.focus(),60);
+ const submit=async()=>{
+  const pin=(inp?.value||'').trim();
+  if(!pin){if(errEl)errEl.textContent='비밀번호를 입력해 주세요.';return;}
+  if(errEl)errEl.textContent='확인 중…';
+  if(/^https?:/.test(location.protocol)){
+   try{
+    const res=await fetch('/api/stats?days='+_awAdminDays,{method:'GET',headers:{'X-Admin-Pass':pin}});
+    if(res.status===401||res.status===403){if(errEl)errEl.textContent='비밀번호가 일치하지 않습니다.';return;}
+    if(res.ok){
+     const data=await res.json();
+     _awAdminPass=pin;
+     paintAdminStatsData(data);
+     return;
+    }
+   }catch{}
+  }
+  // Offline / Worker-not-connected local preview fallback
+  const h=await _awSha256Hex('aw24:'+pin);
+  if(h&&h===_AW_LOCAL_HASH){
+   _awAdminPass=pin;
+   paintAdminStatsData(_awBuildLocalSummary(_awAdminDays));
+  }else{
+   if(errEl)errEl.textContent='비밀번호가 일치하지 않습니다.';
+  }
+ };
+ $('awAdminPinGo')?.addEventListener('click',submit);
+ $('awAdminPinBack')?.addEventListener('click',()=>openSettingsDialog());
+ inp?.addEventListener('keydown',e=>{if(e.key==='Enter')submit();});
+}
+async function renderAdminStatsView(days){
+ _awAdminDays=days;
+ if(/^https?:/.test(location.protocol)&&_awAdminPass){
+  try{
+   const res=await fetch('/api/stats?days='+days,{method:'GET',headers:{'X-Admin-Pass':_awAdminPass}});
+   if(res.ok){paintAdminStatsData(await res.json());return;}
+   if(res.status===401||res.status===403){_awAdminPass='';openAdminStatsModal();return;}
+  }catch{}
+ }
+ paintAdminStatsData(_awBuildLocalSummary(days));
+}
+function paintAdminStatsData(d){
+ const totDev=(d.mobile||0)+(d.desktop||0);
+ const mobPct=totDev?Math.round((d.mobile||0)*100/totDev):0;
+ const maxPv=Math.max(1,...(d.series||[]).map(s=>s.pv||0));
+ const maxFt=Math.max(1,...(d.features||[]).map(f=>f.cnt||0));
+ const modeBadge=d.source==='local'
+  ?'<span style="font-size:11px;padding:2px 7px;border-radius:999px;background:rgba(250,204,21,.15);color:#facc15">로컬 미리보기 · Worker 연결 시 전체 집계</span>'
+  :'<span style="font-size:11px;padding:2px 7px;border-radius:999px;background:rgba(52,211,153,.15);color:#34d399">Cloudflare D1 실시간 집계</span>';
+ const barsHtml=(d.series||[]).map(s=>{
+  const h=Math.max(4,Math.round((s.pv||0)/maxPv*64));
+  return '<div class="awAdminBarCol" title="'+esc(s.day)+' · 방문 '+s.uv+' / 접속 '+s.pv+' / 실행 '+s.ev+'"><div class="awAdminBarFill" style="height:'+h+'px"></div><span class="awAdminBarLbl">'+esc(s.day.slice(5))+'</span></div>';
+ }).join('');
+ const rankHtml=(d.features||[]).length
+  ?(d.features||[]).map(f=>{
+   const pct=Math.round((f.cnt||0)*100/maxFt);
+   const lbl=_AW_FEAT_LABELS[f.ev]||f.ev;
+   return '<div class="awAdminRankRow"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+esc(lbl)+'">'+esc(lbl)+'</span><div class="awAdminRankTrack"><div class="awAdminRankFill" style="width:'+pct+'%"></div></div><b style="text-align:right;font-variant-numeric:tabular-nums">'+f.cnt+'</b></div>';
+  }).join('')
+  :'<div style="font-size:.78rem;color:var(--muted);padding:6px 0">아직 기록된 기능 실행이 없습니다.</div>';
+ const bodyHtml=
+  '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px">'+
+   modeBadge+
+   '<div class="seg">'+[[1,'오늘'],[7,'7일'],[30,'30일']].map(([n,l])=>'<button type="button" class="'+(_awAdminDays===n?'active':'')+'" data-adm-days="'+n+'">'+l+'</button>').join('')+'</div>'+
+  '</div>'+
+  '<div class="awAdminKpis">'+
+   '<div class="awAdminKpi"><small>방문자 (UV)</small><b>'+(d.uv||0).toLocaleString()+'</b></div>'+
+   '<div class="awAdminKpi"><small>총 접속 (PV)</small><b>'+(d.pv||0).toLocaleString()+'</b></div>'+
+   '<div class="awAdminKpi"><small>기능 실행</small><b>'+(d.events||0).toLocaleString()+'</b></div>'+
+   '<div class="awAdminKpi"><small>모바일 비율</small><b>'+mobPct+'% <small style="font-weight:500">('+(d.mobile||0)+'/'+(d.desktop||0)+')</small></b></div>'+
+  '</div>'+
+  block(title('일별 접속 추이 (PV)')+'<div class="awAdminBars">'+barsHtml+'</div>')+
+  block(title('인기 기능 TOP')+'<div class="awAdminRank">'+rankHtml+'</div>')+
+  '<div class="setActs" style="margin-top:8px">'+
+   '<button type="button" class="btn" id="awAdminRefresh">새로고침</button>'+
+   '<button type="button" class="btn" id="awAdminLock">잠금 · 닫기</button>'+
+  '</div>';
+ show('adminstats','관리자 통계',bodyHtml);
+ const mb=$('modbody');
+ mb.querySelectorAll('[data-adm-days]').forEach(b=>b.addEventListener('click',()=>renderAdminStatsView(+b.dataset.admDays)));
+ $('awAdminRefresh')?.addEventListener('click',()=>renderAdminStatsView(_awAdminDays));
+ $('awAdminLock')?.addEventListener('click',()=>{_awAdminPass='';$('modal')?.close();});
+}
+
 function readInput(e,commit=false){
  const input=e.target;
  if(input.dataset.color){
@@ -6686,6 +6882,7 @@ document.addEventListener('change',e=>{
 document.addEventListener('focusin',e=>{if(e.target.dataset.bind?.startsWith('t.lines.'))lastText=e.target.dataset.bind});
 async function action(k,v,el=null){
  if(busy&&k!=='cancel')return;
+ if(_AW_TRACK_ALLOW.has(k))awTrack(k);
  if(k.startsWith('pm')&&!k.startsWith('pmLb')&&k!=='pmOpenLb'&&k!=='pmConvertWebp')return await studioAction(k,v);
  if(['single','quickMode','collage','cull','convert','pdf'].includes(k))routeStudio(false);
  switch(k){
