@@ -1712,7 +1712,7 @@ body.light .aiNrMsg.warn{color:#b91c1c}
  #cullActions,#gifActions,#pmActions,#gwActions,#convActions,#pdfActions{padding:8px 12px!important;flex:none}
  #cullActions{display:grid;grid-template-columns:1fr 1fr;gap:6px}
  #cullActions .btn{font-size:12px!important;padding-inline:4px!important}
- #cullActions #cullSendBtn{grid-column:1/-1;font-size:14px!important}
+ #cullActions #cullSendQuickBtn,#cullActions #cullSendGradeBtn{font-size:13px!important;min-height:40px}
  .mobSubClose,body.mob-cull-sheet #mobCullSideClose{min-height:38px!important;font-size:14px!important;color:var(--accent)!important;background:none!important;padding:4px 7px!important}
  body.mxKeyboard :is(#cullActions,#gifActions,#pmActions,#gwActions,#convActions,#pdfActions){display:none!important}
  body.mxKeyboard:is(.mob-cull-sheet,.mob-gif-sheet,.mob-conv-sheet,.mob-pdf-sheet) :is(#cullSide,#gifSide,#pmSide,#gwSide,#convSide,#pdfSide){height:var(--mxH)!important}
@@ -2134,7 +2134,8 @@ html[data-theme="light"] .tipsNum{background:rgba(37,99,235,.14);color:#1d4ed8}
   <div id="cullActions">
    <button class="btn danger" id="cullDelBtn" data-act="cullDeleteModal" disabled><i data-ico="Trash2"></i>불합격 일괄 삭제 (0)</button>
    <button class="btn" id="cullAutoSortBtn" data-act="cullAutoSortModal" disabled><i data-ico="FolderOpen"></i>선별 · 폴더 자동 분류</button>
-   <button class="btn primary" id="cullSendBtn" data-act="cullSendToConverter" disabled><i data-ico="Send"></i>합격 사진 프레임/보정으로 보내기 (0)</button>
+   <button class="btn primary" id="cullSendQuickBtn" data-act="cullSendToQuick" disabled><i data-ico="WandSparkles"></i>딸깍 보정으로 (0)</button>
+   <button class="btn" id="cullSendGradeBtn" data-act="cullSendToGrade" disabled><i data-ico="Sliders"></i>일반 보정으로 (0)</button>
   </div>
  </aside>
  <div id="cullAttrPop" hidden></div>
@@ -6862,7 +6863,9 @@ async function action(k,v,el=null){
  case 'cullDlBat':downloadDeleteScript('win');break;
  case 'cullDlSh':downloadDeleteScript('unix');break;
  case 'cullRemoveFromList':removeRejectedFromList();break;
- case 'cullSendToConverter':await sendPassedToConverter();break;
+ case 'cullSendToConverter':await sendPassedToConverter('frame');break;
+ case 'cullSendToQuick':await sendPassedToConverter('quick');break;
+ case 'cullSendToGrade':await sendPassedToConverter('grade');break;
  case 'undo':undo();break;case 'redo':undo(true);break;
  case 'compare':if(!S.co){compare=!compare;fileUI();paint()}break;
  case 'expand':{let full=document.body.classList.toggle('full');act('expand').innerHTML=ico(full?'Minimize':'Maximize');act('expand').title=full?'작게 보기 (Esc)':'크게 보기 (F)';resetView();paint();break}
@@ -8510,9 +8513,10 @@ function updateCullStatsAndFilters(){
  if(aiBtn)aiBtn.disabled=nAll===0;
  const sortBtn=$('cullAutoSortBtn');
  if(sortBtn)sortBtn.disabled=nAll===0;
- const sendBtn=$('cullSendBtn');
- sendBtn.disabled=nPass===0;
- sendBtn.innerHTML=ico('Send')+'합격 사진 프레임/보정으로 보내기 ('+nPass+')';
+ const sendQuickBtn=$('cullSendQuickBtn');
+ if(sendQuickBtn){sendQuickBtn.disabled=nPass===0;sendQuickBtn.innerHTML=ico('WandSparkles')+'딸깍 보정으로 ('+nPass+')';}
+ const sendGradeBtn=$('cullSendGradeBtn');
+ if(sendGradeBtn){sendGradeBtn.disabled=nPass===0;sendGradeBtn.innerHTML=ico('Sliders')+'일반 보정으로 ('+nPass+')';}
  const bestBtn=$('cullBestFilterBtn');
  if(bestBtn){
   bestBtn.textContent=C.bestOnly?'베스트만 보는 중 ✓':'베스트만 보기';
@@ -9412,7 +9416,7 @@ function removeRejectedFromList(){
 }
 
 // --- Send Passed Photos to Existing Converter ---
-async function sendPassedToConverter(){
+async function sendPassedToConverter(target='quick'){
  const passed=C.items.filter(x=>x.rating==='pass');
  if(!passed.length){say('합격으로 지정된 사진이 없습니다.');return}
  const outFiles=[];
@@ -9443,8 +9447,14 @@ async function sendPassedToConverter(){
   }
  }finally{task(false)}
  if(!outFiles.length||cancelled)return;
- setCullMode(false);S.co=false;S.quickMode=false;S.tab='frame';
+ document.body.classList.remove('mob-cull-sheet');
+ setCullMode(false);S.co=false;
+ if(target==='quick'){S.quickMode=true;S.tab='quick';}
+ else if(target==='grade'){S.quickMode=false;S.tab='grade';}
+ else{S.quickMode=false;S.tab='frame';}
  await addFiles(outFiles);
+ resetView();sync(true);
+ say('합격 사진 '+outFiles.length+'장을 '+(target==='quick'?'딸깍 보정':target==='grade'?'일반 보정':'프레임')+'으로 보냈어요.',2400);
 }
 
 function setCullMode(on){if(on)S.quickMode=false;
@@ -20789,7 +20799,7 @@ const mobileUI=(()=>{
   if(k==='tab'&&editor()&&v!==S.tab){group='';tab='';cl.add('mob-tray-open');sizeTray()}
   if(k==='aiRedEyePick'||k==='maskToggle'||k==='adjModeBrush'||k==='adjModeRadial'){compare=false;fileUI()}
   const r=await oldPm(k,v,el);
-  if(['quickMode','single','collage','studio','gif','convert','pdf','cull','gifSubMode','cullSendToConverter','pdfSubMode','expand','tab'].includes(k))uiState();
+  if(['quickMode','single','collage','studio','gif','convert','pdf','cull','gifSubMode','cullSendToConverter','cullSendToQuick','cullSendToGrade','pdfSubMode','expand','tab'].includes(k))uiState();
   return r
  };
  function resizeUI(){
