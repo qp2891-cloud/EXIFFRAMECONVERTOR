@@ -1936,6 +1936,16 @@ body.light .gHistBox{background:var(--well);border-color:var(--hair)}
 .awAdminParamRow span{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .awAdminParamRow b{font-variant-numeric:tabular-nums;color:var(--text);white-space:nowrap}
 .awAdminParamRow small{color:var(--muted);font-weight:500;font-size:.7rem;margin-left:3px}
+.aiStyleBox{margin:6px 0 10px;padding:10px;border-radius:12px;background:color-mix(in srgb,var(--well) 78%,transparent);border:1px solid var(--hair)}
+.aiStyleHead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:7px}
+.aiStyleHead b{font-size:.82rem;font-weight:750;color:var(--ink);display:inline-flex;align-items:center;gap:5px}
+.aiStyleGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+@media (max-width:420px){.aiStyleGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.aiStyleBtn{display:flex;align-items:center;justify-content:center;gap:5px;min-height:34px;padding:5px 6px;border-radius:9px;border:1px solid var(--hair);background:var(--panel);color:var(--ink);font-size:.75rem;font-weight:650;cursor:pointer;transition:border-color .14s,background .14s,transform .1s;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.aiStyleBtn:hover{border-color:color-mix(in srgb,var(--accent) 55%,var(--hair))}
+.aiStyleBtn:active{transform:scale(.97)}
+.aiStyleBtn.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 18%,var(--panel));color:var(--accent);box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 35%,transparent)}
+.aiStyleDot{width:10px;height:10px;border-radius:999px;flex:none;border:1px solid rgba(255,255,255,.28)}
 
 .tipsPill{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 10px;border-radius:999px;border:1px solid rgba(59,130,246,.38);background:rgba(59,130,246,.13);color:#60a5fa;font-size:11.5px;font-weight:700;letter-spacing:.03em;cursor:pointer;white-space:nowrap;flex:none;transition:background .15s,border-color .15s,transform .12s}
 .tipsPill:hover{background:rgba(59,130,246,.22);border-color:rgba(59,130,246,.6)}
@@ -7027,7 +7037,7 @@ function openSettingsDialog(){
 }
 // === Anonymous Usage Analytics & Hidden Admin Stats Dashboard ===
 const _AW_TRACK_ALLOW=new Set(['quickRun','cmOpen','cmAdd','aiFusionRun','aiHdRun','aiNrFull','cull','cullSendToQuick','cullSendToGrade','export','aiFaceShadow','aiSkinRetouch','aiAutoStageLight','aiRedEye','aiSegBokeh','single','collage','convert','pdf','gif','studio']);
-const _AW_FEAT_LABELS={quickRun:'빠른 보정',cmOpen:'레퍼런스 불러오기',cmAdd:'레퍼런스 추가',aiFusionRun:'AI 노이즈·HD 통합',aiHdRun:'AI HD 복원',aiNrFull:'AI 디노이즈',cull:'사진 선별기',cullSendToQuick:'선별→빠른 보정',cullSendToGrade:'선별→일반 보정',export:'저장 / 내보내기',aiFaceShadow:'얼굴 그림자 제거',aiSkinRetouch:'AI 피부결 보정',aiAutoStageLight:'무대 조명 제거',aiRedEye:'적목·눈 보정',aiSegBokeh:'배경 아웃포커싱',single:'단일 프레임',collage:'콜라주',convert:'이미지 변환',pdf:'PDF 도구',gif:'GIF / 영상',studio:'로고 무비'};
+const _AW_FEAT_LABELS={quickRun:'빠른 보정',cmOpen:'레퍼런스 불러오기',cmAdd:'레퍼런스 추가',aiFusionRun:'AI 노이즈·HD 통합',aiHdRun:'AI HD 복원',aiNrFull:'AI 디노이즈',cull:'사진 선별기',cullSendToQuick:'선별→빠른 보정',cullSendToGrade:'선별→일반 보정',export:'저장 / 내보내기',aiFaceShadow:'얼굴 그림자 제거',aiSkinRetouch:'AI 피부결 보정',aiAutoStageLight:'무대 조명 제거',aiRedEye:'적목·눈 보정',aiSegBokeh:'배경 아웃포커싱',single:'단일 프레임',collage:'콜라주',convert:'이미지 변환',pdf:'PDF 도구',gif:'GIF / 영상',studio:'로고 무비',aiStyle_auto:'AI 스타일 · 자동 균형',aiStyle_warm:'AI 스타일 · 따뜻하게',aiStyle_cool:'AI 스타일 · 쿨하게',aiStyle_cinematic:'AI 스타일 · 시네마틱',aiStyle_film:'AI 스타일 · 필름',aiStyle_portrait:'AI 스타일 · 인물 화사',aiStyle_vivid:'AI 스타일 · 풍경 선명',aiStyle_mono:'AI 스타일 · 모노 흑백'};
 const _AW_LOCAL_HASH='863fee92546dba04474d686036a3ab7b9d96681ca4350a46d7c516c52ccd4850';
 function _awAnonCid(){
  try{
@@ -7422,7 +7432,7 @@ async function action(k,v,el=null){
  case 'aiFusionResetRec':{applyAiFusionRec(true);break}
  case 'aiHdMode':{setAiHdMode(v);break}
  case 'aiHdModel':{setAiHdModel(v);break}
- case 'quickClear':{checkpoint();if(QK.baseG)Object.assign(S.g,QK.baseG);QK.applied=false;QK.strength=100;QK.baseG=QK.wbG=null;clearColorMatch();gradeCache.clear();panelUI();paint(true);say('빠른 보정을 해제했습니다.');break}
+ case 'quickClear':{AI_STYLE.active='';AI_STYLE.targetG=null;S.g.lutPreset='none';checkpoint();if(QK.baseG)Object.assign(S.g,QK.baseG);QK.applied=false;QK.strength=100;QK.baseG=QK.wbG=null;clearColorMatch();gradeCache.clear();panelUI();paint(true);say('빠른 보정을 해제했습니다.');break}
  case 'aiAutoMaskFaces':await runAiAutoMaskFaces();break;
  case 'aiSmartCrop':await runAiSmartCrop();break;
  case 'aiSegBokeh':await runAiSegBokeh();break;
@@ -7441,7 +7451,9 @@ async function action(k,v,el=null){
  case 'irisDelete':{const p=photo();if(!p?.redEyes?.length)break;if(v==='batch'||v===''||v==null){const t=irisTargets(p);if(!t.length)break;const drop=new Set(t);const next=p.redEyes.filter((_,i)=>!drop.has(i));irisSelSet.clear();setRedSpots(p,next);say(t.length===1?(t[0]+1)+'번 눈 보정을 삭제했습니다.':'선택한 '+t.length+'곳의 보정을 삭제했습니다.',2000)}else{const idx=+v;if(p.redEyes[idx]){const next=p.redEyes.filter((_,i)=>i!==idx);const remapped=new Set();for(const i of irisSelSet){if(i<idx)remapped.add(i);else if(i>idx)remapped.add(i-1)}irisSelSet=remapped;setRedSpots(p,next);say((idx+1)+'번 눈 보정을 삭제했습니다.',2000)}}break}
  case 'irisNudge':{const p=photo(),t=irisTargets(p);if(p&&t.length){checkpoint('irisNudge'+p.id+'_'+t.join(','));const step=0.05;for(const i of t){const s=p.redEyes[i];if(!s)continue;if(v==='l')s.dx=clamp((s.dx??0)-step,-.35,.35);else if(v==='r')s.dx=clamp((s.dx??0)+step,-.35,.35);else if(v==='u')s.dy=clamp((s.dy??0)-step,-.35,.35);else if(v==='d')s.dy=clamp((s.dy??0)+step,-.35,.35);else if(v==='reset'){delete s.amt;delete s.glint;delete s.scale;delete s.dx;delete s.dy;delete s.clStyle;delete s.clAmt;delete s.clSize;delete s.clAng;delete s.clWarm}}p.redEyeId=++_redEyeSeq;gradeCache.clear();panelUI();drawIrisSamples();paint(true)}break}
  case 'aiRedEyeUndo':{const p=photo();if(p?.redEyes?.length){const next=p.redEyes.slice(0,-1);irisSelSet.delete(next.length);setRedSpots(p,next)}break}
- case 'gradeReset':{checkpoint();const sc=S.g.gradeScope||'all';const tgt=gradeLayerObj(sc);Object.assign(tgt,emptyGradeLayer());if(sc==='all'){S.lut=null;CM.active=false}gradeCache.clear();panelUI();paint(true);say((sc==='fg'?'인물만':sc==='bg'?'배경만':'전체')+' 레이어 보정을 초기화했습니다.');break}
+ case 'aiStylePreset':{applyAiStylePreset(v);break}
+ case 'aiStyleClear':{clearAiStylePreset();break}
+ case 'gradeReset':{checkpoint();const sc=S.g.gradeScope||'all';const tgt=gradeLayerObj(sc);Object.assign(tgt,emptyGradeLayer());if(sc==='all'){S.lut=null;CM.active=false;AI_STYLE.active='';AI_STYLE.targetG=null;S.g.lutPreset='none'}gradeCache.clear();panelUI();paint(true);scheduleGradeHist();say((sc==='fg'?'인물만':sc==='bg'?'배경만':'전체')+' 레이어 보정을 초기화했습니다.');break}
  case 'detailReset':{checkpoint();const sc=S.g.gradeScope||'all';const tgt=gradeLayerObj(sc);Object.assign(tgt,{clarity:0,sharp:0,nrLum:0,nrCol:0,vig:0});if(sc==='all'){S.g.nrAiProtect=false;QKNR.applied=false}gradeCache.clear();panelUI();paint(true);say((sc==='fg'?'인물만':sc==='bg'?'배경만':'전체')+' 디테일·노이즈·비네팅을 초기화했습니다.');break}
  case 'gradeSub':{S.gradeSub=v||'tone';panelUI();break}
   case 'replayTour':{try{localStorage.removeItem('aw_mode_tips_v1');localStorage.removeItem('aw_mob_gesture_tip_v1');}catch(_){}_mobTipShown=false;startOnboardTour(true);break}
@@ -13389,14 +13401,127 @@ async function runQuickNr(){
 function qkOrderBar(){
  return '<div class="qkOrderBar"><span><b>추천 순서</b> ① 조명 → ② 그림자 → ③ 피부결 → ④ 색감 → ⑤ 톤·온도 → ⑥ 화질·노이즈 → ⑦ 크롭</span><button type="button" class="plain" data-act="tips" style="font-size:11px;padding:2px 6px;white-space:nowrap;flex:none">TIPS</button></div>';
 }
+const AI_STYLE_DEFS=[
+ {id:'auto',name:'자동 균형',sw:'linear-gradient(135deg,#94a3b8,#e2e8f0)',lut:'none',lutAmt:0,delta:{vib:6,clarity:5}},
+ {id:'warm',name:'따뜻하게',sw:'linear-gradient(135deg,#f59e0b,#fde68a)',lut:'warm',lutAmt:28,delta:{temp:18,tint:3,high:-10,shad:12,vib:10,con:4}},
+ {id:'cool',name:'쿨하게',sw:'linear-gradient(135deg,#38bdf8,#bfdbfe)',lut:'cool',lutAmt:26,delta:{temp:-16,tint:2,con:8,high:-6,white:8,vib:8,clarity:6}},
+ {id:'cinematic',name:'시네마틱',sw:'linear-gradient(135deg,#0f766e,#ea580c)',lut:'teal',lutAmt:52,delta:{con:14,black:-10,high:-18,shad:8,temp:4,sat:-6,vib:12,clarity:10,vig:22}},
+ {id:'film',name:'필름',sw:'linear-gradient(135deg,#d97706,#78716c)',lut:'warm',lutAmt:42,delta:{black:14,con:6,high:-16,shad:10,temp:12,tint:4,sat:-4,vib:8,vig:12}},
+ {id:'portrait',name:'인물 화사',sw:'linear-gradient(135deg,#fb7185,#fed7aa)',lut:'none',lutAmt:0,delta:{exp:8,shad:20,high:-12,con:-4,temp:5,tint:4,vib:8,clarity:-4}},
+ {id:'vivid',name:'풍경 선명',sw:'linear-gradient(135deg,#22c55e,#3b82f6)',lut:'none',lutAmt:0,delta:{con:12,high:-22,shad:18,vib:22,sat:8,clarity:18,sharp:12}},
+ {id:'mono',name:'모노 흑백',sw:'linear-gradient(135deg,#18181b,#d4d4d8)',lut:'bw',lutAmt:60,delta:{con:18,high:-10,shad:10,black:-8,white:10,clarity:14,sat:-100,vig:14}}
+];
+const AI_STYLE={active:'',strength:80,targetG:null,targetLut:'none',targetLutAmt:0,photoId:''};
+function _analyzePhotoForAiStyle(p){
+ const base={exp:0,con:0,high:0,shad:0,white:0,black:0,temp:0,tint:0,vib:0,sat:0,clarity:0,sharp:0,vig:0};
+ const raw=previewFor(p,true);
+ if(!raw)return base;
+ const sw=160,sh=120;
+ const cv=document.createElement('canvas');cv.width=sw;cv.height=sh;
+ const ctx=cv.getContext('2d',{willReadFrequently:true});
+ if(!ctx)return base;
+ ctx.drawImage(raw,0,0,sw,sh);
+ const data=ctx.getImageData(0,0,sw,sh).data;
+ const hist=new Uint32Array(256);
+ let total=0,darkCnt=0,brightCnt=0,midCnt=0,sumR=0,sumG=0,sumB=0,sumSat=0;
+ for(let i=0;i<data.length;i+=4){
+  if(data[i+3]<128)continue;
+  const r=data[i],g=data[i+1],b=data[i+2];
+  const y=Math.round(0.299*r+0.587*g+0.114*b);
+  hist[y]++;total++;
+  if(y<16)darkCnt++;
+  if(y>242)brightCnt++;
+  if(y>28&&y<228){sumR+=r;sumG+=g;sumB+=b;midCnt++;}
+  const mx=Math.max(r,g,b),mn=Math.min(r,g,b);
+  if(mx>0)sumSat+=(mx-mn)/mx;
+ }
+ if(!total)return base;
+ const pctVal=q=>{let acc=0,thr=total*q;for(let v=0;v<256;v++){acc+=hist[v];if(acc>=thr)return v;}return 128;};
+ const p5=pctVal(0.05),p50=pctVal(0.50),p95=pctVal(0.95);
+ const darkPct=darkCnt*100/total,brightPct=brightCnt*100/total,dr=p95-p5;
+ const avgSat=sumSat/total;
+ // Adaptive exposure towards balanced midtone (~124)
+ base.exp=clamp(Math.round((124-p50)*0.48),-28,32);
+ // Highlight recovery & shadow lift
+ if(brightPct>1.5||p95>236)base.high=clamp(-Math.round(12+brightPct*3.2+(p95-232)*0.6),-46,-10);
+ if(darkPct>2.5||p5<22)base.shad=clamp(Math.round(10+darkPct*2.4+(22-p5)*0.5),10,38);
+ // Contrast balance
+ if(dr<145)base.con=clamp(Math.round((145-dr)*0.22),6,20);
+ else if(dr>228)base.con=-6;
+ // Neutral white balance normalization on midtones
+ if(midCnt>40){
+  const mR=sumR/midCnt,mG=sumG/midCnt,mB=sumB/midCnt,mY=Math.max(32,(mR+mG+mB)/3);
+  const rbBias=(mR-mB)/mY;
+  const gmBias=(mG-(mR+mB)*0.5)/mY;
+  base.temp=clamp(Math.round(-rbBias*52),-30,30);
+  base.tint=clamp(Math.round(-gmBias*42),-16,16);
+ }
+ // Vibrance balance
+ if(avgSat<0.22)base.vib=clamp(Math.round((0.24-avgSat)*90),6,18);
+ else if(avgSat>0.48)base.vib=-6;
+ return base;
+}
+function _applyAiStyleScaled(strengthPct){
+ if(!AI_STYLE.targetG)return;
+ const f=clamp(Number(strengthPct||0)/100,0,1);
+ const t=AI_STYLE.targetG;
+ for(const k of ['exp','con','high','shad','white','black','temp','tint','vib','sat','clarity','sharp','vig']){
+  const raw=(t[k]||0)*f;
+  const nv=(k==='sat'&&AI_STYLE.active==='mono')?Math.round(-100*f):clamp(Math.round(raw),-100,100);
+  S.g[k]=nv;
+  const inp=$('panel')?.querySelector('input[data-bind="g.'+k+'"]');
+  if(inp){inp.value=String(nv);const vEl=inp.closest('.slider')?.querySelector('.value');if(vEl)vEl.textContent=String(nv);}
+ }
+ S.g.lutPreset=f>0.02?AI_STYLE.targetLut:'none';
+ S.g.lutAmt=f>0.02?Math.round(AI_STYLE.targetLutAmt*f):0;
+}
+function applyAiStylePreset(styleId){
+ const p=photo();if(!p){say('먼저 사진을 불러와 주세요.');return;}
+ const def=AI_STYLE_DEFS.find(x=>x.id===styleId);if(!def)return;
+ if(AI_STYLE.active===styleId&&AI_STYLE.photoId===p.id){clearAiStylePreset();return;}
+ checkpoint('aiStyle');
+ S.g.gradeScope='all';S.lut=null;CM.active=false;
+ const base=_analyzePhotoForAiStyle(p);
+ const target={};
+ for(const k of ['exp','con','high','shad','white','black','temp','tint','vib','sat','clarity','sharp','vig']){
+  target[k]=clamp((base[k]||0)+(def.delta[k]||0),-100,100);
+ }
+ AI_STYLE.active=styleId;
+ AI_STYLE.photoId=p.id;
+ AI_STYLE.strength=AI_STYLE.strength||80;
+ AI_STYLE.targetG=target;
+ AI_STYLE.targetLut=def.lut||'none';
+ AI_STYLE.targetLutAmt=def.lutAmt||0;
+ _applyAiStyleScaled(AI_STYLE.strength);
+ awTrack('aiStyle_'+styleId);
+ gradeCache.clear();panelUI();paint(true);scheduleGradeHist();
+ say('✨ '+def.name+' AI 프리셋 적용 (강도 '+AI_STYLE.strength+'% · 노출·화밸 자동 분석)',2400);
+}
+function clearAiStylePreset(silent=false){
+ checkpoint('aiStyleClear');
+ AI_STYLE.active='';AI_STYLE.targetG=null;AI_STYLE.targetLut='none';AI_STYLE.targetLutAmt=0;
+ Object.assign(S.g,emptyGradeLayer());
+ S.g.lutPreset='none';S.g.lutAmt=85;S.lut=null;CM.active=false;
+ gradeCache.clear();panelUI();paint(true);scheduleGradeHist();
+ if(!silent)say('AI 스타일 프리셋을 초기화했습니다.');
+}
+function aiStylePanelHtml(){
+ const cur=AI_STYLE.active;
+ const pct=Math.round(AI_STYLE.strength??80);
+ const btns=AI_STYLE_DEFS.map(d=>'<button type="button" class="aiStyleBtn'+(cur===d.id?' on':'')+'" data-act="aiStylePreset" data-v="'+d.id+'" title="'+esc(d.name)+' AI 자동 보정"><span class="aiStyleDot" style="background:'+d.sw+'"></span><span>'+esc(d.name)+'</span></button>').join('');
+ const sliderHtml=cur
+  ?('<div class="field" style="margin-top:8px;margin-bottom:0"><div class="row"><span>스타일 적용 강도</span><b id="aiStyleStrVal">'+pct+'%</b></div><input type="range" id="aiStyleStrIn" min="0" max="100" step="1" value="'+pct+'" style="--fill:'+pct+'%"></div>')
+  :'<div style="font-size:.72rem;color:var(--muted);margin-top:6px;line-height:1.4">현재 사진의 노출·화밸을 자동 분석한 뒤 선택한 스타일을 맞춰줍니다.</div>';
+ return '<div class="aiStyleBox"><div class="aiStyleHead"><b>'+ico('Sparkles')+'AI 스타일 프리셋</b>'+(cur?'<button type="button" class="plain" data-act="aiStyleClear">초기화</button>':'')+'</div><div class="aiStyleGrid">'+btns+'</div>'+sliderHtml+'</div>';
+}
 function quickPanel(){
  const pct=QK.strength,nrPct=QKNR.strength;
  return gradeHistBox()+
  stageLightPanel(photo(),true)+
  faceShadowPanel(photo(),true)+
  skinRetouchPanel(photo(),true)+
- block(title('④ 빠른 색감 보정',QK.applied?btn('quickClear','초기화','RotateCcw','plain'):'')+
-  qkOrderBar()+aiModeIndHtml('mask')+
+ block(title('④ 빠른 색감 보정',(QK.applied||AI_STYLE.active)?btn('quickClear','초기화','RotateCcw','plain'):'')+
+  qkOrderBar()+aiStylePanelHtml()+aiModeIndHtml('mask')+
   (CM.ref
    ?(cmRefCardHtml()+
      cols(btn('cmOpen','다시 고르기','Image','btn'),btn('cmAdd','+ 레퍼런스 추가','Plus','btn'))+
@@ -15936,6 +16061,7 @@ block(title('색감 보정',btn('gradeReset','초기화','RotateCcw','plain'))+
    '<button type="button" class="jumpPill" data-jump="ja-gr-sat">채도</button>'+
   '</div>'+
   '<div class="jumpAnchor" id="ja-gr-auto"></div>'+
+  aiStylePanelHtml()+
   btn('aiAutoWb','얼굴 기준 자동 WB · 피부톤 보정 (실험적인 기능)','WandSparkles','btn')+
   '<div class="adjScopeRow">'+[['all','전체'],['fg','인물만'],['bg','배경만']].map(([k,l])=>{const has=hasGradeLayerVals(gradeLayerObj(k));const cur=(S.g.gradeScope||'all')===k;return '<button type="button" class="adjScopeBtn'+(cur?' on':'')+'" data-act="gradeScope" data-v="'+k+'">'+l+(has?' ●':'')+'</button>'}).join('')+'</div>'+
   (((S.g.gradeScope||'all')!=='all'&&!p?.segMask)?btn('aiSegBokehScope','인물 · 배경 자동 분리 실행','WandSparkles','btn primary'):'')+
@@ -17757,7 +17883,15 @@ function rebuildColorMatchLive(){
 }
 
 document.addEventListener('input',e=>{
- if(e.target?.id==='cmMasterAmtIn'){
+ if(e.target?.id==='aiStyleStrIn'){
+  const val=clamp(Math.round(+e.target.value||0),0,100);
+  checkpoint('aiStyleStr');
+  AI_STYLE.strength=val;
+  _applyAiStyleScaled(val);
+  e.target.style.setProperty('--fill',val+'%');
+  const lbl=$('aiStyleStrVal');if(lbl)lbl.textContent=val+'%';
+  gradeCache.clear();paint(!_fastDrag);scheduleGradeHist();
+ }else if(e.target?.id==='cmMasterAmtIn'){
   const val=clamp(Math.round(+e.target.value||0),0,100);
   checkpoint('cmMasterAmt');
   S.g.lutAmt=val;
