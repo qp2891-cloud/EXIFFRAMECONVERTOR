@@ -252,20 +252,56 @@
   }
 
   /**
-   * Re-fuses cached raw face ROIs onto a fresh clone of srcCanvas instantaneously (<40ms/face, no ONNX re-run!).
+   * Composites ONLY transparent feathered face ROI patches onto target ctx (ZERO full-frame canvas copy!).
+   * Scales Minv proportionally so it works at drag-preview resolution, viewport res, and 45MP export res.
    */
-  function refuseCachedFaces(srcCanvas, rawFaces, opts) {
-    const o = opts || {};
-    const iw = srcCanvas.width, ih = srcCanvas.height;
-    const outCv = document.createElement('canvas');
-    outCv.width = iw; outCv.height = ih;
-    const outCtx = outCv.getContext('2d', { willReadFrequently: true });
-    outCtx.drawImage(srcCanvas, 0, 0);
+  function compositePatchesToCtx(ctx, patches, dstW, dstH, strength01) {
+    if (!ctx || !Array.isArray(patches) || !patches.length) return;
+    const alpha = clamp(strength01 ?? 1.0, 0, 1);
+    if (alpha <= 0.001) return;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    for (let i = 0; i < patches.length; i++) {
+      const pt = patches[i];
+      if (!pt || !pt.canvas) continue;
+      const sc = (pt.outSize || 512) / 512;
+      const sx = dstW / Math.max(1, pt.origW || dstW);
+      const sy = dstH / Math.max(1, pt.origH || dstH);
+      const Minv = pt.Minv;
+      ctx.setTransform(
+        (Minv.a / sc) * sx,
+        (Minv.b / sc) * sy,
+        (-Minv.b / sc) * sx,
+        (Minv.a / sc) * sy,
+        Minv.tx * sx,
+        Minv.ty * sy
+      );
+      ctx.drawImage(pt.canvas, 0, 0);
+    }
+    ctx.restore();
+  }
 
+  /**
+   * Re-fuses cached raw face ROIs into lightweight transparent face ROI patches (ZERO full-frame copy!).
+   * Caller composites via compositePatchesToCtx() so existing DENOISE / HD / SkinRetouch stay 100% intact outside face!
+   */
+  function refuseCachedFaces(srcW, srcH, rawFaces, opts) {
+    // Backward compatibility: if caller passes a canvas as 1st arg, extract dims
+    let origW = srcW, origH = srcH, fallbackCanvas = null;
+    if (srcW && typeof srcW === 'object' && 'width' in srcW) {
+      fallbackCanvas = srcW;
+      origW = srcW.width;
+      origH = srcW.height;
+      opts = rawFaces;
+      rawFaces = srcH;
+    }
+    const o = opts || {};
     const PHF = AW.PortraitHdFusion;
     const profileKey = o.profile || 'portrait_hd';
     const overrides = o.overrides || null;
-    const strength01 = clamp(o.strength01 ?? 1.0, 0, 1);
+    const patches = [];
     const stats = [];
 
     for (const f of (rawFaces || [])) {
@@ -277,31 +313,30 @@
         fusedRGBA = res.rgba;
         fMeta = res.meta;
       } else {
-        // Legacy fallback strictly for 512px if PortraitHdFusion isn't loaded
         const b512 = sz === 512 ? f.baseRGBA : f.baseRGBA512;
         const g512 = sz === 512 ? f.genRGBA : f.genRGBA512;
-        fusedRGBA = fuseAdaptive512(b512, g512, strength01);
+        fusedRGBA = fuseAdaptive512(b512, g512, 1.0);
       }
 
-      const fCv = document.createElement('canvas');
-      fCv.width = sz; fCv.height = sz;
+      const fCv = f.patchCanvas && f.patchCanvas.width === sz ? f.patchCanvas : document.createElement('canvas');
+      if (fCv.width !== sz || fCv.height !== sz) { fCv.width = sz; fCv.height = sz; }
       fCv.getContext('2d').putImageData(new ImageData(fusedRGBA, sz, sz), 0, 0);
+      f.patchCanvas = fCv;
 
-      // Scale inverse transform back cleanly from sz (512 or 1024) -> native srcCanvas coords
-      const sc = sz / 512;
-      const Minv = f.Minv;
-      outCtx.save();
-      outCtx.globalAlpha = strength01;
-      outCtx.imageSmoothingEnabled = true;
-      outCtx.imageSmoothingQuality = 'high';
-      outCtx.setTransform(Minv.a / sc, Minv.b / sc, -Minv.b / sc, Minv.a / sc, Minv.tx, Minv.ty);
-      outCtx.drawImage(fCv, 0, 0);
-      outCtx.restore();
-      fCv.width = fCv.height = 1;
-
+      patches.push({ canvas: fCv, Minv: f.Minv, outSize: sz, origW, origH });
       stats.push(Object.assign({}, f.stat, fMeta, { outSize: sz }));
     }
-    return { canvas: outCv, facesProcessed: stats.length, stats, estimatedDetail: true };
+
+    const result = { patches, facesProcessed: stats.length, stats, estimatedDetail: true };
+    if (fallbackCanvas && o.returnFullCanvas !== false) {
+      const outCv = document.createElement('canvas');
+      outCv.width = origW; outCv.height = origH;
+      const outCtx = outCv.getContext('2d');
+      outCtx.drawImage(fallbackCanvas, 0, 0);
+      compositePatchesToCtx(outCtx, patches, origW, origH, clamp(o.strength01 ?? 1.0, 0, 1));
+      result.canvas = outCv;
+    }
+    return result;
   }
 
   /**
@@ -414,7 +449,9 @@
       roiCv.width = roiCv.height = 1;
     }
 
-    const fused = refuseCachedFaces(srcCanvas, rawFaces, o);
+    const fused = o.returnFullCanvas === false
+      ? refuseCachedFaces(iw, ih, rawFaces, o)
+      : refuseCachedFaces(srcCanvas, rawFaces, o);
     fused.rawFaces = rawFaces;
     fused.health = healthInfo;
     return fused;
@@ -427,6 +464,7 @@
     estimateSimilarityTransform,
     invertSimilarity,
     fuseAdaptive512,
+    compositePatchesToCtx,
     refuseCachedFaces,
     probeLocalBackend,
     applyToCanvas

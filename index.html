@@ -7460,7 +7460,7 @@ async function action(k,v,el=null){
  case 'aiGenHybridRun':{runAiGenHybrid();break}
  case 'aiGenProfile':{setAiGenProfile(v);break}
  case 'aiGenResetParts':{setAiGenProfile(AI_GEN_HYBRID.profile,true);break}
- case 'aiGenHybridClear':{if(AI_GEN_HYBRID.cache?.canvas){AI_GEN_HYBRID.cache.canvas.width=AI_GEN_HYBRID.cache.canvas.height=1;}AI_GEN_HYBRID.cache=null;AI_GEN_HYBRID.error='';gradeCache.clear();panelUI();paint(true);say('생성형 ROI 추정 디테일을 해제했습니다.');break}
+ case 'aiGenHybridClear':{releaseAiGenHybridCache();AI_GEN_HYBRID.error='';gradeCache.clear();panelUI();paint(true);say('생성형 ROI 추정 디테일을 해제했습니다.');break}
  case 'aiHdMode':{setAiHdMode(v);break}
  case 'aiHdModel':{setAiHdModel(v);break}
  case 'aiScaleMode':{if(['auto','1x','2x','4x'].includes(v)){AI_HD.scaleMode=v;if(v==='2x'&&!AI_HD.proOn)setAiHdModel('span2x');else if(v==='1x'&&!AI_HD.proOn)setAiHdModel('dejpeg');else if(v==='4x'&&!AI_HD.proOn)setAiHdModel('basic');panelUI();say('해상도 복원 모드: '+({auto:'자동 (원본 보존 우선)', '1x':'원본 유지 1× 복원', '2x':'2× 초해상도', '4x':'4× 초해상도'})[v],2200);}break}
@@ -14315,7 +14315,7 @@ $('panel')?.addEventListener('change',async e=>{
  }
  if(e.target?.id==='aiGenHybridOnChk'){
   AI_GEN_HYBRID.enabled=!!e.target.checked;
-  if(!AI_GEN_HYBRID.enabled&&AI_GEN_HYBRID.cache?.canvas){AI_GEN_HYBRID.cache.canvas.width=AI_GEN_HYBRID.cache.canvas.height=1;AI_GEN_HYBRID.cache=null;}
+  if(!AI_GEN_HYBRID.enabled)releaseAiGenHybridCache();
   AI_GEN_HYBRID.error='';
   gradeCache.clear();panelUI();paint(true);
   say(AI_GEN_HYBRID.enabled?'실험적 생성형 ROI 추정 디테일 모드 활성화 (버튼 클릭 시 적용)':'생성형 ROI 추정 디테일 비활성화 (기본 복원 경로)');
@@ -14445,18 +14445,24 @@ function setAiGenProfile(profileKey,silent=false){
  panelUI();
  if(!silent)say('생성형 프로파일: '+({natural:'Natural (정체성·모공 우선)',portrait_hd:'Portrait HD (눈·모발 균형)',ultra_hd:'Ultra HD (최대 선명도·선택 피부보정)'}[profileKey]),2200);
 }
+function releaseAiGenHybridCache(){
+ const c=AI_GEN_HYBRID.cache;if(!c)return;
+ if(c.canvas){try{c.canvas.width=c.canvas.height=1}catch{}}
+ if(c.baseCanvas){try{c.baseCanvas.width=c.baseCanvas.height=1}catch{}}
+ if(Array.isArray(c.patches)){for(const pt of c.patches){if(pt?.canvas){try{pt.canvas.width=pt.canvas.height=1}catch{}}}}
+ if(Array.isArray(c.rawFaces)){for(const rf of c.rawFaces){if(rf?.patchCanvas){try{rf.patchCanvas.width=rf.patchCanvas.height=1}catch{}}}}
+ AI_GEN_HYBRID.cache=null;
+}
 function refuseAiGenHybrid(){
  const c=AI_GEN_HYBRID.cache,GH=window.AWEngine?.GenerativeHybrid;
- if(!c||!c.rawFaces||!GH||!c.baseCanvas)return;
+ if(!c||!c.rawFaces||!GH)return;
  try{
-  const res=GH.refuseCachedFaces(c.baseCanvas,c.rawFaces,{
+  const res=GH.refuseCachedFaces(c.origW,c.origH,c.rawFaces,{
    profile:AI_GEN_HYBRID.profile,
-   overrides:AI_GEN_HYBRID.parts,
-   strength01:1.0
+   overrides:AI_GEN_HYBRID.parts
   });
-  if(c.canvas&&c.canvas!==c.baseCanvas){c.canvas.width=c.canvas.height=1;}
-  c.canvas=res.canvas;c.stats=res.stats;c.facesProcessed=res.facesProcessed;
-  gradeCache.clear();paint(true);
+  c.patches=res.patches;c.stats=res.stats;c.facesProcessed=res.facesProcessed;
+  gradeCache.clear();paint(false);
  }catch{}
 }
 async function runAiGenHybrid(){
@@ -14472,18 +14478,30 @@ async function runAiGenHybrid(){
   const lms=p.cmLms?.length?p.cmLms:(p.cmLm?[p.cmLm]:[]);
   if(!lms.length)throw new Error('얼굴 랜드마크가 검출되지 않았습니다.');
   const iw=srcImg.naturalWidth||srcImg.width,ih=srcImg.naturalHeight||srcImg.height;
-  const baseCv=cv(iw,ih);baseCv.getContext('2d').drawImage(srcImg,0,0,iw,ih);
+  // P0-3 fix: sample from active pre-generative restored layer (DENOISE/HD/SkinRetouch) when present
+  // and store ONLY transparent feathered ROI patches (NEVER allocate/keep a full-frame opaque copy!).
+  const baseCv=cv(iw,ih),bCtx=baseCv.getContext('2d');
+  bCtx.drawImage(srcImg,0,0,iw,ih);
+  const hasNr=hasActiveFullAi(p)&&(AI_NR.strength??0)>0;
+  const hasHd=hasActiveAiHd(p)&&(AI_HD.strength??0)>0;
+  if(hasNr||hasHd){
+   drawAiFusion(bCtx,hasNr?AI_NR.fullCache.canvas:null,hasHd?AI_HD.fullCache.canvas:null,iw,ih,p,hasNr?AI_NR.strength:0,hasHd?AI_HD.strength:0,AI_NR.fgProtect,AI_NR.fgRatio);
+  }
+  if(p.skinRetouch?.on&&p.skinRetouchMask?.canvas){
+   applySkinRetouch(bCtx,iw,ih,p.skinRetouch,p.skinRetouchMask.canvas,p);
+  }
   const res=await GH.applyToCanvas(baseCv,{
    landmarksList:lms,
    strength01:1.0,
    profile:AI_GEN_HYBRID.profile,
    overrides:AI_GEN_HYBRID.parts,
    twoStageSr:!!AI_GEN_HYBRID.twoStageSr,
-   backendMode:AI_GEN_HYBRID.backend
+   backendMode:AI_GEN_HYBRID.backend,
+   returnFullCanvas:false
   });
-  if(AI_GEN_HYBRID.cache?.canvas){AI_GEN_HYBRID.cache.canvas.width=AI_GEN_HYBRID.cache.canvas.height=1;}
-  if(AI_GEN_HYBRID.cache?.baseCanvas){AI_GEN_HYBRID.cache.baseCanvas.width=AI_GEN_HYBRID.cache.baseCanvas.height=1;}
-  AI_GEN_HYBRID.cache={pid:p.id,canvas:res.canvas,baseCanvas:baseCv,rawFaces:res.rawFaces,facesProcessed:res.facesProcessed,stats:res.stats};
+  baseCv.width=baseCv.height=1;
+  releaseAiGenHybridCache();
+  AI_GEN_HYBRID.cache={pid:p.id,origW:iw,origH:ih,patches:res.patches,rawFaces:res.rawFaces,facesProcessed:res.facesProcessed,stats:res.stats};
   gradeCache.clear();paint(true);
   const st0=res.stats?.[0];
   say('생성형 ROI 추정 디테일 완료 ('+res.facesProcessed+'명 · '+(st0?.outSize||512)+'px · '+(st0?.activeEp||st0?.provider||'')+')',3200);
@@ -17042,7 +17060,7 @@ function getGradedImage(img,p){
  const eyeKey=hasRedEye?((p.redEyeId||1)+':'+(p.redEyeAmt??100)+':'+(p.irisLight??20)+':'+(p.clStyle??'natural')+','+(p.clAmt??0)+','+(p.clSize??100)+','+(p.clAng??315)+','+(p.clWarm??5)+':'+p.redEyes.map(s=>(s.off?0:1)+','+(s.amt??'')+','+(s.glint??'')+','+(s.scale??1)+','+(s.dx??0)+','+(s.dy??0)+','+(s.clStyle??'')+','+(s.clAmt??'')+','+(s.clSize??'')+','+(s.clAng??'')+','+(s.clWarm??'')).join('|')):'';
  const adjKey=adjMasks.length?JSON.stringify(adjMasks.map(m=>[m.id,m.type,m.inv,m.feather,m.brushSize,m.cx,m.cy,m.rx,m.ry,m.pts?.length||0,m.exp,m.con,m.high,m.shad,m.sat,m.temp,m.sharp])):'';
  const dragPd=_fastDrag&&_fastDragId.startsWith('aiPd');
- const frontKey='mask'+(p?.pdMaskId||0)+':'+(p?.segMask?.id||0)+':'+cacheIdentity(p?.cmMc)+':'+cacheIdentity(p?.cmLm)+':'+(p?.id||0)+':'+iw+'x'+ih+':fd'+(_fastDrag?1:0)+':'+(hasAiFull?('aif:'+AI_NR.fullCache.seq+':'+AI_NR.strength+':'+(AI_NR.fgProtect&&p?.segMask?('fg'+AI_NR.fgRatio+'_'+p.segMask.id):'all')):'')+':'+(hasAiHd?('aihd:'+AI_HD.fullCache.seq+':'+AI_HD.strength+':'+AI_HD.mode+':'+(AI_HD.fullCache.local?.patches?.length||0)):'')+':'+(hasFaceLight?('fl:'+p.faceLightMask.id+':'+p.faceLightAmt+':'+(p.faceLightDenoise??45)+':'+(p.faceLightCool??35)):'')+':'+(hasStageLight?('sl:'+p.stageLight.castHue+','+p.stageLight.strength+','+p.stageLight.rimAmt+','+p.stageLight.blackDepth+','+p.stageLight.skinProt+','+(p.stageLight.strokes?.map(s=>s.id+':'+s.opacity+':'+s.pts.length).join('|')||'')):'')+(hasSkinRetouch?(':sr:'+p.skinRetouchMask.id+','+p.skinRetouch.mode+','+p.skinRetouch.amt+','+p.skinRetouch.hpRadius+','+p.skinRetouch.texKeep+','+p.skinRetouch.edgeProt+','+p.skinRetouch.grain):'')+(hasGenHybrid?(':gh:'+AI_GEN_HYBRID.strength+':'+cacheIdentity(AI_GEN_HYBRID.cache.canvas)):'')+':'+eyeKey+':'+(hasBokeh?('bk:'+p.segMask.id+':'+(p.bokehAmt??45)):'');
+ const frontKey='mask'+(p?.pdMaskId||0)+':'+(p?.segMask?.id||0)+':'+cacheIdentity(p?.cmMc)+':'+cacheIdentity(p?.cmLm)+':'+(p?.id||0)+':'+iw+'x'+ih+':fd'+(_fastDrag?1:0)+':'+(hasAiFull?('aif:'+AI_NR.fullCache.seq+':'+AI_NR.strength+':'+(AI_NR.fgProtect&&p?.segMask?('fg'+AI_NR.fgRatio+'_'+p.segMask.id):'all')):'')+':'+(hasAiHd?('aihd:'+AI_HD.fullCache.seq+':'+AI_HD.strength+':'+AI_HD.mode+':'+(AI_HD.fullCache.local?.patches?.length||0)):'')+':'+(hasFaceLight?('fl:'+p.faceLightMask.id+':'+p.faceLightAmt+':'+(p.faceLightDenoise??45)+':'+(p.faceLightCool??35)):'')+':'+(hasStageLight?('sl:'+p.stageLight.castHue+','+p.stageLight.strength+','+p.stageLight.rimAmt+','+p.stageLight.blackDepth+','+p.stageLight.skinProt+','+(p.stageLight.strokes?.map(s=>s.id+':'+s.opacity+':'+s.pts.length).join('|')||'')):'')+(hasSkinRetouch?(':sr:'+p.skinRetouchMask.id+','+p.skinRetouch.mode+','+p.skinRetouch.amt+','+p.skinRetouch.hpRadius+','+p.skinRetouch.texKeep+','+p.skinRetouch.edgeProt+','+p.skinRetouch.grain):'')+(hasGenHybrid?(':gh:'+AI_GEN_HYBRID.strength+':'+cacheIdentity(AI_GEN_HYBRID.cache.patches?.[0]?.canvas||AI_GEN_HYBRID.cache.canvas)):'')+':'+eyeKey+':'+(hasBokeh?('bk:'+p.segMask.id+':'+(p.bokehAmt??45)):'');
  const key=cacheIdentity(img)+':'+frontKey+':p'+(dragPd?1:0)+':'+layerVals(g)+':'+(hasFg?layerVals(fgLayer):'')+':'+(hasBg?layerVals(bgLayer):'')+':'+[g.lutPreset,g.lutAmt,S.lut?.name||'',CM.active?CM.refIdx:-1].join(',')+':'+(g.nrAiProtect?1:0)+':'+((hasFg||hasBg||g.nrAiProtect)&&p?.segMask?p.segMask.id:'')+':'+adjKey+':'+(CM.active&&CM.regions.on&&p?.cmRegionStats?('reg:'+CM.regions.skin+','+CM.regions.clothes+','+CM.regions.bg+','+CM.regions.hair+','+CM.regions.lips+','+CM.regions.eyes):'')+':'+(hasPortraitDetail?('pd:'+AI_HD.mode+','+(p?.pdMaskId||0)+','+pd.eye+','+(pd.eyebrow??58)+','+pd.lip+','+pd.irisLift+','+pd.hair+','+pd.skinProt+','+(pd.skinHlf??75)+','+pd.bgCalm+','+(pd.glassesProtect??85)):'')+':'+JSON.stringify(masks);
  const hit=gradeCache.get(key);
  if(hit)return hit;
@@ -17069,7 +17087,11 @@ function getGradedImage(img,p){
   if(hasStageLight)applyStageLightRemoval(ctx,iw,ih,p.stageLight,p?.segMask?.canvas||null);
   if(hasSkinRetouch)applySkinRetouch(ctx,iw,ih,p.skinRetouch,p.skinRetouchMask.canvas,p);
   if(hasAiHd&&AI_HD.fullCache.local&&!_fastDrag)compositeNative(ctx,iw,ih,AI_HD.fullCache);
-  if(hasGenHybrid&&!_fastDrag){ctx.save();ctx.globalAlpha=clamp(AI_GEN_HYBRID.strength/100,0,1);ctx.drawImage(AI_GEN_HYBRID.cache.canvas,0,0,iw,ih);ctx.restore();}
+  if(hasGenHybrid&&AI_GEN_HYBRID.cache.patches?.length&&window.AWEngine?.GenerativeHybrid?.compositePatchesToCtx){
+   window.AWEngine.GenerativeHybrid.compositePatchesToCtx(ctx,AI_GEN_HYBRID.cache.patches,iw,ih,clamp(AI_GEN_HYBRID.strength/100,0,1));
+  }else if(hasGenHybrid&&AI_GEN_HYBRID.cache.canvas){
+   ctx.save();ctx.globalAlpha=clamp(AI_GEN_HYBRID.strength/100,0,1);ctx.drawImage(AI_GEN_HYBRID.cache.canvas,0,0,iw,ih);ctx.restore();
+  }
   if(hasRedEye)applyRedSpots(ctx,p.redEyes,iw,ih,clamp((p.redEyeAmt??100)/100,0,1),(p.irisLight??20)/100,{amt:p.clAmt??0,style:p.clStyle??'natural',size:p.clSize??100,ang:p.clAng??315,warm:p.clWarm??5});
   if(hasBokeh){
    try{
