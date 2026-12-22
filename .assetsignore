@@ -1,0 +1,13 @@
+# Exclude non-runtime repository, research, test, and worker config files from Cloudflare Workers Static Assets
+.git/
+.github/
+.gitignore
+.assetsignore
+docs/
+tests/
+tools/
+ai-models/optional/
+**/.keep
+worker.js
+wrangler.jsonc
+*.md

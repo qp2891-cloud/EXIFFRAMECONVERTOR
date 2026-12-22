@@ -1,0 +1,137 @@
+{
+  "T1_lowres.png": {
+    "degraded": {
+      "psnr": 27.912,
+      "ssim": 0.7505,
+      "chroma_dE": 1.587,
+      "excess_halo": 0.77,
+      "tex_ratio": 0.204
+    },
+    "v137": {
+      "psnr": 27.435,
+      "ssim": 0.741,
+      "chroma_dE": 1.854,
+      "excess_halo": 1.267,
+      "tex_ratio": 0.188,
+      "seam_ratio": 0.784,
+      "cpu_ms": 881.5
+    },
+    "nextgen": {
+      "psnr": 27.919,
+      "ssim": 0.7487,
+      "chroma_dE": 1.781,
+      "excess_halo": 1.531,
+      "tex_ratio": 0.245,
+      "seam_ratio": 0.9798,
+      "cpu_ms": 249.7
+    }
+  },
+  "T2_blur.png": {
+    "degraded": {
+      "psnr": 29.046,
+      "ssim": 0.7435,
+      "chroma_dE": 1.442,
+      "excess_halo": 0.052,
+      "tex_ratio": 0.108
+    },
+    "v137": {
+      "psnr": 28.936,
+      "ssim": 0.7293,
+      "chroma_dE": 1.615,
+      "excess_halo": 0.056,
+      "tex_ratio": 0.134,
+      "seam_ratio": 0.8713,
+      "cpu_ms": 5509.7
+    },
+    "nextgen": {
+      "psnr": 28.046,
+      "ssim": 0.7298,
+      "chroma_dE": 1.852,
+      "excess_halo": 0.047,
+      "tex_ratio": 0.149,
+      "seam_ratio": 0.9988,
+      "cpu_ms": 2708.7
+    }
+  },
+  "T3_jpeg_q28.jpg": {
+    "degraded": {
+      "psnr": 32.428,
+      "ssim": 0.8611,
+      "chroma_dE": 2.411,
+      "excess_halo": 2.743,
+      "tex_ratio": 0.696
+    },
+    "v137": {
+      "psnr": 31.813,
+      "ssim": 0.8573,
+      "chroma_dE": 2.293,
+      "excess_halo": 3.852,
+      "tex_ratio": 0.73,
+      "seam_ratio": 1.3712,
+      "cpu_ms": 5813.5
+    },
+    "nextgen": {
+      "psnr": 30.504,
+      "ssim": 0.8668,
+      "chroma_dE": 2.614,
+      "excess_halo": 2.109,
+      "tex_ratio": 0.677,
+      "seam_ratio": 1.5545,
+      "cpu_ms": 2795.7
+    }
+  },
+  "T4_noise.png": {
+    "degraded": {
+      "psnr": 25.892,
+      "ssim": 0.5074,
+      "chroma_dE": 6.618,
+      "excess_halo": 5.276,
+      "tex_ratio": 3.568
+    },
+    "v137": {
+      "psnr": 33.091,
+      "ssim": 0.8684,
+      "chroma_dE": 1.969,
+      "excess_halo": 1.368,
+      "tex_ratio": 0.651,
+      "seam_ratio": 0.9916,
+      "cpu_ms": 10331.3
+    },
+    "nextgen": {
+      "psnr": 32.66,
+      "ssim": 0.8426,
+      "chroma_dE": 2.08,
+      "excess_halo": 0.933,
+      "tex_ratio": 0.888,
+      "seam_ratio": 0.9779,
+      "cpu_ms": 4621.9
+    }
+  },
+  "T5_closeup.png": {
+    "degraded": {
+      "psnr": Infinity,
+      "ssim": 1.0,
+      "chroma_dE": 0.0,
+      "excess_halo": 0.0,
+      "tex_ratio": 1.0
+    },
+    "v137": {
+      "psnr": 36.506,
+      "ssim": 0.9694,
+      "chroma_dE": 1.152,
+      "excess_halo": 3.998,
+      "tex_ratio": 1.214,
+      "seam_ratio": 1.0539,
+      "cpu_ms": 5679.8
+    },
+    "nextgen": {
+      "psnr": Infinity,
+      "ssim": 1.0,
+      "chroma_dE": 0.0,
+      "excess_halo": 0.0,
+      "tex_ratio": 1.0,
+      "seam_ratio": 1.0607,
+      "cpu_ms": 0.4
+    }
+  }
+}
