@@ -14623,7 +14623,7 @@ async function hdPass(srcImg,w,h,session,token,isMob,progress,valid,local){
       }
      }
      const meanIn=cnt?sumIn/cnt:0,meanOut=cnt?sumOut/cnt:0;
-     if(nanCnt>0||Math.abs(meanOut-meanIn)>42)tileFailed=true;
+     if(nanCnt>0||Math.abs(meanOut-meanIn)>22)tileFailed=true;
     }catch(tileErr){
      console.warn('[AI_HD] Tile inference error, falling back to original tile:',tileErr);
      tileFailed=true;
@@ -14644,10 +14644,12 @@ async function hdPass(srcImg,w,h,session,token,isMob,progress,valid,local){
     }
     done++;
     AI_HD.fullDone=++progress.done;
+    if(document.hidden){await new Promise(r=>{const fn=()=>{if(!document.hidden){document.removeEventListener('visibilitychange',fn);r();}};document.addEventListener('visibilitychange',fn);});}
     if(done%2===0||done===total){panelUI();await tick();}
    }
   }
-  if(!local&&badTiles>=total){
+  if(badTiles>0&&AI_HD.session){try{AI_HD.session.release?.();}catch{}AI_HD.session=null;AI_HD.initPromise=null;}
+  if(!local&&badTiles>Math.max(1,Math.floor(total*0.2))){
    outCv.width=outCv.height=1;
    throw new Error('모든 HD 타일 추론에 오류가 발생해 일반 모드로 전환했습니다.');
   }
