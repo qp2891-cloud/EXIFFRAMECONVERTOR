@@ -107,9 +107,19 @@
 
     float hdDeltaY = clamp(hYcc.x - nYcc.x, -0.133, 0.133);
     float outY = oYcc.x + effDenY * (nYcc.x - oYcc.x) + effH * hdDeltaY;
-    float effC = uHasNr > 0.5 && uBgD > 0.15 ? clamp(max(effD * uChromaBoost, 0.92), 0.0, 1.0) : clamp(effD * uChromaBoost, 0.0, 1.0);
-    float outCb = oYcc.y + effC * (nYcc.y - oYcc.y);
-    float outCr = oYcc.z + effC * (nYcc.z - oYcc.z);
+    // P0-4 chroma-fringe fix: gate chroma replacement on sharp edges (prevents rainbow fringing on
+    // upsampled high-contrast text like "LIMITED EDITION") while keeping flat ISO noise fully denoised!
+    float chromaEdgeDamp = uIsLowRes > 0.5 ? (1.0 - edgeW * 0.88) : (1.0 - edgeW * 0.50);
+    float effC = (uHasNr > 0.5 && uBgD > 0.15 ? clamp(max(effD * uChromaBoost, 0.92), 0.0, 1.0) : clamp(effD * uChromaBoost, 0.0, 1.0)) * chromaEdgeDamp;
+    float dCb = nYcc.y - oYcc.y;
+    float dCr = nYcc.z - oYcc.z;
+    if (edgeW > 0.25) {
+      float maxChrD = mix(0.18, 0.035, edgeW);
+      dCb = clamp(dCb, -maxChrD, maxChrD);
+      dCr = clamp(dCr, -maxChrD, maxChrD);
+    }
+    float outCb = oYcc.y + effC * dCb;
+    float outCr = oYcc.z + effC * dCr;
     fragColor = vec4(toRGB(vec3(outY, outCb, outCr)), o4.a);
   }`;
 

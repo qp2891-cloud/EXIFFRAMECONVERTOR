@@ -220,10 +220,25 @@
         const clampedHdDeltaY = clamp(hdDeltaY, -34, 34);
 
         const outY = oY + effDenY * (dY - oY) + effH * clampedHdDeltaY;
-        // Chroma takes 100% denoised Cb/Cr on active NR pixels (zero color blotches), NEVER AI HD chroma!
-        const effC = (nrRGBA && o.edgeAdaptiveDenoise !== false && bgD > 0.15) ? clamp(Math.max(effD * chromaNrBoost, 0.92), 0, 1) : clamp(effD * chromaNrBoost, 0, 1);
-        const outCb = oCb + effC * (dCb - oCb);
-        const outCr = oCr + effC * (dCr - oCr);
+        // P0-4 chroma-fringe fix: gate chroma replacement along sharp edges (matches WebGL2 shader!)
+        let chromaEdgeDamp = 1.0;
+        if (nrRGBA && o.edgeAdaptiveDenoise !== false && effD > 0.15 && x > 0 && x < w - 1 && y > 0 && y < h - 1) {
+          const ym1 = 0.299 * nrRGBA[(i - 4)] + 0.587 * nrRGBA[(i - 3)] + 0.114 * nrRGBA[(i - 2)];
+          const yp1 = 0.299 * nrRGBA[(i + 4)] + 0.587 * nrRGBA[(i + 5)] + 0.114 * nrRGBA[(i + 6)];
+          const yu1 = 0.299 * nrRGBA[(i - w * 4)] + 0.587 * nrRGBA[(i - w * 4 + 1)] + 0.114 * nrRGBA[(i - w * 4 + 2)];
+          const yd1 = 0.299 * nrRGBA[(i + w * 4)] + 0.587 * nrRGBA[(i + w * 4 + 1)] + 0.114 * nrRGBA[(i + w * 4 + 2)];
+          const gmagC = Math.hypot(yp1 - ym1, yd1 - yu1) * 2.0;
+          const ewC = clamp((gmagC - 24.0) / 48.0, 0, 1);
+          chromaEdgeDamp = isLowResAi ? (1.0 - ewC * 0.88) : (1.0 - ewC * 0.50);
+        }
+        const effC = ((nrRGBA && o.edgeAdaptiveDenoise !== false && bgD > 0.15) ? clamp(Math.max(effD * chromaNrBoost, 0.92), 0, 1) : clamp(effD * chromaNrBoost, 0, 1)) * chromaEdgeDamp;
+        let chDCb = dCb - oCb, chDCr = dCr - oCr;
+        if (chromaEdgeDamp < 0.82) {
+          chDCb = clamp(chDCb, -12, 12);
+          chDCr = clamp(chDCr, -12, 12);
+        }
+        const outCb = oCb + effC * chDCb;
+        const outCr = oCr + effC * chDCr;
 
         const cb = outCb - 128;
         const cr = outCr - 128;

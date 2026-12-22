@@ -15872,7 +15872,7 @@ function aiUnifiedPanelHtml(){
     (genActive?'<button type="button" class="btn" data-act="aiGenHybridClear">해제</button>':'')+
    '</div>'+
    (AI_GEN_HYBRID.error?'<div class="aiNrMsg warn" style="margin-top:4px">'+esc(AI_GEN_HYBRID.error)+'</div>':'')+
-   (genActive?'<div class="aiNrMsg" style="margin-top:4px">✓ 추정 디테일 적용됨 · '+AI_GEN_HYBRID.cache.facesProcessed+'명 · '+(AI_GEN_HYBRID.cache.stats?.[0]?.outSize||512)+'px ('+esc(AI_GEN_HYBRID.cache.stats?.map(s=>s.activeEp||s.provider).join(', ')||'')+' · yawGate='+((AI_GEN_HYBRID.cache.stats?.[0]?.poseGate??1).toFixed(2))+')</div>':'')
+   (genActive?'<div class="aiNrMsg" style="margin-top:4px">✓ 추정 디테일 적용됨 · '+AI_GEN_HYBRID.cache.facesProcessed+'명 · '+(AI_GEN_HYBRID.cache.stats?.[0]?.outSize||512)+'px ('+esc(AI_GEN_HYBRID.cache.stats?.map(s=>s.activeEp||s.provider).join(', ')||'')+' · yawGate='+((AI_GEN_HYBRID.cache.stats?.[0]?.poseGate??1).toFixed(2))+(AI_GEN_HYBRID.cache.stats?.[0]?.motionBlurWarn?' · ⚠ 모션블러 환각 방지':'')+(AI_GEN_HYBRID.cache.stats?.[0]?.glassesDetected?' · 안경 보호':'')+')</div>':'')
   ):'')+
  '</details>';
 

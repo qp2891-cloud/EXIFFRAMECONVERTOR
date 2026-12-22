@@ -117,11 +117,144 @@
   }
 
   /**
-   * Precomputes ALL static color-space planes, multi-scale DoG bands, gradients,
-   * 8 anatomical masks, and yaw/pose gate ONCE per face so slider/profile drags run with ZERO
-   * redundant color conversion, blur, mask math, or GC allocation.
+   * P0-4 IOD contraction fix: finds sub-pixel local eye shift (dxL, dyL) & (dxR, dyR) between base and gen
+   * via parabolic NCC interpolation and applies a vertically localized bilinear warp in the eye band
+   * so eyes lock back onto base's true eye spacing without stretching nose or mouth.
    */
-  function buildSingleCache(baseRGBA, genRGBA, W, kps5Orig) {
+  function realignGenToBaseEyes(baseRGBA, genRGBA, W) {
+    const H = W, sc = W / 512;
+    const toY = (buf, i) => 0.299 * buf[i] + 0.587 * buf[i + 1] + 0.114 * buf[i + 2];
+    const searchEye = (cx0, cy0) => {
+      const cx = Math.round(cx0 * sc), cy = Math.round(cy0 * sc);
+      const rad = Math.max(8, Math.round(14 * sc));
+      const maxSh = Math.max(4, Math.round(6 * sc));
+      const step = sc >= 1.8 ? 2 : 1;
+      const nSteps = Math.floor(maxSh / step);
+      const gW = nSteps * 2 + 1;
+      const grid = new Float32Array(gW * gW);
+
+      let bMean = 0, cnt = 0;
+      for (let dy = -rad; dy <= rad; dy += step) {
+        const y = clamp(cy + dy, 0, H - 1);
+        for (let dx = -rad; dx <= rad; dx += step) {
+          const x = clamp(cx + dx, 0, W - 1);
+          bMean += toY(baseRGBA, (y * W + x) * 4);
+          cnt++;
+        }
+      }
+      bMean /= Math.max(1, cnt);
+      let bVar = 0;
+      for (let dy = -rad; dy <= rad; dy += step) {
+        const y = clamp(cy + dy, 0, H - 1);
+        for (let dx = -rad; dx <= rad; dx += step) {
+          const x = clamp(cx + dx, 0, W - 1);
+          const v = toY(baseRGBA, (y * W + x) * 4) - bMean;
+          bVar += v * v;
+        }
+      }
+      if (bVar < 50 * cnt) return { dx: 0, dy: 0, ncc: 0 };
+
+      let bestNcc = -2, bi = nSteps, bj = nSteps;
+      for (let jj = 0; jj < gW; jj++) {
+        const sy = (jj - nSteps) * step;
+        for (let ii = 0; ii < gW; ii++) {
+          const sx = (ii - nSteps) * step;
+          let gMean = 0;
+          for (let dy = -rad; dy <= rad; dy += step) {
+            const y = clamp(cy + dy + sy, 0, H - 1);
+            for (let dx = -rad; dx <= rad; dx += step) {
+              const x = clamp(cx + dx + sx, 0, W - 1);
+              gMean += toY(genRGBA, (y * W + x) * 4);
+            }
+          }
+          gMean /= Math.max(1, cnt);
+          let num = 0, gVar = 0;
+          for (let dy = -rad; dy <= rad; dy += step) {
+            const by = clamp(cy + dy, 0, H - 1), gy = clamp(cy + dy + sy, 0, H - 1);
+            for (let dx = -rad; dx <= rad; dx += step) {
+              const bx = clamp(cx + dx, 0, W - 1), gx = clamp(cx + dx + sx, 0, W - 1);
+              const bv = toY(baseRGBA, (by * W + bx) * 4) - bMean;
+              const gv = toY(genRGBA, (gy * W + gx) * 4) - gMean;
+              num += bv * gv;
+              gVar += gv * gv;
+            }
+          }
+          const ncc = num / Math.sqrt(bVar * gVar + 1e-6);
+          grid[jj * gW + ii] = ncc;
+          if (ncc > bestNcc) { bestNcc = ncc; bi = ii; bj = jj; }
+        }
+      }
+
+      let dsx = 0, dsy = 0;
+      if (bi > 0 && bi < gW - 1) {
+        const cL = grid[bj * gW + bi - 1], c0 = grid[bj * gW + bi], cR = grid[bj * gW + bi + 1];
+        const den = cL - 2 * c0 + cR;
+        if (Math.abs(den) > 1e-6) dsx = clamp(0.5 * (cL - cR) / den, -0.6, 0.6) * step;
+      }
+      if (bj > 0 && bj < gW - 1) {
+        const cU = grid[(bj - 1) * gW + bi], c0 = grid[bj * gW + bi], cD = grid[(bj + 1) * gW + bi];
+        const den = cU - 2 * c0 + cD;
+        if (Math.abs(den) > 1e-6) dsy = clamp(0.5 * (cU - cD) / den, -0.6, 0.6) * step;
+      }
+      return { dx: (bi - nSteps) * step + dsx, dy: (bj - nSteps) * step + dsy, ncc: bestNcc };
+    };
+
+    const eL = searchEye(193, 240);
+    const eR = searchEye(319, 240);
+    if (!(eL.ncc > 0.60 && eR.ncc > 0.60)) {
+      return { rgba: genRGBA, meta: { dxL: 0, dyL: 0, dxR: 0, dyR: 0, nccL: +eL.ncc.toFixed(3), nccR: +eR.ncc.toFixed(3), applied: false } };
+    }
+
+    const inwardPull = (eL.dx - eR.dx) / sc;
+    const xGain = inwardPull > 0.35 ? 1.65 : 1.0;
+    const dxL = clamp(eL.dx * xGain, -4.5 * sc, 4.5 * sc);
+    const dxR = clamp(eR.dx * xGain, -4.5 * sc, 4.5 * sc);
+    const dyL = clamp(eL.dy, -3.5 * sc, 3.5 * sc);
+    const dyR = clamp(eR.dy, -3.5 * sc, 3.5 * sc);
+    const applied = (Math.abs(dxL) + Math.abs(dxR) + Math.abs(dyL) + Math.abs(dyR)) >= 0.35 * sc;
+    if (!applied) {
+      return {
+        rgba: genRGBA,
+        meta: { dxL: +dxL.toFixed(2), dyL: +dyL.toFixed(2), dxR: +dxR.toFixed(2), dyR: +dyR.toFixed(2), nccL: +eL.ncc.toFixed(3), nccR: +eR.ncc.toFixed(3), applied: false }
+      };
+    }
+
+    // Vertically localized eye-band bilinear warp locking BOTH eyes onto true base IOD without stretching nose/mouth
+    const lx0 = 193 * sc, rx0 = 319 * sc, ey0 = 240 * sc, sigY = 68 * sc;
+    const out = new Uint8ClampedArray(genRGBA.length);
+    for (let y = 0; y < H; y++) {
+      const wy = Math.exp(-0.5 * Math.pow((y - ey0) / sigY, 2));
+      for (let x = 0; x < W; x++) {
+        const t = clamp((x - lx0) / Math.max(1, rx0 - lx0), 0, 1);
+        const sdx = (dxL * (1 - t) + dxR * t) * wy;
+        const sdy = (dyL * (1 - t) + dyR * t) * wy;
+        const sx = clamp(x + sdx, 0, W - 1);
+        const sy = clamp(y + sdy, 0, H - 1);
+        const x0 = sx | 0, y0 = sy | 0;
+        const x1 = x0 + 1 < W ? x0 + 1 : x0, y1 = y0 + 1 < H ? y0 + 1 : y0;
+        const fx = sx - x0, fy = sy - y0;
+        const i00 = (y0 * W + x0) * 4, i10 = (y0 * W + x1) * 4;
+        const i01 = (y1 * W + x0) * 4, i11 = (y1 * W + x1) * 4;
+        const di = (y * W + x) * 4;
+        for (let c = 0; c < 3; c++) {
+          const top = genRGBA[i00 + c] * (1 - fx) + genRGBA[i10 + c] * fx;
+          const bot = genRGBA[i01 + c] * (1 - fx) + genRGBA[i11 + c] * fx;
+          out[di + c] = (top * (1 - fy) + bot * fy + 0.5) | 0;
+        }
+        out[di + 3] = genRGBA[di + 3];
+      }
+    }
+    return {
+      rgba: out,
+      meta: { dxL: +dxL.toFixed(2), dyL: +dyL.toFixed(2), dxR: +dxR.toFixed(2), dyR: +dyR.toFixed(2), inwardPull: +inwardPull.toFixed(2), nccL: +eL.ncc.toFixed(3), nccR: +eR.ncc.toFixed(3), applied: true }
+    };
+  }
+
+  /**
+   * Precomputes ALL static color-space planes, multi-scale DoG bands, gradients,
+   * 8 anatomical masks, eyeglass rim guard, motion-blur hallucination gate, and yaw/pose gate ONCE per face.
+   */
+  function buildSingleCache(baseRGBA, genRGBA, W, kps5Orig, realignMeta) {
     const H = W, N = W * H;
     const sc = W / 512;
 
@@ -210,12 +343,98 @@
       }
     }
 
+    // P0-4 severe motion-blur hallucination gate: mid-freq DoG NCC + resolution-normalized gradient inflation
+    let bM = 0, gM = 0, sCnt = 0;
+    const st = Math.max(2, Math.round(4 * sc));
+    const fcY0 = Math.round(160 * sc), fcY1 = Math.round(390 * sc);
+    const fcX0 = Math.round(145 * sc), fcX1 = Math.round(368 * sc);
+    for (let y = fcY0; y < fcY1; y += st) {
+      for (let x = fcX0; x < fcX1; x += st) {
+        const i = y * W + x;
+        bM += bMid[i]; gM += gMid[i]; sCnt++;
+      }
+    }
+    bM /= Math.max(1, sCnt); gM /= Math.max(1, sCnt);
+    let num = 0, bV = 0, gV = 0, bEdgeSum = 0, gEdgeSum = 0;
+    for (let y = fcY0; y < fcY1; y += st) {
+      for (let x = fcX0; x < fcX1; x += st) {
+        const i = y * W + x;
+        const bv = bMid[i] - bM, gv = gMid[i] - gM;
+        num += bv * gv; bV += bv * bv; gV += gv * gv;
+        bEdgeSum += bGradArr[i];
+        gEdgeSum += gGradArr[i];
+      }
+    }
+    const midNcc = num / Math.sqrt(bV * gV + 1e-6);
+    const normBaseGrad = (bEdgeSum / Math.max(1, sCnt)) * sc;
+    const normGenGrad = (gEdgeSum / Math.max(1, sCnt)) * sc;
+    const gradInflation = normGenGrad / Math.max(0.5, normBaseGrad);
+    const severeBlur = (midNcc < 0.48 && gradInflation > 1.95) || (normBaseGrad < 4.5 && gradInflation > 2.0);
+    const motionGate = severeBlur
+      ? (normBaseGrad < 3.0 ? 0.05 : clamp((midNcc - 0.08) / 2.2, 0.05, 0.14))
+      : 1.0;
+
+    // P0-4 eyeglass frame & lens interior mottling guard:
+    // under-eye low-saturation rim density + eye-box low-freq luminance divergence
+    const mGlasses = new Float32Array(N);
+    let rimCount = 0, rimTotal = 0;
+    const rx0 = Math.round(140 * sc), rx1 = Math.round(372 * sc);
+    const ry0 = Math.round(265 * sc), ry1 = Math.round(330 * sc);
+    for (let y = ry0; y < ry1; y++) {
+      for (let x = rx0; x < rx1; x++) {
+        const i = y * W + x;
+        const z = i * 4;
+        const r = baseRGBA[z], g = baseRGBA[z + 1], b = baseRGBA[z + 2];
+        const mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
+        const mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
+        const sat = (mx - mn) / Math.max(1, mx);
+        if (bGradArr[i] * sc > 42 && sat < 0.30) rimCount++;
+        rimTotal++;
+      }
+    }
+    const rimFrac = rimCount / Math.max(1, rimTotal);
+
+    let eyeLowSum = 0, eyeLowCnt = 0;
+    const ex0 = Math.round(140 * sc), ex1 = Math.round(370 * sc);
+    const ey0b = Math.round(200 * sc), ey1b = Math.round(310 * sc);
+    for (let y = ey0b; y < ey1b; y++) {
+      for (let x = ex0; x < ex1; x++) {
+        const i = y * W + x;
+        eyeLowSum += Math.abs(gS2[i] - bS2[i]);
+        eyeLowCnt++;
+      }
+    }
+    const meanEyeLowDiff = eyeLowSum / Math.max(1, eyeLowCnt);
+    const glassesDetected = (rimFrac > 0.018 && meanEyeLowDiff > 11.0) || (meanEyeLowDiff > 18.0);
+    if (glassesDetected) {
+      const gx0 = Math.round(96 * sc), gx1 = Math.round(416 * sc);
+      const gy0 = Math.round(170 * sc), gy1 = Math.round(355 * sc);
+      for (let y = gy0; y < gy1; y++) {
+        for (let x = gx0; x < gx1; x++) {
+          const i = y * W + x;
+          const lowDiv = clamp((Math.abs(gS2[i] - bS2[i]) - 5) / 14, 0, 1);
+          const nearRim = (bGradArr[i] * sc > 34) ? 1.0 : 0.70;
+          const notCleanIris = clamp(1.0 - mIris[i] * (1.0 - lowDiv) * 0.75, 0.25, 1.0);
+          mGlasses[i] = clamp(Math.max(nearRim, lowDiv) * notCleanIris, 0, 1);
+        }
+      }
+    }
+
     const yawRatio = estimateYawRatio(kps5Orig);
     return {
       size: W,
       yawRatio,
+      structNcc: +midNcc.toFixed(3),
+      normBaseGrad: +normBaseGrad.toFixed(2),
+      gradInflation: +gradInflation.toFixed(2),
+      motionGate: +motionGate.toFixed(3),
+      motionBlurWarn: severeBlur,
+      glassesDetected,
+      rimFrac: +rimFrac.toFixed(4),
+      meanEyeLowDiff: +meanEyeLowDiff.toFixed(2),
+      realignMeta: realignMeta || { applied: false },
       bY, bCb, bCr, bS1, bS2, gS2, bHi, gHi, bMid, gMid, dCbClamped, dCrClamped,
-      mIris, mPupilCore, mCatch, mLash, mBrow, mLips, mBeard, mHair, mSkin, oval,
+      mIris, mPupilCore, mCatch, mLash, mBrow, mLips, mBeard, mHair, mSkin, mGlasses, oval,
       bGrad: bGradArr, gGrad: gGradArr,
       outBuf: new Uint8ClampedArray(N * 4)
     };
@@ -242,12 +461,15 @@
 
   function prepareFaceCache(baseRGBA, genRGBA, size, kps5Orig) {
     const sz = size || 512;
-    const full = buildSingleCache(baseRGBA, genRGBA, sz, kps5Orig);
+    // P0-4 IOD contraction fix: align gen eye centers to true base eye centers BEFORE caching!
+    const al = realignGenToBaseEyes(baseRGBA, genRGBA, sz);
+    const alignedGen = al.rgba;
+    const full = buildSingleCache(baseRGBA, alignedGen, sz, kps5Orig, al.meta);
     const pvSz = Math.min(256, sz);
     const preview = pvSz < sz
-      ? buildSingleCache(downsampleRGBA(baseRGBA, sz, pvSz), downsampleRGBA(genRGBA, sz, pvSz), pvSz, kps5Orig)
+      ? buildSingleCache(downsampleRGBA(baseRGBA, sz, pvSz), downsampleRGBA(alignedGen, sz, pvSz), pvSz, kps5Orig, al.meta)
       : full;
-    return { full, preview, size: sz, previewSize: pvSz, yawRatio: full.yawRatio };
+    return { full, preview, size: sz, previewSize: pvSz, yawRatio: full.yawRatio, realignMeta: al.meta };
   }
 
   function fuseSingleCache(cc, profileKey, overrides) {
@@ -271,7 +493,7 @@
     const motionGate = p.ignoreMotionGate ? 1.0 : (cc.motionGate ?? 1.0);
 
     const { bY, bCb, bCr, bS1, bS2, gS2, bHi, gHi, bMid, gMid, dCbClamped, dCrClamped,
-      mIris, mPupilCore, mCatch, mLash, mBrow, mLips, mBeard, mHair, mSkin, oval, bGrad, gGrad, outBuf } = cc;
+      mIris, mPupilCore, mCatch, mLash, mBrow, mLips, mBeard, mHair, mSkin, mGlasses, oval, bGrad, gGrad, outBuf } = cc;
 
     const skinLeakBaseHi = 0.20 + (1 - skinPoreKeep) * 0.30 + skinSmooth * 0.20;
     const skinLeakBaseMid = 0.14 + skinSmooth * 0.48;
@@ -321,6 +543,20 @@
         wMid *= (1 - pc * 0.55);
       }
 
+      // P0-4 eyeglass lens/frame fake mottling guard: damp mid/low & prevent dark pseudo-pore blotches behind lenses!
+      const mgl = mGlasses ? mGlasses[i] : 0;
+      if (mgl > 0.05) {
+        wHi *= (1.0 - mgl * 0.85);
+        wMid *= (1.0 - mgl * 0.94);
+        wLow *= (1.0 - mgl * 0.96);
+      }
+      // Universal lens-reflection / white-sclera dark-blotch guard
+      if ((bS2[i] - gS2[i]) > 18 && bY[i] > 140 && mp < 0.2) {
+        wLow *= 0.25;
+        wMid *= 0.25;
+        wHi *= 0.25;
+      }
+
       const scaleAll = ov * guard * poseGate * motionGate;
       wHi = clamp(wHi * scaleAll, 0, 0.98);
       wMid = clamp(wMid * scaleAll, 0, 0.96);
@@ -329,6 +565,9 @@
       let oY = (bS2[i] * (1 - wLow) + gS2[i] * wLow)
         + (bMid[i] * (1 - wMid) + gMid[i] * wMid)
         + (bHi[i] * (1 - wHi) + gHi[i] * wHi);
+      if (mgl > 0.20) {
+        oY = clamp(oY, bY[i] - 4.5, bY[i] + 6.5);
+      }
 
       const mc = mCatch[i];
       if (cBoost > 0) {
@@ -341,7 +580,8 @@
         oY += bHi[i] * (0.35 * wCatch * mc * ov);
       }
 
-      const wChr = clamp(Math.max(ml * 0.16, sk * skinSmooth * 0.25) * scaleAll, 0, chrMax);
+      let wChr = clamp(Math.max(ml * 0.16, sk * skinSmooth * 0.25) * scaleAll, 0, chrMax);
+      if (mgl > 0.05) wChr *= (1.0 - mgl * 0.90);
       const oCb = bCb[i] + dCbClamped[i] * wChr;
       const oCr = bCr[i] + dCrClamped[i] * wChr;
 
@@ -363,6 +603,14 @@
         yawRatio: +cc.yawRatio.toFixed(3),
         poseGate: +poseGate.toFixed(3),
         motionGate: +motionGate.toFixed(3),
+        structNcc: cc.structNcc,
+        normBaseGrad: cc.normBaseGrad,
+        gradInflation: cc.gradInflation,
+        motionBlurWarn: !!cc.motionBlurWarn,
+        glassesDetected: !!cc.glassesDetected,
+        rimFrac: cc.rimFrac,
+        meanEyeLowDiff: cc.meanEyeLowDiff,
+        realign: cc.realignMeta,
         estimatedDetail: true,
         sourceSeparation: 'Base optical signal + estimated generative detail (추정 디테일)'
       }
