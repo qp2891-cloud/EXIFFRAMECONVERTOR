@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Aperture World Portrait HD — 블라인드 비교 뷰어 (Phase 10)</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%233b82f6'/%3E%3Ctext x='16' y='22' font-size='18' text-anchor='middle' fill='white' font-family='sans-serif'%3EA%3C/text%3E%3C/svg%3E">
+<style>
+  :root{
+    --bg:#0e1116; --panel:#161b22; --card:#1c232d; --line:#2d3643;
+    --ink:#e6edf3; --muted:#8b98a9; --accent:#3b82f6; --ok:#10b981;
+    --warn:#f59e0b; --bad:#ef4444; --purple:#a855f7;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Malgun Gothic',sans-serif;background:var(--bg);color:var(--ink);height:100vh;display:flex;flex-direction:column;overflow:hidden}
+  header{display:flex;align-items:center;justify-content:space-between;padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--line);gap:12px;flex-wrap:wrap}
+  header h1{font-size:15px;font-weight:700;display:flex;align-items:center;gap:8px}
+  .pill{font-size:11px;padding:2px 8px;border-radius:999px;font-weight:600;background:#1f2937;border:1px solid var(--line);color:var(--muted)}
+  .pill.est{background:rgba(245,158,11,.15);border-color:rgba(245,158,11,.45);color:#fbbf24}
+  .pill.app{background:rgba(16,185,129,.15);border-color:rgba(16,185,129,.45);color:#34d399}
+  .pill.gpu{background:rgba(59,130,246,.15);border-color:rgba(59,130,246,.45);color:#60a5fa}
+  .pill.py{background:rgba(168,85,247,.15);border-color:rgba(168,85,247,.45);color:#c084fc}
+  .pill.ev{background:rgba(239,68,68,.15);border-color:rgba(239,68,68,.45);color:#f87171}
+  .toolbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  button,select{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:7px;padding:5px 10px;font-size:12px;cursor:pointer}
+  button:hover{border-color:#4b5563}
+  button.active{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+  button.blind-on{background:#b45309;border-color:#d97706;color:#fff;font-weight:600}
+  main{flex:1;display:flex;overflow:hidden}
+  aside{width:280px;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden}
+  .cats{display:flex;flex-wrap:wrap;gap:4px;padding:10px;border-bottom:1px solid var(--line)}
+  .cats button{font-size:11px;padding:3px 7px}
+  .photo-list{flex:1;overflow-y:auto;padding:8px}
+  .pitem{padding:8px 10px;border-radius:8px;cursor:pointer;border:1px solid transparent;margin-bottom:5px;background:rgba(255,255,255,.02)}
+  .pitem:hover{background:var(--card)}
+  .pitem.sel{border-color:var(--accent);background:rgba(59,130,246,.12)}
+  .pitem .title{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pitem .meta{font-size:10.5px;color:var(--muted);margin-top:2px;display:flex;justify-content:space-between;gap:4px}
+  .stage{flex:1;display:flex;flex-direction:column;overflow:hidden;padding:10px;gap:8px}
+  .info-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:8px 12px;font-size:12px;flex-wrap:wrap}
+  .viewer-grid{flex:1;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:8px;overflow:auto;align-content:start}
+  .panel-card{background:var(--panel);border:1px solid var(--line);border-radius:9px;overflow:hidden;display:flex;flex-direction:column}
+  .panel-head{padding:6px 10px;display:flex;align-items:center;justify-content:space-between;gap:6px;border-bottom:1px solid var(--line);background:var(--card);font-size:12px}
+  .panel-head .name{font-weight:700}
+  .canvas-wrap{position:relative;width:100%;aspect-ratio:1/1;overflow:hidden;background:#090b0f;cursor:crosshair;user-select:none}
+  .canvas-wrap img{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:contain;transform-origin:0 0;pointer-events:none}
+  .canvas-wrap.px img{image-rendering:pixelated}
+  .crosshair{position:absolute;pointer-events:none;border:1px solid rgba(59,130,246,.85);width:18px;height:18px;border-radius:50%;transform:translate(-50%,-50%);display:none}
+  .panel-foot{padding:5px 9px;display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11px;color:var(--muted);flex-wrap:wrap}
+  .split-box{flex:1;position:relative;background:#090b0f;border:1px solid var(--line);border-radius:10px;overflow:hidden;cursor:ew-resize;min-height:400px}
+  .split-layer{position:absolute;inset:0;overflow:hidden}
+  .split-layer img{width:100%;height:100%;object-fit:contain;pointer-events:none}
+  .split-line{position:absolute;top:0;bottom:0;width:2px;background:#fff;box-shadow:0 0 8px rgba(0,0,0,.8);pointer-events:none}
+  .split-lbl{position:absolute;top:12px;padding:4px 9px;background:rgba(14,17,22,.82);border:1px solid var(--line);border-radius:6px;font-size:11.5px;font-weight:700;pointer-events:none}
+  .vote-bar{display:flex;align-items:center;gap:8px;padding:6px 10px;background:var(--panel);border:1px solid var(--line);border-radius:8px;font-size:12px;flex-wrap:wrap}
+  .empty{padding:40px;text-align:center;color:var(--muted)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Aperture World Portrait HD — 비교 뷰어 <span class="pill est">추정 디테일 구분 표기</span></h1>
+  <div class="toolbar">
+    <button id="modeGridBtn" class="active">동기 그리드</button>
+    <button id="modeSplitBtn">스플릿 스와이프</button>
+    <span style="width:1px;height:18px;background:var(--line)"></span>
+    <button data-zoom="1" class="zoom-btn active">100%</button>
+    <button data-zoom="2" class="zoom-btn">200%</button>
+    <button data-zoom="4" class="zoom-btn">400%</button>
+    <span style="width:1px;height:18px;background:var(--line)"></span>
+    <button id="blindBtn">블라인드 A/B 셔플 OFF</button>
+    <button id="revealBtn" style="display:none">정답 공개</button>
+    <a href="../index.html" style="text-decoration:none"><button type="button">← 웹앱으로</button></a>
+  </div>
+</header>
+<main>
+  <aside>
+    <div class="cats" id="catBar"></div>
+    <div class="photo-list" id="photoList"></div>
+  </aside>
+  <section class="stage">
+    <div class="info-bar" id="infoBar"><span>데이터 로딩 중…</span></div>
+    <div id="splitControls" style="display:none;gap:8px;align-items:center;font-size:12px">
+      <span>왼쪽: <select id="splitLeft"></select></span>
+      <span>오른쪽: <select id="splitRight"></select></span>
+      <span style="color:var(--muted)">마우스 드래그 또는 클릭으로 경계 이동</span>
+    </div>
+    <div class="vote-bar" id="voteBar" style="display:none"></div>
+    <div class="viewer-grid" id="gridView"></div>
+    <div class="split-box" id="splitView" style="display:none">
+      <div class="split-layer"><img id="splitImgL" alt="left"></div>
+      <div class="split-layer" id="splitClipR"><img id="splitImgR" alt="right"></div>
+      <div class="split-line" id="splitLine"></div>
+      <div class="split-lbl" id="splitLblL" style="left:12px"></div>
+      <div class="split-lbl" id="splitLblR" style="right:12px"></div>
+    </div>
+  </section>
+</main>
+<script>
+(() => {
+  'use strict';
+  const CAT_LABELS = {
+    all: '전체',
+    high_iso_concert: '고감도 공연',
+    colored_stage_lights: '무대 색조명',
+    telephoto_crop: '망원 크롭',
+    mild_defocus: '미세 디포커스',
+    motion_blur: '모션 블러',
+    side_profile_occluded: '측면/가림',
+    multi_person_group: '다중 인물',
+    clean_sharp_hq: '원본 선명 HQ'
+  };
+
+  let MANIFEST = null;
+  let activeCat = 'all';
+  let selPhoto = null;
+  let viewMode = 'grid'; // 'grid' | 'split'
+  let zoom = 1;
+  let pan = { x: 0.5, y: 0.5 }; // normalized [0..1]
+  let blindMode = false;
+  let blindRevealed = false;
+  let shuffleMap = [];
+  let votes = {}; // photoId -> variantKey
+  let splitPos = 0.5;
+  let splitLKey = null, splitRKey = null;
+
+  const $ = id => document.getElementById(id);
+
+  function provBadge(p) {
+    const t = p.provenance || '';
+    if (t === 'webapp_browser') return '<span class="pill app">실제 웹앱 내보내기 (브라우저 단독)</span>';
+    if (t === 'webapp_local_gpu') return '<span class="pill gpu">실제 웹앱 내보내기 (로컬 GPU)</span>';
+    if (t === 'evoto_preview') return '<span class="pill ev">Evoto 미리보기* (비동일 조건)</span>';
+    if (t === 'python_gpu_batch') return '<span class="pill py">실험용 Python/GPU 배치</span>';
+    return '<span class="pill">원본/입력</span>';
+  }
+
+  function filteredPhotos() {
+    if (!MANIFEST) return [];
+    return activeCat === 'all' ? MANIFEST.photos : MANIFEST.photos.filter(p => p.category === activeCat);
+  }
+
+  function buildShuffle(variants) {
+    const idxs = variants.map((_, i) => i);
+    for (let i = idxs.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [idxs[i], idxs[j]] = [idxs[j], idxs[i]];
+    }
+    return idxs;
+  }
+
+  function renderCats() {
+    const bar = $('catBar');
+    const cats = ['all', ...Object.keys(MANIFEST.category_counts || {})];
+    bar.innerHTML = cats.map(c => {
+      const cnt = c === 'all' ? MANIFEST.total_photos : (MANIFEST.category_counts[c] || 0);
+      return `<button data-cat="${c}" class="${activeCat === c ? 'active' : ''}">${CAT_LABELS[c] || c} (${cnt})</button>`;
+    }).join('');
+    bar.querySelectorAll('button').forEach(b => b.onclick = () => {
+      activeCat = b.dataset.cat;
+      const list = filteredPhotos();
+      if (list.length && (!selPhoto || !list.some(x => x.id === selPhoto.id))) selPhoto = list[0];
+      renderAll();
+    });
+  }
+
+  function renderList() {
+    const list = filteredPhotos();
+    const el = $('photoList');
+    el.innerHTML = list.map(p => `
+      <div class="pitem ${selPhoto?.id === p.id ? 'sel' : ''}" data-id="${p.id}">
+        <div class="title">${p.id}</div>
+        <div class="meta"><span>${CAT_LABELS[p.category] || p.category}</span><span>${p.w}×${p.h} · 얼굴 ${p.faces_detected}명</span></div>
+      </div>
+    `).join('') || '<div class="empty">사진 없음</div>';
+    el.querySelectorAll('.pitem').forEach(d => d.onclick = () => {
+      selPhoto = MANIFEST.photos.find(x => x.id === d.dataset.id);
+      blindRevealed = false;
+      shuffleMap = buildShuffle(selPhoto.variants);
+      splitLKey = selPhoto.variants[0]?.key || null;
+      splitRKey = selPhoto.variants[Math.min(3, selPhoto.variants.length - 1)]?.key || splitLKey;
+      renderAll();
+    });
+  }
+
+  function applyTransformToImg(imgEl, wrapEl) {
+    const w = wrapEl.clientWidth || 1, h = wrapEl.clientHeight || 1;
+    const tx = (0.5 - pan.x * zoom) * w;
+    const ty = (0.5 - pan.y * zoom) * h;
+    imgEl.style.transform = `translate(${tx}px, ${ty}px) scale(${zoom})`;
+    wrapEl.classList.toggle('px', zoom >= 2);
+  }
+
+  function syncAllPans() {
+    document.querySelectorAll('#gridView .canvas-wrap').forEach(w => {
+      const im = w.querySelector('img');
+      if (im) applyTransformToImg(im, w);
+    });
+  }
+
+  function renderGrid() {
+    const gv = $('gridView');
+    if (!selPhoto) { gv.innerHTML = '<div class="empty">사진을 선택하세요</div>'; return; }
+    const vars = selPhoto.variants || [];
+    const order = (blindMode && !blindRevealed)
+      ? (shuffleMap.length === vars.length ? shuffleMap : (shuffleMap = buildShuffle(vars)))
+      : vars.map((_, i) => i);
+    const anonLetters = 'ABCDEFGHIJK';
+
+    gv.innerHTML = order.map((vi, pos) => {
+      const v = vars[vi];
+      const showBlind = blindMode && !blindRevealed;
+      const title = showBlind ? `후보 ${anonLetters[pos] || pos}` : v.label;
+      const sub = showBlind ? '블라인드 평가 중' : (v.metrics_text || '');
+      const voted = votes[selPhoto.id] === v.key;
+      return `
+        <div class="panel-card">
+          <div class="panel-head">
+            <span class="name">${title}</span>
+            ${showBlind ? '<span class="pill">익명</span>' : (v.estimated_detail ? '<span class="pill est">추정 디테일</span>' : '')}
+          </div>
+          <div class="canvas-wrap ${zoom >= 2 ? 'px' : ''}" data-pos="${pos}">
+            <img src="${v.url}" alt="${title}">
+            <div class="crosshair"></div>
+          </div>
+          <div class="panel-foot">
+            <div>${showBlind ? '<span class="pill">출처 숨김</span>' : provBadge(v)} <span>${sub}</span></div>
+            ${blindMode ? `<button data-vote="${v.key}" class="${voted ? 'active' : ''}">${voted ? '✓ 선택됨' : '선호 투표'}</button>` : ''}
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    gv.querySelectorAll('.canvas-wrap').forEach(wrap => {
+      const im = wrap.querySelector('img');
+      im.onload = () => applyTransformToImg(im, wrap);
+      applyTransformToImg(im, wrap);
+      let dragging = false, lx = 0, ly = 0;
+      wrap.onmousedown = e => { dragging = true; lx = e.clientX; ly = e.clientY; };
+      window.addEventListener('mouseup', () => dragging = false);
+      wrap.onmousemove = e => {
+        const rect = wrap.getBoundingClientRect();
+        const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+        const ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+        document.querySelectorAll('.crosshair').forEach(ch => {
+          ch.style.display = 'block';
+          ch.style.left = (nx * 100) + '%';
+          ch.style.top = (ny * 100) + '%';
+        });
+        if (!dragging || zoom <= 1) return;
+        pan.x = Math.max(0, Math.min(1, pan.x - (e.clientX - lx) / (rect.width * zoom)));
+        pan.y = Math.max(0, Math.min(1, pan.y - (e.clientY - ly) / (rect.height * zoom)));
+        lx = e.clientX; ly = e.clientY;
+        syncAllPans();
+      };
+      wrap.onmouseleave = () => document.querySelectorAll('.crosshair').forEach(ch => ch.style.display = 'none');
+    });
+    gv.querySelectorAll('button[data-vote]').forEach(b => b.onclick = () => {
+      votes[selPhoto.id] = b.dataset.vote;
+      renderVoteSummary();
+      renderGrid();
+    });
+  }
+
+  function renderSplit() {
+    if (!selPhoto) return;
+    const vars = selPhoto.variants || [];
+    const lSel = $('splitLeft'), rSel = $('splitRight');
+    const optHtml = vars.map(v => `<option value="${v.key}">${v.label}</option>`).join('');
+    lSel.innerHTML = optHtml; rSel.innerHTML = optHtml;
+    if (!vars.some(v => v.key === splitLKey)) splitLKey = vars[0]?.key;
+    if (!vars.some(v => v.key === splitRKey)) splitRKey = vars[vars.length - 1]?.key;
+    lSel.value = splitLKey; rSel.value = splitRKey;
+    lSel.onchange = () => { splitLKey = lSel.value; renderSplit(); };
+    rSel.onchange = () => { splitRKey = rSel.value; renderSplit(); };
+    const vL = vars.find(v => v.key === splitLKey) || vars[0];
+    const vR = vars.find(v => v.key === splitRKey) || vars[0];
+    $('splitImgL').src = vL.url;
+    $('splitImgR').src = vR.url;
+    $('splitLblL').textContent = vL.label;
+    $('splitLblR').textContent = vR.label;
+    const updateSplit = p => {
+      splitPos = Math.max(0, Math.min(1, p));
+      $('splitClipR').style.clipPath = `inset(0 0 0 ${splitPos * 100}%)`;
+      $('splitLine').style.left = (splitPos * 100) + '%';
+    };
+    updateSplit(splitPos);
+    const box = $('splitView');
+    let drag = false;
+    const move = e => {
+      const r = box.getBoundingClientRect();
+      updateSplit((e.clientX - r.left) / r.width);
+    };
+    box.onmousedown = e => { drag = true; move(e); };
+    box.onmousemove = e => { if (drag) move(e); };
+    window.addEventListener('mouseup', () => drag = false);
+  }
+
+  function renderVoteSummary() {
+    const vb = $('voteBar');
+    const keys = Object.keys(votes);
+    if (!blindMode && !keys.length) { vb.style.display = 'none'; return; }
+    vb.style.display = 'flex';
+    const tally = {};
+    keys.forEach(pid => { const k = votes[pid]; tally[k] = (tally[k] || 0) + 1; });
+    vb.innerHTML = `<b>블라인드 투표 (${keys.length}/${MANIFEST.total_photos}장):</b> ` +
+      (blindRevealed || !blindMode
+        ? Object.entries(tally).map(([k, n]) => `<span class="pill app">${k}: ${n}표</span>`).join(' ')
+        : `<span class="pill est">정답 공개를 눌러 집계 확인</span>`);
+  }
+
+  function renderAll() {
+    if (!MANIFEST) return;
+    renderCats();
+    renderList();
+    if (selPhoto) {
+      $('infoBar').innerHTML = `
+        <div><b>${selPhoto.id}</b> · ${CAT_LABELS[selPhoto.category] || selPhoto.category} · ${selPhoto.w}×${selPhoto.h} · 얼굴 ${selPhoto.faces_detected}명 · <span style="color:var(--muted)">${selPhoto.license || ''}</span></div>
+        <div style="color:var(--muted)">${selPhoto.note || ''}</div>
+      `;
+    }
+    const isSplit = viewMode === 'split';
+    $('gridView').style.display = isSplit ? 'none' : 'grid';
+    $('splitView').style.display = isSplit ? 'block' : 'none';
+    $('splitControls').style.display = isSplit ? 'flex' : 'none';
+    $('revealBtn').style.display = blindMode ? 'inline-block' : 'none';
+    $('revealBtn').textContent = blindRevealed ? '다시 숨기기' : '정답 공개';
+    $('blindBtn').textContent = blindMode ? '블라인드 A/B 셔플 ON' : '블라인드 A/B 셔플 OFF';
+    $('blindBtn').className = blindMode ? 'blind-on' : '';
+    renderVoteSummary();
+    if (isSplit) renderSplit(); else renderGrid();
+  }
+
+  $('modeGridBtn').onclick = () => { viewMode = 'grid'; $('modeGridBtn').classList.add('active'); $('modeSplitBtn').classList.remove('active'); renderAll(); };
+  $('modeSplitBtn').onclick = () => { viewMode = 'split'; $('modeSplitBtn').classList.add('active'); $('modeGridBtn').classList.remove('active'); renderAll(); };
+  document.querySelectorAll('.zoom-btn').forEach(b => b.onclick = () => {
+    zoom = Number(b.dataset.zoom);
+    document.querySelectorAll('.zoom-btn').forEach(x => x.classList.toggle('active', x === b));
+    if (zoom === 1) pan = { x: 0.5, y: 0.5 };
+    syncAllPans();
+  });
+  $('blindBtn').onclick = () => {
+    blindMode = !blindMode;
+    blindRevealed = false;
+    if (selPhoto) shuffleMap = buildShuffle(selPhoto.variants);
+    renderAll();
+  };
+  $('revealBtn').onclick = () => { blindRevealed = !blindRevealed; renderAll(); };
+
+  fetch('/viewer-data/manifest.json')
+    .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+    .then(data => {
+      MANIFEST = data;
+      selPhoto = data.photos?.[0] || null;
+      if (selPhoto) {
+        shuffleMap = buildShuffle(selPhoto.variants);
+        splitLKey = selPhoto.variants[0]?.key;
+        splitRKey = selPhoto.variants[Math.min(3, selPhoto.variants.length - 1)]?.key;
+      }
+      renderAll();
+    })
+    .catch(err => {
+      $('infoBar').innerHTML = `<span style="color:#f87171">비교 데이터(/viewer-data/manifest.json) 로드 실패: ${err.message}. <code>python tools/run_local_demo.py</code>로 실행하세요.</span>`;
+    });
+})();
+</script>
+</body>
+</html>
