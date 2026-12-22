@@ -1,5 +1,5 @@
-// Cloudflare Worker for Aperture World v1.9
-// Static Assets + Free D1 Anonymous Analytics + Fast R2 ONNX Model Delivery
+// Cloudflare Worker for Aperture World v1.9.1
+// Static Assets + Free D1 Anonymous Analytics (+ Retouch Param Averages) + Fast R2 ONNX Model Delivery
 
 const ALLOWED_R2_MODELS = new Set([
   'model_quantized.onnx',
@@ -61,6 +61,24 @@ export default {
                  pc = pc + excluded.pc`
             ).bind(day, dev === 'mobile' ? 1 : 0, dev === 'desktop' ? 1 : 0)
           ]);
+        } else if (ev === 'export_params') {
+          if (body?.params && typeof body.params === 'object') {
+            const stmts = [];
+            for (const [k, raw] of Object.entries(body.params)) {
+              const val = Number(raw);
+              if (!k || k.length > 16 || !Number.isFinite(val) || val < -200 || val > 200) continue;
+              stmts.push(
+                env.DB.prepare(
+                  `INSERT INTO param_stats (day, k, sum_val, cnt)
+                   VALUES (?, ?, ?, 1)
+                   ON CONFLICT(day, k) DO UPDATE SET
+                     sum_val = sum_val + excluded.sum_val,
+                     cnt = cnt + 1`
+                ).bind(day, k, val)
+              );
+            }
+            if (stmts.length) await env.DB.batch(stmts);
+          }
         } else {
           await env.DB.batch([
             env.DB.prepare(
@@ -95,10 +113,11 @@ export default {
       const nowKst = Date.now() + 9 * 3600 * 1000;
       const startDay = new Date(nowKst - (days - 1) * 86400000).toISOString().slice(0, 10);
 
-      const [sumRows, uvRows, featRows] = await Promise.all([
+      const [sumRows, uvRows, featRows, paramRows] = await Promise.all([
         env.DB.prepare(`SELECT day, pv, events, mob, pc FROM daily_summary WHERE day >= ? ORDER BY day ASC`).bind(startDay).all(),
         env.DB.prepare(`SELECT day, COUNT(DISTINCT cid) AS uv FROM daily_visits WHERE day >= ? GROUP BY day`).bind(startDay).all(),
-        env.DB.prepare(`SELECT ev, SUM(cnt) AS cnt FROM daily_features WHERE day >= ? GROUP BY ev ORDER BY cnt DESC LIMIT 12`).bind(startDay).all()
+        env.DB.prepare(`SELECT ev, SUM(cnt) AS cnt FROM daily_features WHERE day >= ? GROUP BY ev ORDER BY cnt DESC LIMIT 12`).bind(startDay).all(),
+        env.DB.prepare(`SELECT k, ROUND(SUM(sum_val) * 1.0 / SUM(cnt), 1) AS avg, SUM(cnt) AS cnt FROM param_stats WHERE day >= ? GROUP BY k ORDER BY cnt DESC LIMIT 12`).bind(startDay).all().catch(() => ({ results: [] }))
       ]);
 
       const uvTotalRow = await env.DB.prepare(`SELECT COUNT(DISTINCT cid) AS uv FROM daily_visits WHERE day >= ?`).bind(startDay).first();
@@ -128,7 +147,8 @@ export default {
         mobile,
         desktop,
         series,
-        features: featRows.results || []
+        features: featRows.results || [],
+        paramStats: paramRows.results || []
       }, {
         headers: { 'Cache-Control': 'no-store' }
       });
