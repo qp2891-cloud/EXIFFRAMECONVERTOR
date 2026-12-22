@@ -301,14 +301,24 @@
     const PHF = AW.PortraitHdFusion;
     const profileKey = o.profile || 'portrait_hd';
     const overrides = o.overrides || null;
+    const usePreview = !!o.usePreview;
     const patches = [];
     const stats = [];
 
     for (const f of (rawFaces || [])) {
       const sz = f.outSize || 512;
       let fusedRGBA;
+      let patchSz = sz;
       let fMeta = { profile: profileKey, yawRatio: 0, poseGate: 1, estimatedDetail: true };
-      if (PHF && typeof PHF.fuseAnatomical === 'function') {
+      if (PHF && typeof PHF.fuseFromCache === 'function') {
+        if (!f.fusionCache) {
+          f.fusionCache = PHF.prepareFaceCache(f.baseRGBA, f.genRGBA, sz, f.kps5);
+        }
+        const res = PHF.fuseFromCache(f.fusionCache, profileKey, overrides, usePreview);
+        fusedRGBA = res.rgba;
+        patchSz = res.size;
+        fMeta = res.meta;
+      } else if (PHF && typeof PHF.fuseAnatomical === 'function') {
         const res = PHF.fuseAnatomical(f.baseRGBA, f.genRGBA, sz, profileKey, overrides, f.kps5);
         fusedRGBA = res.rgba;
         fMeta = res.meta;
@@ -318,13 +328,14 @@
         fusedRGBA = fuseAdaptive512(b512, g512, 1.0);
       }
 
-      const fCv = f.patchCanvas && f.patchCanvas.width === sz ? f.patchCanvas : document.createElement('canvas');
-      if (fCv.width !== sz || fCv.height !== sz) { fCv.width = sz; fCv.height = sz; }
-      fCv.getContext('2d').putImageData(new ImageData(fusedRGBA, sz, sz), 0, 0);
-      f.patchCanvas = fCv;
+      const cvKey = usePreview ? 'previewCanvas' : 'patchCanvas';
+      const fCv = (f[cvKey] && f[cvKey].width === patchSz) ? f[cvKey] : document.createElement('canvas');
+      if (fCv.width !== patchSz || fCv.height !== patchSz) { fCv.width = patchSz; fCv.height = patchSz; }
+      fCv.getContext('2d').putImageData(new ImageData(fusedRGBA, patchSz, patchSz), 0, 0);
+      f[cvKey] = fCv;
 
-      patches.push({ canvas: fCv, Minv: f.Minv, outSize: sz, origW, origH });
-      stats.push(Object.assign({}, f.stat, fMeta, { outSize: sz }));
+      patches.push({ canvas: fCv, Minv: f.Minv, outSize: patchSz, origW, origH });
+      stats.push(Object.assign({}, f.stat, fMeta, { outSize: patchSz, isPreview: usePreview }));
     }
 
     const result = { patches, facesProcessed: stats.length, stats, estimatedDetail: true };
@@ -457,6 +468,19 @@
     return fused;
   }
 
+  function releaseRawFaces(rawFaces) {
+    if (!Array.isArray(rawFaces)) return;
+    const PHF = AW.PortraitHdFusion;
+    for (const f of rawFaces) {
+      if (!f) continue;
+      if (f.patchCanvas) { try { f.patchCanvas.width = f.patchCanvas.height = 1; } catch {} f.patchCanvas = null; }
+      if (f.previewCanvas) { try { f.previewCanvas.width = f.previewCanvas.height = 1; } catch {} f.previewCanvas = null; }
+      if (f.fusionCache && PHF?.disposeFaceCache) PHF.disposeFaceCache(f.fusionCache);
+      f.fusionCache = null;
+      f.baseRGBA = null; f.genRGBA = null; f.baseRGBA512 = null; f.genRGBA512 = null;
+    }
+  }
+
   AW.GenerativeHybrid = {
     FFHQ_512,
     DEFAULT_LOCAL_BACKEND,
@@ -466,6 +490,7 @@
     fuseAdaptive512,
     compositePatchesToCtx,
     refuseCachedFaces,
+    releaseRawFaces,
     probeLocalBackend,
     applyToCanvas
   };

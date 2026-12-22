@@ -14391,17 +14391,19 @@ $('panel')?.addEventListener('input',e=>{
   
   if(hasActiveFullAi(photo())){gradeCache.clear();paint(true);}
  }else if(e.target?.id==='aiGenHybridStrIn'){
+  // P0-2: Strength change is ALPHA-ONLY — zero re-fusion, zero gradeCache.clear()!
   AI_GEN_HYBRID.strength=clamp(Math.round(+e.target.value||0),0,100);
   e.target.style.setProperty('--fill',AI_GEN_HYBRID.strength+'%');
   const valEl=$('aiGenHybridStrVal');if(valEl)valEl.textContent=AI_GEN_HYBRID.strength+'%';
-  if(AI_GEN_HYBRID.enabled&&AI_GEN_HYBRID.cache){refuseAiGenHybrid();}
+  if(AI_GEN_HYBRID.enabled&&AI_GEN_HYBRID.cache){paint(false);}
  }else if(e.target?.id&&e.target.id.startsWith('aiGenPart_')&&e.target.id.endsWith('In')){
+  // P0-2: Coalesce 8-part slider updates via rAF (latest-value-wins) using 256px fast preview cache!
   const key=e.target.id.slice('aiGenPart_'.length,-2);
   const nv=clamp(Math.round(+e.target.value||0),0,100);
   AI_GEN_HYBRID.parts[key]=nv;
   e.target.style.setProperty('--fill',nv+'%');
   const valEl=$('aiGenPart_'+key+'Val');if(valEl)valEl.textContent=nv+'%';
-  if(AI_GEN_HYBRID.enabled&&AI_GEN_HYBRID.cache){refuseAiGenHybrid();}
+  if(AI_GEN_HYBRID.enabled&&AI_GEN_HYBRID.cache){scheduleAiGenRefuse(true);}
  }else if(e.target?.id==='aiHdStrIn'){
   AI_HD.strength=clamp(Math.round((+e.target.value||0)*10)/10,0,100);
   e.target.style.setProperty('--fill',AI_HD.strength+'%');
@@ -14445,24 +14447,38 @@ function setAiGenProfile(profileKey,silent=false){
  panelUI();
  if(!silent)say('생성형 프로파일: '+({natural:'Natural (정체성·모공 우선)',portrait_hd:'Portrait HD (눈·모발 균형)',ultra_hd:'Ultra HD (최대 선명도·선택 피부보정)'}[profileKey]),2200);
 }
+let _aiGenRefuseRaf=0,_aiGenRefusePreview=false,_aiGenNeedsFinalCommit=false;
+function scheduleAiGenRefuse(usePreview){
+ _aiGenRefusePreview=!!usePreview;
+ if(usePreview)_aiGenNeedsFinalCommit=true;
+ if(_aiGenRefuseRaf)return;
+ _aiGenRefuseRaf=requestAnimationFrame(()=>{
+  _aiGenRefuseRaf=0;
+  refuseAiGenHybrid(_aiGenRefusePreview);
+ });
+}
 function releaseAiGenHybridCache(){
  const c=AI_GEN_HYBRID.cache;if(!c)return;
+ if(_aiGenRefuseRaf){cancelAnimationFrame(_aiGenRefuseRaf);_aiGenRefuseRaf=0;}
+ _aiGenNeedsFinalCommit=false;
  if(c.canvas){try{c.canvas.width=c.canvas.height=1}catch{}}
  if(c.baseCanvas){try{c.baseCanvas.width=c.baseCanvas.height=1}catch{}}
  if(Array.isArray(c.patches)){for(const pt of c.patches){if(pt?.canvas){try{pt.canvas.width=pt.canvas.height=1}catch{}}}}
- if(Array.isArray(c.rawFaces)){for(const rf of c.rawFaces){if(rf?.patchCanvas){try{rf.patchCanvas.width=rf.patchCanvas.height=1}catch{}}}}
+ window.AWEngine?.GenerativeHybrid?.releaseRawFaces?.(c.rawFaces);
  AI_GEN_HYBRID.cache=null;
 }
-function refuseAiGenHybrid(){
+function refuseAiGenHybrid(usePreview=false){
  const c=AI_GEN_HYBRID.cache,GH=window.AWEngine?.GenerativeHybrid;
  if(!c||!c.rawFaces||!GH)return;
  try{
   const res=GH.refuseCachedFaces(c.origW,c.origH,c.rawFaces,{
    profile:AI_GEN_HYBRID.profile,
-   overrides:AI_GEN_HYBRID.parts
+   overrides:AI_GEN_HYBRID.parts,
+   usePreview:!!usePreview
   });
   c.patches=res.patches;c.stats=res.stats;c.facesProcessed=res.facesProcessed;
-  gradeCache.clear();paint(false);
+  c.rev=(c.rev||0)+1;
+  paint(false);
  }catch{}
 }
 async function runAiGenHybrid(){
@@ -15924,7 +15940,7 @@ function scheduleGradeHist(){
 document.addEventListener('pointerdown',e=>{
  if(e.target?.tagName==='INPUT'&&e.target.type==='range'){_fastDrag=true;_fastDragId=e.target.id||''}
 },true);
-const _endFastDrag=()=>{if(_fastDrag){_fastDrag=false;_fastDragId='';clearTimeout(_histTimer);_histTimer=0;paint(true)}};
+const _endFastDrag=()=>{if(_fastDrag){const wasGenPart=_fastDragId.startsWith('aiGenPart_')||_aiGenNeedsFinalCommit;_fastDrag=false;_fastDragId='';clearTimeout(_histTimer);_histTimer=0;if(wasGenPart&&AI_GEN_HYBRID.enabled&&AI_GEN_HYBRID.cache?.rawFaces){_aiGenNeedsFinalCommit=false;refuseAiGenHybrid(false);}paint(true)}};
 window.addEventListener('pointerup',_endFastDrag,true);
 window.addEventListener('pointercancel',_endFastDrag,true);
 window.addEventListener('blur',_endFastDrag);
@@ -17060,12 +17076,13 @@ function getGradedImage(img,p){
  const eyeKey=hasRedEye?((p.redEyeId||1)+':'+(p.redEyeAmt??100)+':'+(p.irisLight??20)+':'+(p.clStyle??'natural')+','+(p.clAmt??0)+','+(p.clSize??100)+','+(p.clAng??315)+','+(p.clWarm??5)+':'+p.redEyes.map(s=>(s.off?0:1)+','+(s.amt??'')+','+(s.glint??'')+','+(s.scale??1)+','+(s.dx??0)+','+(s.dy??0)+','+(s.clStyle??'')+','+(s.clAmt??'')+','+(s.clSize??'')+','+(s.clAng??'')+','+(s.clWarm??'')).join('|')):'';
  const adjKey=adjMasks.length?JSON.stringify(adjMasks.map(m=>[m.id,m.type,m.inv,m.feather,m.brushSize,m.cx,m.cy,m.rx,m.ry,m.pts?.length||0,m.exp,m.con,m.high,m.shad,m.sat,m.temp,m.sharp])):'';
  const dragPd=_fastDrag&&_fastDragId.startsWith('aiPd');
- const frontKey='mask'+(p?.pdMaskId||0)+':'+(p?.segMask?.id||0)+':'+cacheIdentity(p?.cmMc)+':'+cacheIdentity(p?.cmLm)+':'+(p?.id||0)+':'+iw+'x'+ih+':fd'+(_fastDrag?1:0)+':'+(hasAiFull?('aif:'+AI_NR.fullCache.seq+':'+AI_NR.strength+':'+(AI_NR.fgProtect&&p?.segMask?('fg'+AI_NR.fgRatio+'_'+p.segMask.id):'all')):'')+':'+(hasAiHd?('aihd:'+AI_HD.fullCache.seq+':'+AI_HD.strength+':'+AI_HD.mode+':'+(AI_HD.fullCache.local?.patches?.length||0)):'')+':'+(hasFaceLight?('fl:'+p.faceLightMask.id+':'+p.faceLightAmt+':'+(p.faceLightDenoise??45)+':'+(p.faceLightCool??35)):'')+':'+(hasStageLight?('sl:'+p.stageLight.castHue+','+p.stageLight.strength+','+p.stageLight.rimAmt+','+p.stageLight.blackDepth+','+p.stageLight.skinProt+','+(p.stageLight.strokes?.map(s=>s.id+':'+s.opacity+':'+s.pts.length).join('|')||'')):'')+(hasSkinRetouch?(':sr:'+p.skinRetouchMask.id+','+p.skinRetouch.mode+','+p.skinRetouch.amt+','+p.skinRetouch.hpRadius+','+p.skinRetouch.texKeep+','+p.skinRetouch.edgeProt+','+p.skinRetouch.grain):'')+(hasGenHybrid?(':gh:'+AI_GEN_HYBRID.strength+':'+cacheIdentity(AI_GEN_HYBRID.cache.patches?.[0]?.canvas||AI_GEN_HYBRID.cache.canvas)):'')+':'+eyeKey+':'+(hasBokeh?('bk:'+p.segMask.id+':'+(p.bokehAmt??45)):'');
- const key=cacheIdentity(img)+':'+frontKey+':p'+(dragPd?1:0)+':'+layerVals(g)+':'+(hasFg?layerVals(fgLayer):'')+':'+(hasBg?layerVals(bgLayer):'')+':'+[g.lutPreset,g.lutAmt,S.lut?.name||'',CM.active?CM.refIdx:-1].join(',')+':'+(g.nrAiProtect?1:0)+':'+((hasFg||hasBg||g.nrAiProtect)&&p?.segMask?p.segMask.id:'')+':'+adjKey+':'+(CM.active&&CM.regions.on&&p?.cmRegionStats?('reg:'+CM.regions.skin+','+CM.regions.clothes+','+CM.regions.bg+','+CM.regions.hair+','+CM.regions.lips+','+CM.regions.eyes):'')+':'+(hasPortraitDetail?('pd:'+AI_HD.mode+','+(p?.pdMaskId||0)+','+pd.eye+','+(pd.eyebrow??58)+','+pd.lip+','+pd.irisLift+','+pd.hair+','+pd.skinProt+','+(pd.skinHlf??75)+','+pd.bgCalm+','+(pd.glassesProtect??85)):'')+':'+JSON.stringify(masks);
+ const frontKey='mask'+(p?.pdMaskId||0)+':'+(p?.segMask?.id||0)+':'+cacheIdentity(p?.cmMc)+':'+cacheIdentity(p?.cmLm)+':'+(p?.id||0)+':'+iw+'x'+ih+':fd'+(_fastDrag?1:0)+':'+(hasAiFull?('aif:'+AI_NR.fullCache.seq+':'+AI_NR.strength+':'+(AI_NR.fgProtect&&p?.segMask?('fg'+AI_NR.fgRatio+'_'+p.segMask.id):'all')):'')+':'+(hasAiHd?('aihd:'+AI_HD.fullCache.seq+':'+AI_HD.strength+':'+AI_HD.mode+':'+(AI_HD.fullCache.local?.patches?.length||0)):'')+':'+(hasFaceLight?('fl:'+p.faceLightMask.id+':'+p.faceLightAmt+':'+(p.faceLightDenoise??45)+':'+(p.faceLightCool??35)):'')+':'+(hasStageLight?('sl:'+p.stageLight.castHue+','+p.stageLight.strength+','+p.stageLight.rimAmt+','+p.stageLight.blackDepth+','+p.stageLight.skinProt+','+(p.stageLight.strokes?.map(s=>s.id+':'+s.opacity+':'+s.pts.length).join('|')||'')):'')+(hasSkinRetouch?(':sr:'+p.skinRetouchMask.id+','+p.skinRetouch.mode+','+p.skinRetouch.amt+','+p.skinRetouch.hpRadius+','+p.skinRetouch.texKeep+','+p.skinRetouch.edgeProt+','+p.skinRetouch.grain):'')+':'+eyeKey+':'+(hasBokeh?('bk:'+p.segMask.id+':'+(p.bokehAmt??45)):'');
+ const genOverlayKey=hasGenHybrid?(':gh:'+AI_GEN_HYBRID.strength+':'+(AI_GEN_HYBRID.cache.rev||0)+':'+cacheIdentity(AI_GEN_HYBRID.cache.patches?.[0]?.canvas||AI_GEN_HYBRID.cache.canvas)):'';
+ const key=cacheIdentity(img)+':'+frontKey+genOverlayKey+':p'+(dragPd?1:0)+':'+layerVals(g)+':'+(hasFg?layerVals(fgLayer):'')+':'+(hasBg?layerVals(bgLayer):'')+':'+[g.lutPreset,g.lutAmt,S.lut?.name||'',CM.active?CM.refIdx:-1].join(',')+':'+(g.nrAiProtect?1:0)+':'+((hasFg||hasBg||g.nrAiProtect)&&p?.segMask?p.segMask.id:'')+':'+adjKey+':'+(CM.active&&CM.regions.on&&p?.cmRegionStats?('reg:'+CM.regions.skin+','+CM.regions.clothes+','+CM.regions.bg+','+CM.regions.hair+','+CM.regions.lips+','+CM.regions.eyes):'')+':'+(hasPortraitDetail?('pd:'+AI_HD.mode+','+(p?.pdMaskId||0)+','+pd.eye+','+(pd.eyebrow??58)+','+pd.lip+','+pd.irisLift+','+pd.hair+','+pd.skinProt+','+(pd.skinHlf??75)+','+pd.bgCalm+','+(pd.glassesProtect??85)):'')+':'+JSON.stringify(masks);
  const hit=gradeCache.get(key);
  if(hit)return hit;
  const c=cv(iw,ih),ctx=c.getContext('2d',{willReadFrequently:true});
- const hasFrontStage=useAiFusion||hasAiFull||hasAiHd||hasGenHybrid||hasFaceLight||hasStageLight||hasSkinRetouch||hasRedEye||hasBokeh;
+ const hasFrontStage=useAiFusion||hasAiFull||hasAiHd||hasFaceLight||hasStageLight||hasSkinRetouch||hasRedEye||hasBokeh;
  if(hasFrontStage&&iw*ih<=6500000&&_baseStageCache.canvas&&_baseStageCache.key===frontKey&&_baseStageCache.srcRef===img){
   ctx.drawImage(_baseStageCache.canvas,0,0,iw,ih);
  }else{
@@ -17087,11 +17104,6 @@ function getGradedImage(img,p){
   if(hasStageLight)applyStageLightRemoval(ctx,iw,ih,p.stageLight,p?.segMask?.canvas||null);
   if(hasSkinRetouch)applySkinRetouch(ctx,iw,ih,p.skinRetouch,p.skinRetouchMask.canvas,p);
   if(hasAiHd&&AI_HD.fullCache.local&&!_fastDrag)compositeNative(ctx,iw,ih,AI_HD.fullCache);
-  if(hasGenHybrid&&AI_GEN_HYBRID.cache.patches?.length&&window.AWEngine?.GenerativeHybrid?.compositePatchesToCtx){
-   window.AWEngine.GenerativeHybrid.compositePatchesToCtx(ctx,AI_GEN_HYBRID.cache.patches,iw,ih,clamp(AI_GEN_HYBRID.strength/100,0,1));
-  }else if(hasGenHybrid&&AI_GEN_HYBRID.cache.canvas){
-   ctx.save();ctx.globalAlpha=clamp(AI_GEN_HYBRID.strength/100,0,1);ctx.drawImage(AI_GEN_HYBRID.cache.canvas,0,0,iw,ih);ctx.restore();
-  }
   if(hasRedEye)applyRedSpots(ctx,p.redEyes,iw,ih,clamp((p.redEyeAmt??100)/100,0,1),(p.irisLight??20)/100,{amt:p.clAmt??0,style:p.clStyle??'natural',size:p.clSize??100,ang:p.clAng??315,warm:p.clWarm??5});
   if(hasBokeh){
    try{
@@ -17148,6 +17160,13 @@ function getGradedImage(img,p){
    stageCtx.drawImage(c,0,0,iw,ih);
    _baseStageCache.key=frontKey;_baseStageCache.srcRef=img;
   }
+ }
+ // P0-2 & P0-3: composite transparent generative face ROI patches AFTER _baseStageCache restore
+ // so dragging strength/8-part sliders NEVER invalidates _baseStageCache and NEVER overwrites prior edits!
+ if(hasGenHybrid&&AI_GEN_HYBRID.cache.patches?.length&&window.AWEngine?.GenerativeHybrid?.compositePatchesToCtx){
+  window.AWEngine.GenerativeHybrid.compositePatchesToCtx(ctx,AI_GEN_HYBRID.cache.patches,iw,ih,clamp(AI_GEN_HYBRID.strength/100,0,1));
+ }else if(hasGenHybrid&&AI_GEN_HYBRID.cache.canvas){
+  ctx.save();ctx.globalAlpha=clamp(AI_GEN_HYBRID.strength/100,0,1);ctx.drawImage(AI_GEN_HYBRID.cache.canvas,0,0,iw,ih);ctx.restore();
  }
  if(hasTone||hasLut){
   applyTonePassToCtx(ctx,iw,ih,g,S.lut,g.lutPreset,g.lutAmt/100);
