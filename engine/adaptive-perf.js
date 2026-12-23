@@ -22,7 +22,7 @@
       desc: '저사양 PC · 모바일 · CPU 안전 모드',
       workCaps: { '1x': 1280, '2x': 768, '4x': 512 },
       tileSizes: { 1: 192, 2: 128, 4: 96 },
-      overlaps: { 1: 24, 2: 16, 4: 12 },
+      overlaps: { 1: 32, 2: 16, 4: 12 },
       maxBufferBytes: 64 * 1024 * 1024,
       previewMaxPx: 960,
       dragProxyMaxPx: 640,

@@ -7,6 +7,7 @@
 importScripts('./tiling.js');
 
 const AW_CACHE_NAME = 'aw-onnx-models-v2';
+const AW_CACHE_NAMES = [AW_CACHE_NAME, 'aw-onnx-models-v1'];
 const WORKERS_LIMIT_BYTES = 25 * 1024 * 1024;
 const CDN_ORT_JS = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.21.0/dist/ort.webgpu.min.js';
 const CDN_ORT_WASM = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.21.0/dist/';
@@ -113,19 +114,26 @@ async function loadOrt(baseHref) {
 async function fetchCachedBytes(url, onProgress) {
   try {
     if ('caches' in self) {
-      const c = await caches.open(AW_CACHE_NAME);
-      const hit = await c.match(url);
-      if (hit) {
-        const buf = new Uint8Array(await hit.arrayBuffer());
-        if (buf.byteLength > 50000) return buf;
+      for (const cName of AW_CACHE_NAMES) {
+        const c = await caches.open(cName);
+        const hit = await c.match(url);
+        if (hit) {
+          const buf = new Uint8Array(await hit.arrayBuffer());
+          if (buf.byteLength > 50000) return buf;
+        }
       }
     }
   } catch {}
 
-  const res = await fetch(url, { cache: 'force-cache' });
-  if (!res.ok) throw new Error('모델 로드 실패 (HTTP ' + res.status + '): ' + url);
+  let res;
+  try {
+    res = await fetch(url, { cache: 'force-cache' });
+  } catch (netErr) {
+    throw new Error('[모델 다운로드] 네트워크 오류 (' + url + '): ' + (netErr?.message || String(netErr)));
+  }
+  if (!res.ok) throw new Error('[모델 다운로드] 실패 (HTTP ' + res.status + '): ' + url);
   const ct = (res.headers.get('content-type') || '').toLowerCase();
-  if (ct.includes('text/html')) throw new Error('모델 파일 대신 HTML 응답: ' + url);
+  if (ct.includes('text/html')) throw new Error('[모델 다운로드] 모델 파일 대신 HTML 응답: ' + url);
 
   const total = parseInt(res.headers.get('content-length') || '0', 10) || 0;
   let bytes;
@@ -198,9 +206,10 @@ async function evictOldSessions(keepKey) {
   }
 }
 
-async function ensureSession(modelKey, absUrl, baseHref, forceProvider, jobId, customBytes) {
+async function ensureSession(modelKey, absUrl, baseHref, forceProvider, jobId, customBytes, preferWasm) {
   const existing = _sessions.get(modelKey);
-  if (existing && existing.url === absUrl && !customBytes && (!forceProvider || existing.provider === forceProvider)) {
+  const targetEp = forceProvider || (preferWasm ? 'wasm' : null);
+  if (existing && existing.url === absUrl && !customBytes && (!targetEp || existing.provider === targetEp)) {
     existing.lastUsed = Date.now();
     return existing;
   }
@@ -213,7 +222,7 @@ async function ensureSession(modelKey, absUrl, baseHref, forceProvider, jobId, c
   const ort = await loadOrt(baseHref);
   const bytes = customBytes ? new Uint8Array(customBytes) : await fetchModelBytes(absUrl, jobId);
 
-  const providers = forceProvider ? [forceProvider] : (self.navigator?.gpu ? ['webgpu', 'wasm'] : ['wasm']);
+  const providers = forceProvider ? [forceProvider] : (preferWasm ? ['wasm'] : (self.navigator?.gpu ? ['webgpu', 'wasm'] : ['wasm']));
   let sess = null, usedProvider = '', lastErr = null;
   for (const ep of providers) {
     try {
@@ -226,10 +235,30 @@ async function ensureSession(modelKey, absUrl, baseHref, forceProvider, jobId, c
       break;
     } catch (e) {
       lastErr = e;
+      if (ep === 'wasm' && (self.ort?.env?.wasm?.numThreads || 1) > 1) {
+        const prevThreads = self.ort.env.wasm.numThreads;
+        self.postMessage({
+          type: 'log',
+          level: 'warn',
+          msg: 'WASM 멀티스레드(' + prevThreads + ') 세션 실패 → 싱글스레드(1) 재시도: ' + (e?.message || String(e))
+        });
+        try {
+          _wasmThreads = 1;
+          self.ort.env.wasm.numThreads = 1;
+          sess = await ort.InferenceSession.create(bytes, {
+            executionProviders: ['wasm'],
+            graphOptimizationLevel: 'all'
+          });
+          usedProvider = 'wasm';
+          break;
+        } catch (e1) {
+          lastErr = e1;
+        }
+      }
     }
   }
   if (!sess) {
-    throw new Error('ONNX 세션 생성 실패: ' + (lastErr?.message || String(lastErr)));
+    throw new Error('[세션 초기화/' + modelKey + '] ' + (lastErr?.message || String(lastErr)));
   }
 
   const rec = { session: sess, provider: usedProvider, lastUsed: Date.now(), url: absUrl };
@@ -241,9 +270,13 @@ async function runTiledInference(msg) {
   const {
     jobId, modelKey, modelUrl, baseHref, scale, fixedHW, alignTo, heavy,
     isMob, srcW, srcH, srcRGBA, usePreLift, tileSizeOverride, overlapOverride,
-    maxBufferBytes, wasmThreads, idleReleaseMs, customBytes, maxSessions, inputRange, simulateError
+    maxBufferBytes, wasmThreads, idleReleaseMs, customBytes, maxSessions, inputRange,
+    inputAffine, preferWasm, simulateError
   } = msg;
   const isNegOneToOne = Array.isArray(inputRange) && inputRange[0] === -1 && inputRange[1] === 1;
+  const hasAffine = Array.isArray(inputAffine) && inputAffine.length === 2 && Number.isFinite(inputAffine[0]) && inputAffine[0] > 0 && Number.isFinite(inputAffine[1]);
+  const affA = hasAffine ? inputAffine[0] : 1;
+  const affB = hasAffine ? inputAffine[1] : 0;
 
   if (maxSessions) _maxSessions = Math.max(1, maxSessions);
   if (wasmThreads) { _wasmThreads = Math.max(1, Math.min(4, wasmThreads)); applyWasmThreadLimit(); }
@@ -256,10 +289,22 @@ async function runTiledInference(msg) {
   let acc = null;
   let fallbackEvents = [];
   let simulatedOnce = false;
+  let firstTileError = '';
+  let consecErrCount = 0;
+  let lastErrSig = '';
+  let currentStage = 'session_init';
+  let currentProvider = '';
 
   try {
-    let rec = await ensureSession(modelKey, modelUrl, baseHref, msg.forceProvider || null, jobId, customBytes);
+    let rec = await ensureSession(modelKey, modelUrl, baseHref, msg.forceProvider || null, jobId, customBytes, !!preferWasm);
+    if (_cancelledTokens.has(jobId)) {
+      _cancelledTokens.delete(jobId);
+      self.postMessage({ type: 'cancelled', jobId });
+      return;
+    }
     let { session, provider } = rec;
+    currentProvider = provider;
+    currentStage = 'tile_infer';
     const ort = _ort;
 
     const srcData = new Uint8ClampedArray(srcRGBA);
@@ -269,7 +314,7 @@ async function runTiledInference(msg) {
 
     // Optional low-light pre-lift gamma + exact inverse LUT
     let preLut = null, invLut = null;
-    if (usePreLift) {
+    if (usePreLift && !hasAffine) {
       const lumHist = new Uint32Array(256);
       let lumCnt = 0;
       for (let i = 0; i < srcData.length; i += 16) {
@@ -306,6 +351,14 @@ async function runTiledInference(msg) {
     const inName = session.inputNames?.find(k => k !== 'faithful') || session.inputNames?.[0] || 'input';
     const outName = session.outputNames?.[0] || 'output';
     const hasFaithful = !!(session.inputNames && session.inputNames.includes('faithful'));
+    // Default faithful tensor to rank-1 [1] (matches 4xNomosWebPhoto photo-x4.onnx); auto-flip to [] if metadata/error asks for rank-0
+    let faithfulDims = [1];
+    try {
+      const fMeta = session.inputMetadata?.find?.(m => m && m.name === 'faithful');
+      const fShape = fMeta?.shape || fMeta?.dimensions || null;
+      if (Array.isArray(fShape) && fShape.length === 0) faithfulDims = [];
+    } catch {}
+    let faithfulFlipped = false;
     let badTiles = 0;
     let deviceLostFallback = false;
     let oomShrinks = 0;
@@ -331,7 +384,11 @@ async function runTiledInference(msg) {
           const gx = T.mirrorIdx(tile.tx0 + x, srcW);
           const si = (sOff + gx) * 4;
           const di = rOff + x;
-          if (preLut) {
+          if (hasAffine) {
+            input[di] = (srcData[si] / 255) * affA + affB;
+            input[plane + di] = (srcData[si + 1] / 255) * affA + affB;
+            input[2 * plane + di] = (srcData[si + 2] / 255) * affA + affB;
+          } else if (preLut) {
             input[di] = isNegOneToOne ? preLut[srcData[si]] * 2 - 1 : preLut[srcData[si]];
             input[plane + di] = isNegOneToOne ? preLut[srcData[si + 1]] * 2 - 1 : preLut[srcData[si + 1]];
             input[2 * plane + di] = isNegOneToOne ? preLut[srcData[si + 2]] * 2 - 1 : preLut[srcData[si + 2]];
@@ -348,19 +405,24 @@ async function runTiledInference(msg) {
       try {
         if (simulateError && !simulatedOnce && idx === 0) {
           simulatedOnce = true;
+          if (simulateError === 'fatal_tile') {
+            throw new Error('Simulated fatal non-recoverable tile schema error');
+          }
           throw new Error(simulateError === 'oom_buffer' ? 'Simulated OOM buffer allocation failed' : 'Simulated WebGPU device lost');
+        }
+        if (simulateError === 'fatal_tile') {
+          throw new Error('Simulated fatal non-recoverable tile schema error');
         }
         inTensor = new ort.Tensor('float32', input, [1, 3, ts, ts]);
         const feeds = { [inName]: inTensor };
         if (hasFaithful) {
-          try { faithfulTensor = new ort.Tensor('float32', new Float32Array([0.35]), []); }
-          catch { faithfulTensor = new ort.Tensor('float32', new Float32Array([0.35]), [1]); }
+          faithfulTensor = new ort.Tensor('float32', new Float32Array([0.35]), faithfulDims);
           feeds.faithful = faithfulTensor;
         }
         outMap = await session.run(feeds);
         const outTensor = outMap[outName] || Object.values(outMap)[0];
         const od = (typeof outTensor.getData === 'function') ? await outTensor.getData() : outTensor.data;
-        if (!od || od.length !== 3 * oTile * oTile) throw new Error('출력 텐서 크기 불일치');
+        if (!od || od.length !== 3 * oTile * oTile) throw new Error('출력 텐서 크기 불일치 (' + (od?.length || 0) + ' != ' + (3 * oTile * oTile) + ')');
 
         let bad = false;
         for (let k = 0; k < od.length; k += 257) {
@@ -369,7 +431,11 @@ async function runTiledInference(msg) {
         if (bad) throw new Error('비유한(NaN/Inf) 출력 감지');
 
         let odNorm = od;
-        if (isNegOneToOne) {
+        if (hasAffine) {
+          const invA = 1 / affA;
+          odNorm = new Float32Array(od.length);
+          for (let k = 0; k < od.length; k++) odNorm[k] = (od[k] - affB) * invA;
+        } else if (isNegOneToOne) {
           odNorm = new Float32Array(od.length);
           for (let k = 0; k < od.length; k++) odNorm[k] = od[k] * 0.5 + 0.5;
         }
@@ -380,14 +446,35 @@ async function runTiledInference(msg) {
           tile.validW * s, tile.validH * s,
           plan.overlap * s, tile.edgeFlags, invLut
         );
+        consecErrCount = 0;
+        lastErrSig = '';
       } catch (err) {
         const em = err?.message || String(err);
-        const isRecoverable = /device|lost|oom|alloc|buffer|webgpu|memory|rangeerror/i.test(em);
-        const isOomOnly = /oom|alloc|buffer|memory|rangeerror/i.test(em) && !/device.*lost/i.test(em);
+        if (!firstTileError) firstTileError = em;
+        const sig = em.slice(0, 120);
+        if (sig === lastErrSig) consecErrCount++;
+        else { lastErrSig = sig; consecErrCount = 1; }
+        self.postMessage({ type: 'log', level: 'warn', msg: `[타일 #${idx + 1}/${plan.total}][${modelKey}/${provider}] ${em}` });
+
+        // Auto-adapt faithful rank ([1] <-> []) if model explicitly disagrees
+        if (hasFaithful && /faithful/i.test(em) && /rank|shape|dims/i.test(em) && !faithfulFlipped) {
+          faithfulDims = faithfulDims.length ? [] : [1];
+          faithfulFlipped = true;
+          consecErrCount = 0;
+          lastErrSig = '';
+          idx--;
+          continue;
+        }
+
+        const isRecoverable = /device|lost|oom|alloc|buffer|webgpu|memory|rangeerror|nan|inf|비유한/i.test(em);
+        const isOomOnly = /oom|alloc|buffer|memory|rangeerror/i.test(em) && !/device.*lost|nan|inf|비유한/i.test(em);
+        const hitConsecLimit = consecErrCount >= 3;
 
         // Step 1: WebGPU OOM -> evict unused sessions & halve tile size while staying on WebGPU
         if (isOomOnly && provider === 'webgpu' && oomShrinks === 0 && !fixedHW && plan.tileSize > 128) {
           oomShrinks++;
+          consecErrCount = 0;
+          lastErrSig = '';
           for (const [k, r0] of Array.from(_sessions.entries())) {
             if (k !== modelKey) { _sessions.delete(k); try { await r0.session?.release?.(); } catch {} }
           }
@@ -400,27 +487,37 @@ async function runTiledInference(msg) {
             isMob: true, heavy: true, provider, alignTo: alignTo || 8,
             tileSizeOverride: nextTile, overlapOverride: Math.max(12, Math.floor(nextTile * 0.125)), maxBufferBytes: Math.floor((maxBufferBytes || 128 * 1024 * 1024) * 0.5)
           });
+          badTiles = 0;
           idx = -1;
           continue;
         }
-        // Step 2: WebGPU device lost or repeated OOM -> switch session to WASM SIMD
-        if (isRecoverable && provider === 'webgpu' && !deviceLostFallback) {
+        // Step 2: WebGPU device lost / NaN / repeated OOM / 3 consecutive failures -> switch session to WASM SIMD & restart cleanly
+        if ((isRecoverable || hitConsecLimit) && provider === 'webgpu' && !deviceLostFallback) {
           deviceLostFallback = true;
           fallbackEvents.push({ from: 'webgpu', to: 'wasm', reason: em });
           self.postMessage({ type: 'log', level: 'warn', msg: 'WebGPU 오류 감지 → WASM 폴백 전환: ' + em });
           try {
-            rec = await ensureSession(modelKey, modelUrl, baseHref, 'wasm', jobId, customBytes);
+            rec = await ensureSession(modelKey, modelUrl, baseHref, 'wasm', jobId, customBytes, true);
             session = rec.session;
             provider = rec.provider;
-            idx--;
+            currentProvider = provider;
+            consecErrCount = 0;
+            lastErrSig = '';
+            // Restart from tile 0 on WASM so previously failed WebGPU tiles are cleanly inferred with badTiles=0
+            acc.release();
+            acc = new T.WeightedTileAccumulator(outW, outH);
+            badTiles = 0;
+            idx = -1;
             continue;
-          } catch {
-            failed = true;
+          } catch (fbErr) {
+            throw new Error('[타일 추론/' + modelKey + '/WASM 폴백 실패] ' + (fbErr?.message || String(fbErr)) + ' (원인: ' + firstTileError + ')');
           }
         }
         // Step 3: WASM OOM -> evict sessions & shrink tile size
-        else if (isRecoverable && provider === 'wasm' && oomShrinks < 2 && !fixedHW && plan.tileSize > 96) {
+        else if (isRecoverable && !/nan|inf|비유한/i.test(em) && provider === 'wasm' && oomShrinks < 2 && !fixedHW && plan.tileSize > 96) {
           oomShrinks++;
+          consecErrCount = 0;
+          lastErrSig = '';
           for (const [k, r0] of Array.from(_sessions.entries())) {
             if (k !== modelKey) { _sessions.delete(k); try { await r0.session?.release?.(); } catch {} }
           }
@@ -433,10 +530,14 @@ async function runTiledInference(msg) {
             isMob: true, heavy: true, provider, alignTo: alignTo || 8,
             tileSizeOverride: nextTile, overlapOverride: Math.max(8, Math.floor(nextTile * 0.125))
           });
+          badTiles = 0;
           idx = -1;
           continue;
         } else {
           failed = true;
+          if (hitConsecLimit) {
+            throw new Error('[타일 추론/' + modelKey + '/' + provider.toUpperCase() + '] 연속 ' + consecErrCount + '타일 동일 오류로 중단 (' + (idx + 1) + '/' + plan.total + '): ' + firstTileError);
+          }
         }
       } finally {
         try { inTensor?.dispose?.(); } catch {}
@@ -484,12 +585,19 @@ async function runTiledInference(msg) {
         tileSize: plan.tileSize,
         overlap: plan.overlap,
         badTiles,
+        firstTileError,
         fallbackEvents,
         activeSessions: _sessions.size
       },
       [outRGBA.buffer]
     );
+  } catch (err) {
+    err.awStage = currentStage;
+    err.awModelKey = modelKey;
+    err.awProvider = currentProvider;
+    throw err;
   } finally {
+    _cancelledTokens.delete(jobId);
     if (acc) { try { acc.release(); } catch {} }
     _activeJobs = Math.max(0, _activeJobs - 1);
     scheduleIdleRelease();
@@ -537,7 +645,14 @@ self.onmessage = async function (ev) {
     try {
       await runTiledInference(msg);
     } catch (err) {
-      self.postMessage({ type: 'error', jobId: msg.jobId, error: err?.message || String(err) });
+      self.postMessage({
+        type: 'error',
+        jobId: msg.jobId,
+        error: err?.message || String(err),
+        stage: err?.awStage || 'worker',
+        modelKey: err?.awModelKey || msg.modelKey || '',
+        provider: err?.awProvider || ''
+      });
     }
   }
 };

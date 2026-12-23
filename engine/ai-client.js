@@ -29,12 +29,18 @@
       _worker = new Worker(workerUrl);
       _worker.onmessage = function (ev) {
         const msg = ev.data || {};
+        if (msg.type === 'log') {
+          if (msg.level === 'warn') console.warn('[AW-Worker]', msg.msg);
+          return;
+        }
+        if (msg.type === 'idleReleased') {
+          AW.AdaptivePerf?.recordRuntimeEvent?.({ type: 'idle_release', detail: `Released ${msg.count || 0} idle session(s)` });
+          return;
+        }
         const job = _jobs.get(msg.jobId);
         if (!job) return;
         if (msg.type === 'progress') {
           job.onProgress?.(msg);
-        } else if (msg.type === 'log') {
-          if (msg.level === 'warn') console.warn('[AW-Worker]', msg.msg);
         } else if (msg.type === 'done') {
           _jobs.delete(msg.jobId);
           job.resolve(msg);
@@ -43,17 +49,20 @@
           job.reject(new Error('CANCELLED'));
         } else if (msg.type === 'error') {
           _jobs.delete(msg.jobId);
-          job.reject(new Error(msg.error || 'Worker inference error'));
+          const err = new Error(msg.error || 'Worker inference error');
+          if (msg.stage) err.stage = msg.stage;
+          if (msg.modelKey) err.modelKey = msg.modelKey;
+          if (msg.provider) err.provider = msg.provider;
+          job.reject(err);
         } else if (msg.type === 'released' || msg.type === 'stats' || msg.type === 'configured') {
           _jobs.delete(msg.jobId);
           job.resolve(msg.type === 'released' ? true : msg);
-        } else if (msg.type === 'idleReleased') {
-          AW.AdaptivePerf?.recordRuntimeEvent?.({ type: 'idle_release', detail: `Released ${msg.count || 0} idle session(s)` });
         }
       };
       _worker.onerror = function (err) {
         console.warn('[AW-Worker] Error, disabling worker:', err?.message || err);
         _workerFailed = true;
+        try { _worker?.terminate?.(); } catch {}
         _worker = null;
         for (const [, job] of _jobs.entries()) {
           job.reject(new Error('WORKER_CRASHED'));
@@ -95,12 +104,14 @@
       srcRGBA: srcCopy,
       usePreLift: !!params.usePreLift,
       forceProvider: params.forceProvider || null,
+      preferWasm: !!params.preferWasm,
       tileSizeOverride: params.tileSizeOverride || 0,
       overlapOverride: params.overlapOverride || 0,
       maxBufferBytes: params.maxBufferBytes || 0,
       wasmThreads: params.wasmThreads || 0,
       idleReleaseMs: params.idleReleaseMs || 0,
       inputRange: params.inputRange || null,
+      inputAffine: Array.isArray(params.inputAffine) && params.inputAffine.length === 2 ? params.inputAffine : null,
       maxSessions: params.maxSessions || 2,
       simulateError: params.simulateError || null
     };
@@ -139,7 +150,7 @@
     const jobId = ++_seq;
     return new Promise(resolve => {
       _jobs.set(jobId, { resolve, reject: () => resolve(false) });
-      try { _worker.postMessage({ type: 'release', jobId, modelKey: modelKey || '' }); } catch { resolve(false); }
+      try { _worker.postMessage({ type: 'release', jobId, modelKey: modelKey || '' }); } catch { _jobs.delete(jobId); resolve(false); }
     });
   }
 

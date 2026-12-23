@@ -33,6 +33,8 @@ export default {
       if (typeof obj.size === 'number') headers.set('Content-Length', String(obj.size));
       if (obj.httpEtag) headers.set('ETag', obj.httpEtag);
       headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+      headers.set('Cross-Origin-Resource-Policy', 'same-origin');
+      headers.set('X-Content-Type-Options', 'nosniff');
       return new Response(request.method === 'HEAD' ? null : obj.body, { status: 200, headers });
     }
 

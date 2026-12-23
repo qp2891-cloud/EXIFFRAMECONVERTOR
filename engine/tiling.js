@@ -38,8 +38,8 @@
     const eps = 1e-4;
     // Discard outermost CNN padding margin on interior (non-image-border) tile edges
     // so zero/reflect padding bias dips never bleed into adjacent tiles as periodic seams.
-    const padX = ox >= 16 ? Math.min(6, Math.floor(ox / 4)) : 0;
-    const padY = oy >= 16 ? Math.min(6, Math.floor(oy / 4)) : 0;
+    const padX = ox >= 16 ? Math.min(12, Math.floor(ox / 4)) : 0;
+    const padY = oy >= 16 ? Math.min(12, Math.floor(oy / 4)) : 0;
     const rampX = Math.max(1, ox - padX);
     const rampY = Math.max(1, oy - padY);
 

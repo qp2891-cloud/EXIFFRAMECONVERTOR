@@ -205,13 +205,14 @@
         // Structure-protected adaptive denoise (edgeAdp_strict: g_low=24, g_span=48, alpha_min=0.48, alpha_max=1.00)
         // Keeps 100% denoised chroma while preserving crisp eyelashes/iris/hair edges (92-100% HF retention)!
         let effDenY = effD;
+        let ew = 0;
         if (nrRGBA && o.edgeAdaptiveDenoise !== false && effD > 0.15 && x > 0 && x < w - 1 && y > 0 && y < h - 1) {
           const ym1 = 0.299 * nrRGBA[(i - 4)] + 0.587 * nrRGBA[(i - 3)] + 0.114 * nrRGBA[(i - 2)];
           const yp1 = 0.299 * nrRGBA[(i + 4)] + 0.587 * nrRGBA[(i + 5)] + 0.114 * nrRGBA[(i + 6)];
           const yu1 = 0.299 * nrRGBA[(i - w * 4)] + 0.587 * nrRGBA[(i - w * 4 + 1)] + 0.114 * nrRGBA[(i - w * 4 + 2)];
           const yd1 = 0.299 * nrRGBA[(i + w * 4)] + 0.587 * nrRGBA[(i + w * 4 + 1)] + 0.114 * nrRGBA[(i + w * 4 + 2)];
           const gmag = Math.hypot(yp1 - ym1, yd1 - yu1) * 2.0; // Sobel-scaled approx
-          const ew = clamp((gmag - 24.0) / 48.0, 0, 1);
+          ew = clamp((gmag - 24.0) / 48.0, 0, 1);
           effDenY = effD * (1.0 - ew * 0.52); // 1.00 flat -> 0.48 sharp edges
         }
 
@@ -220,17 +221,8 @@
         const clampedHdDeltaY = clamp(hdDeltaY, -34, 34);
 
         const outY = oY + effDenY * (dY - oY) + effH * clampedHdDeltaY;
-        // P0-4 chroma-fringe fix: gate chroma replacement along sharp edges (matches WebGL2 shader!)
-        let chromaEdgeDamp = 1.0;
-        if (nrRGBA && o.edgeAdaptiveDenoise !== false && effD > 0.15 && x > 0 && x < w - 1 && y > 0 && y < h - 1) {
-          const ym1 = 0.299 * nrRGBA[(i - 4)] + 0.587 * nrRGBA[(i - 3)] + 0.114 * nrRGBA[(i - 2)];
-          const yp1 = 0.299 * nrRGBA[(i + 4)] + 0.587 * nrRGBA[(i + 5)] + 0.114 * nrRGBA[(i + 6)];
-          const yu1 = 0.299 * nrRGBA[(i - w * 4)] + 0.587 * nrRGBA[(i - w * 4 + 1)] + 0.114 * nrRGBA[(i - w * 4 + 2)];
-          const yd1 = 0.299 * nrRGBA[(i + w * 4)] + 0.587 * nrRGBA[(i + w * 4 + 1)] + 0.114 * nrRGBA[(i + w * 4 + 2)];
-          const gmagC = Math.hypot(yp1 - ym1, yd1 - yu1) * 2.0;
-          const ewC = clamp((gmagC - 24.0) / 48.0, 0, 1);
-          chromaEdgeDamp = isLowResAi ? (1.0 - ewC * 0.88) : (1.0 - ewC * 0.50);
-        }
+        // P0-4 chroma-fringe fix: reuse edge weight to gate chroma replacement along sharp edges
+        const chromaEdgeDamp = ew > 0 ? (isLowResAi ? (1.0 - ew * 0.88) : (1.0 - ew * 0.50)) : 1.0;
         const effC = ((nrRGBA && o.edgeAdaptiveDenoise !== false && bgD > 0.15) ? clamp(Math.max(effD * chromaNrBoost, 0.92), 0, 1) : clamp(effD * chromaNrBoost, 0, 1)) * chromaEdgeDamp;
         let chDCb = dCb - oCb, chDCr = dCr - oCr;
         if (chromaEdgeDamp < 0.82) {

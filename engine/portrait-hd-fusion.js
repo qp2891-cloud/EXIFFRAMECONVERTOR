@@ -79,9 +79,9 @@
     return Math.exp(-0.5 * (dx * dx + dy * dy));
   }
 
-  function blurFloatPlane(src, w, h, radius) {
+  function blurFloatPlane(src, w, h, radius, tmpBuf) {
     const r = Math.max(1, Math.round(radius));
-    const tmp = new Float32Array(w * h);
+    const tmp = (tmpBuf && tmpBuf.length === w * h) ? tmpBuf : new Float32Array(w * h);
     const dst = new Float32Array(w * h);
     const win = r * 2 + 1;
     for (let y = 0; y < h; y++) {
@@ -104,6 +104,63 @@
     return dst;
   }
 
+  // Bounded static mask cache per ROI resolution (these 9 masks depend strictly on x, y, W)
+  const _staticMaskCache = new Map();
+  function getStaticMasks(W) {
+    const hit = _staticMaskCache.get(W);
+    if (hit) return hit;
+    const H = W, N = W * H, sc = W / 512;
+    const mIris = new Float32Array(N), mPupilCore = new Float32Array(N);
+    const mLash = new Float32Array(N), mBrow = new Float32Array(N), mLips = new Float32Array(N);
+    const mBeard = new Float32Array(N), mHair = new Float32Array(N), mSkin = new Float32Array(N);
+    const oval = new Float32Array(N);
+    const c = 256 * sc;
+    const lx = 193 * sc, rx = 319 * sc, ey = 240 * sc;
+    const by = 200 * sc, ntx = 257 * sc, ly = 371 * sc;
+
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const i = y * W + x;
+        const dEL = Math.hypot(x - lx, y - ey) / (21 * sc);
+        const dER = Math.hypot(x - rx, y - ey) / (21 * sc);
+        const dEyeMin = Math.min(dEL, dER);
+
+        const ir = clamp((dEyeMin >= 0.32 && dEyeMin <= 1.15) ? (1 - Math.abs(dEyeMin - 0.72) / 0.48) : 0, 0, 1);
+        const pc = clamp(1 - dEyeMin / 0.36, 0, 1);
+        const ls = clamp(Math.max(
+          gaussEll(x, y, lx, ey - 11 * sc, 31 * sc, 10 * sc) + gaussEll(x, y, lx, ey + 13 * sc, 27 * sc, 7 * sc),
+          gaussEll(x, y, rx, ey - 11 * sc, 31 * sc, 10 * sc) + gaussEll(x, y, rx, ey + 13 * sc, 27 * sc, 7 * sc)
+        ), 0, 1);
+        const br = clamp(Math.max(gaussEll(x, y, lx, by, 44 * sc, 13 * sc), gaussEll(x, y, rx, by, 44 * sc, 13 * sc)), 0, 1);
+        const lp = gaussEll(x, y, ntx, ly, 49 * sc, 23 * sc);
+        const bd = clamp(Math.max(
+          gaussEll(x, y, ntx, 430 * sc, 118 * sc, 62 * sc),
+          gaussEll(x, y, ntx, 344 * sc, 56 * sc, 16 * sc)
+        ), 0, 1);
+        const ov = clamp(1 - Math.max(0, Math.hypot((x - c) / (198 * sc), (y - 268 * sc) / (228 * sc)) - 0.70) / 0.28, 0, 1);
+        const hr = clamp(Math.max((180 * sc - y) / (58 * sc), (Math.abs(x - c) - 138 * sc) / (56 * sc)), 0, 1) * ov;
+        const featU = Math.max(ir, ls, br, lp, hr);
+
+        mIris[i] = ir;
+        mPupilCore[i] = pc;
+        mLash[i] = ls;
+        mBrow[i] = br;
+        mLips[i] = lp;
+        mBeard[i] = bd;
+        mHair[i] = hr;
+        oval[i] = ov;
+        mSkin[i] = clamp((1 - featU) * ov, 0, 1);
+      }
+    }
+    const entry = { mIris, mPupilCore, mLash, mBrow, mLips, mBeard, mHair, oval, mSkin };
+    if (_staticMaskCache.size >= 4) {
+      const oldestKey = _staticMaskCache.keys().next().value;
+      _staticMaskCache.delete(oldestKey);
+    }
+    _staticMaskCache.set(W, entry);
+    return entry;
+  }
+
   /**
    * Estimate yaw asymmetry ratio from 5-pt landmarks [eyeL, eyeR, nose, mouthL, mouthR].
    * Frontal ~ 0.00..0.15; 3/4 ~ 0.18..0.34; extreme side-profile >= 0.38.
@@ -122,7 +179,10 @@
    * so eyes lock back onto base's true eye spacing without stretching nose or mouth.
    */
   function realignGenToBaseEyes(baseRGBA, genRGBA, W) {
-    const H = W, sc = W / 512;
+    const H = W, sc = W / 512, N = W * H;
+    if (!baseRGBA || !genRGBA || baseRGBA.length < N * 4 || genRGBA.length < N * 4) {
+      return { rgba: genRGBA, meta: { dxL: 0, dyL: 0, dxR: 0, dyR: 0, nccL: 0, nccR: 0, applied: false } };
+    }
     const toY = (buf, i) => 0.299 * buf[i] + 0.587 * buf[i + 1] + 0.114 * buf[i + 2];
     const searchEye = (cx0, cy0) => {
       const cx = Math.round(cx0 * sc), cy = Math.round(cy0 * sc);
@@ -133,22 +193,37 @@
       const gW = nSteps * 2 + 1;
       const grid = new Float32Array(gW * gW);
 
+      // Pre-extract local base & gen luminance patch once (bit-for-bit identical NCC math)
+      const ext = rad + nSteps * step;
+      const pW = ext * 2 + 1;
+      const bPatch = new Float32Array(pW * pW);
+      const gPatch = new Float32Array(pW * pW);
+      for (let py = 0; py < pW; py++) {
+        const y = clamp(cy + py - ext, 0, H - 1);
+        const pRow = py * pW;
+        const sRow = y * W;
+        for (let px = 0; px < pW; px++) {
+          const x = clamp(cx + px - ext, 0, W - 1);
+          const si = (sRow + x) * 4;
+          bPatch[pRow + px] = toY(baseRGBA, si);
+          gPatch[pRow + px] = toY(genRGBA, si);
+        }
+      }
+
       let bMean = 0, cnt = 0;
       for (let dy = -rad; dy <= rad; dy += step) {
-        const y = clamp(cy + dy, 0, H - 1);
+        const pRow = (dy + ext) * pW;
         for (let dx = -rad; dx <= rad; dx += step) {
-          const x = clamp(cx + dx, 0, W - 1);
-          bMean += toY(baseRGBA, (y * W + x) * 4);
+          bMean += bPatch[pRow + dx + ext];
           cnt++;
         }
       }
       bMean /= Math.max(1, cnt);
       let bVar = 0;
       for (let dy = -rad; dy <= rad; dy += step) {
-        const y = clamp(cy + dy, 0, H - 1);
+        const pRow = (dy + ext) * pW;
         for (let dx = -rad; dx <= rad; dx += step) {
-          const x = clamp(cx + dx, 0, W - 1);
-          const v = toY(baseRGBA, (y * W + x) * 4) - bMean;
+          const v = bPatch[pRow + dx + ext] - bMean;
           bVar += v * v;
         }
       }
@@ -161,20 +236,19 @@
           const sx = (ii - nSteps) * step;
           let gMean = 0;
           for (let dy = -rad; dy <= rad; dy += step) {
-            const y = clamp(cy + dy + sy, 0, H - 1);
+            const gRow = (dy + sy + ext) * pW + ext + sx;
             for (let dx = -rad; dx <= rad; dx += step) {
-              const x = clamp(cx + dx + sx, 0, W - 1);
-              gMean += toY(genRGBA, (y * W + x) * 4);
+              gMean += gPatch[gRow + dx];
             }
           }
           gMean /= Math.max(1, cnt);
           let num = 0, gVar = 0;
           for (let dy = -rad; dy <= rad; dy += step) {
-            const by = clamp(cy + dy, 0, H - 1), gy = clamp(cy + dy + sy, 0, H - 1);
+            const bRow = (dy + ext) * pW + ext;
+            const gRow = (dy + sy + ext) * pW + ext + sx;
             for (let dx = -rad; dx <= rad; dx += step) {
-              const bx = clamp(cx + dx, 0, W - 1), gx = clamp(cx + dx + sx, 0, W - 1);
-              const bv = toY(baseRGBA, (by * W + bx) * 4) - bMean;
-              const gv = toY(genRGBA, (gy * W + gx) * 4) - gMean;
+              const bv = bPatch[bRow + dx] - bMean;
+              const gv = gPatch[gRow + dx] - gMean;
               num += bv * gv;
               gVar += gv * gv;
             }
@@ -257,6 +331,9 @@
   function buildSingleCache(baseRGBA, genRGBA, W, kps5Orig, realignMeta) {
     const H = W, N = W * H;
     const sc = W / 512;
+    if (!baseRGBA || !genRGBA || baseRGBA.length < N * 4 || genRGBA.length < N * 4) {
+      throw new Error('PortraitHdFusion: 입력 RGBA 버퍼 크기가 올바르지 않습니다.');
+    }
 
     const bY = new Float32Array(N), bCb = new Float32Array(N), bCr = new Float32Array(N);
     const gY = new Float32Array(N), gCb = new Float32Array(N), gCr = new Float32Array(N);
@@ -275,10 +352,11 @@
 
     const r1 = Math.max(1, Math.round(1.6 * sc));
     const r2 = Math.max(3, Math.round(5.5 * sc));
-    const bS1 = blurFloatPlane(bY, W, H, r1);
-    const gS1 = blurFloatPlane(gY, W, H, r1);
-    const bS2 = blurFloatPlane(bY, W, H, r2);
-    const gS2 = blurFloatPlane(gY, W, H, r2);
+    const blurTmp = new Float32Array(N);
+    const bS1 = blurFloatPlane(bY, W, H, r1, blurTmp);
+    const gS1 = blurFloatPlane(gY, W, H, r1, blurTmp);
+    const bS2 = blurFloatPlane(bY, W, H, r2, blurTmp);
+    const gS2 = blurFloatPlane(gY, W, H, r2, blurTmp);
 
     const bHi = new Float32Array(N), gHi = new Float32Array(N);
     const bMid = new Float32Array(N), gMid = new Float32Array(N);
@@ -292,51 +370,19 @@
       dCrClamped[i] = clamp(gCr[i] - bCr[i], -14, 14);
     }
 
-    const mIris = new Float32Array(N), mPupilCore = new Float32Array(N), mCatch = new Float32Array(N);
-    const mLash = new Float32Array(N), mBrow = new Float32Array(N), mLips = new Float32Array(N);
-    const mBeard = new Float32Array(N), mHair = new Float32Array(N), mSkin = new Float32Array(N);
-    const oval = new Float32Array(N), bGradArr = new Float32Array(N), gGradArr = new Float32Array(N);
-
-    const c = 256 * sc;
-    const lx = 193 * sc, rx = 319 * sc, ey = 240 * sc;
-    const by = 200 * sc, ntx = 257 * sc, ly = 371 * sc;
+    const { mIris, mPupilCore, mLash, mBrow, mLips, mBeard, mHair, oval, mSkin } = getStaticMasks(W);
+    const mCatch = new Float32Array(N);
+    const bGradArr = new Float32Array(N), gGradArr = new Float32Array(N);
 
     for (let y = 0; y < H; y++) {
+      const innerY = y > 0 && y < H - 1;
+      const row = y * W;
       for (let x = 0; x < W; x++) {
-        const i = y * W + x;
-        const dEL = Math.hypot(x - lx, y - ey) / (21 * sc);
-        const dER = Math.hypot(x - rx, y - ey) / (21 * sc);
-        const dEyeMin = Math.min(dEL, dER);
-
-        const ir = clamp((dEyeMin >= 0.32 && dEyeMin <= 1.15) ? (1 - Math.abs(dEyeMin - 0.72) / 0.48) : 0, 0, 1);
-        const pc = clamp(1 - dEyeMin / 0.36, 0, 1);
-        const isBrightSpec = bY[i] > 185 ? 1 : clamp((bY[i] - 145) / 40, 0, 1);
-        const ls = clamp(Math.max(
-          gaussEll(x, y, lx, ey - 11 * sc, 31 * sc, 10 * sc) + gaussEll(x, y, lx, ey + 13 * sc, 27 * sc, 7 * sc),
-          gaussEll(x, y, rx, ey - 11 * sc, 31 * sc, 10 * sc) + gaussEll(x, y, rx, ey + 13 * sc, 27 * sc, 7 * sc)
-        ), 0, 1);
-        const br = clamp(Math.max(gaussEll(x, y, lx, by, 44 * sc, 13 * sc), gaussEll(x, y, rx, by, 44 * sc, 13 * sc)), 0, 1);
-        const lp = gaussEll(x, y, ntx, ly, 49 * sc, 23 * sc);
-        const bd = clamp(Math.max(
-          gaussEll(x, y, ntx, 430 * sc, 118 * sc, 62 * sc),
-          gaussEll(x, y, ntx, 344 * sc, 56 * sc, 16 * sc)
-        ), 0, 1);
-        const ov = clamp(1 - Math.max(0, Math.hypot((x - c) / (198 * sc), (y - 268 * sc) / (228 * sc)) - 0.70) / 0.28, 0, 1);
-        const hr = clamp(Math.max((180 * sc - y) / (58 * sc), (Math.abs(x - c) - 138 * sc) / (56 * sc)), 0, 1) * ov;
-        const featU = Math.max(ir, ls, br, lp, hr);
-
-        mIris[i] = ir;
-        mPupilCore[i] = pc;
-        mCatch[i] = pc * isBrightSpec;
-        mLash[i] = ls;
-        mBrow[i] = br;
-        mLips[i] = lp;
-        mBeard[i] = bd;
-        mHair[i] = hr;
-        oval[i] = ov;
-        mSkin[i] = clamp((1 - featU) * ov, 0, 1);
-
-        if (x > 0 && x < W - 1 && y > 0 && y < H - 1) {
+        const i = row + x;
+        const byv = bY[i];
+        const isBrightSpec = byv > 185 ? 1 : clamp((byv - 145) / 40, 0, 1);
+        mCatch[i] = mPupilCore[i] * isBrightSpec;
+        if (innerY && x > 0 && x < W - 1) {
           bGradArr[i] = Math.hypot(bY[i + 1] - bY[i - 1], bY[i + W] - bY[i - W]);
           gGradArr[i] = Math.hypot(gY[i + 1] - gY[i - 1], gY[i + W] - gY[i - W]);
         }
@@ -376,7 +422,7 @@
 
     // P0-4 eyeglass frame & lens interior mottling guard:
     // under-eye low-saturation rim density + eye-box low-freq luminance divergence
-    const mGlasses = new Float32Array(N);
+    let mGlasses = null;
     let rimCount = 0, rimTotal = 0;
     const rx0 = Math.round(140 * sc), rx1 = Math.round(372 * sc);
     const ry0 = Math.round(265 * sc), ry1 = Math.round(330 * sc);
@@ -407,6 +453,7 @@
     const meanEyeLowDiff = eyeLowSum / Math.max(1, eyeLowCnt);
     const glassesDetected = (rimFrac > 0.018 && meanEyeLowDiff > 11.0) || (meanEyeLowDiff > 18.0);
     if (glassesDetected) {
+      mGlasses = new Float32Array(N);
       const gx0 = Math.round(96 * sc), gx1 = Math.round(416 * sc);
       const gy0 = Math.round(170 * sc), gy1 = Math.round(355 * sc);
       for (let y = gy0; y < gy1; y++) {

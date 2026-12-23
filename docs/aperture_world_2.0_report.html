@@ -1,0 +1,1819 @@
+<!doctype html>
+<html lang="ko" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Aperture World · Portrait HD v2.0.0 총괄 연구·개선 리포트</title>
+<style>
+  :root {
+    --bg: #0f1116;
+    --bg-elev: #161922;
+    --bg-card: #1b1f2b;
+    --bg-soft: #222736;
+    --bg-nav: rgba(15, 17, 22, 0.88);
+    --text: #eef1f7;
+    --text-muted: #9aa3b5;
+    --text-dim: #778196;
+    --border: #2a3142;
+    --border-strong: #394258;
+    --accent: #5b9dff;
+    --accent-soft: rgba(91, 157, 255, 0.14);
+    --green: #38c98a;
+    --green-soft: rgba(56, 201, 138, 0.14);
+    --amber: #f5b342;
+    --amber-soft: rgba(245, 179, 66, 0.15);
+    --red: #f26d6d;
+    --red-soft: rgba(242, 109, 109, 0.15);
+    --purple: #a78bfa;
+    --purple-soft: rgba(167, 139, 250, 0.15);
+    --shadow: 0 8px 28px rgba(0, 0, 0, 0.28);
+    --radius: 14px;
+    --radius-sm: 9px;
+    --mono: ui-monospace, SFMono-Regular, "Cascadia Mono", Consolas, "Liberation Mono", Menlo, monospace;
+    --sans: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+
+  [data-theme="light"] {
+    --bg: #f4f6fa;
+    --bg-elev: #ffffff;
+    --bg-card: #ffffff;
+    --bg-soft: #eef2f8;
+    --bg-nav: rgba(244, 246, 250, 0.90);
+    --text: #18202c;
+    --text-muted: #526073;
+    --text-dim: #6f7e92;
+    --border: #d9e0ec;
+    --border-strong: #c0cadb;
+    --accent: #1d64d8;
+    --accent-soft: rgba(29, 100, 216, 0.10);
+    --green: #0f8a57;
+    --green-soft: rgba(15, 138, 87, 0.11);
+    --amber: #b36b00;
+    --amber-soft: rgba(217, 134, 0, 0.12);
+    --red: #c23333;
+    --red-soft: rgba(194, 51, 51, 0.11);
+    --purple: #6441c4;
+    --purple-soft: rgba(100, 65, 196, 0.11);
+    --shadow: 0 6px 20px rgba(24, 32, 44, 0.07);
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: var(--sans);
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.62;
+    font-size: 14.5px;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  code, pre, .mono { font-family: var(--mono); font-size: 0.9em; }
+  code {
+    background: var(--bg-soft);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 1px 5px;
+    word-break: break-all;
+  }
+
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  /* Sticky Header */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    background: var(--bg-nav);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+  }
+  .topbar-inner {
+    max-width: 1220px;
+    margin: 0 auto;
+    padding: 10px 16px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    justify-content: space-between;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+    flex-shrink: 0;
+  }
+  .brand-mark {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background: linear-gradient(135deg, #60a5fa, #2563eb);
+    display: grid;
+    place-items: center;
+    color: #fff;
+    font-weight: 800;
+    font-size: 14px;
+    flex-shrink: 0;
+  }
+  .brand-title {
+    font-weight: 700;
+    font-size: 14px;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+  }
+  .brand-ver {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    border: 1px solid var(--accent);
+    white-space: nowrap;
+  }
+
+  .nav-links {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    min-width: 0;
+    flex: 1;
+    justify-content: center;
+  }
+  .nav-links::-webkit-scrollbar { display: none; }
+  .nav-links a {
+    color: var(--text-muted);
+    font-size: 12.5px;
+    font-weight: 600;
+    padding: 6px 10px;
+    border-radius: 8px;
+    white-space: nowrap;
+    transition: background .15s, color .15s;
+  }
+  .nav-links a:hover { background: var(--bg-soft); color: var(--text); text-decoration: none; }
+  .nav-links a.active { background: var(--accent-soft); color: var(--accent); }
+
+  .theme-btn {
+    border: 1px solid var(--border-strong);
+    background: var(--bg-card);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: border-color .15s, background .15s;
+  }
+  .theme-btn:hover { border-color: var(--accent); }
+
+  /* Layout */
+  .container {
+    max-width: 1220px;
+    margin: 0 auto;
+    padding: 28px 16px 64px;
+  }
+  section {
+    scroll-margin-top: 78px;
+    margin-bottom: 48px;
+  }
+  .section-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 18px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  .section-head h2 {
+    margin: 0;
+    font-size: 22px;
+    letter-spacing: -0.02em;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .sec-num {
+    display: inline-grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 13px;
+    font-weight: 800;
+    flex-shrink: 0;
+  }
+  .section-sub { color: var(--text-muted); font-size: 13px; margin: 0; }
+
+  /* Hero */
+  .hero {
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 28px 26px;
+    box-shadow: var(--shadow);
+    margin-bottom: 22px;
+    position: relative;
+    overflow: hidden;
+  }
+  .hero::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 3px;
+    background: linear-gradient(90deg, var(--accent), var(--green), var(--purple));
+  }
+  .hero-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+  .hero h1 {
+    margin: 0 0 10px;
+    font-size: clamp(22px, 3.2vw, 31px);
+    letter-spacing: -0.03em;
+    line-height: 1.25;
+  }
+  .hero p {
+    margin: 0;
+    color: var(--text-muted);
+    max-width: 900px;
+    font-size: 14.5px;
+  }
+
+  /* Badges */
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+    border: 1px solid transparent;
+  }
+  .pill-green { background: var(--green-soft); color: var(--green); border-color: rgba(56, 201, 138, 0.35); }
+  .pill-blue { background: var(--accent-soft); color: var(--accent); border-color: rgba(91, 157, 255, 0.35); }
+  .pill-amber { background: var(--amber-soft); color: var(--amber); border-color: rgba(245, 179, 66, 0.35); }
+  .pill-red { background: var(--red-soft); color: var(--red); border-color: rgba(242, 109, 109, 0.35); }
+  .pill-purple { background: var(--purple-soft); color: var(--purple); border-color: rgba(167, 139, 250, 0.35); }
+  .pill-neutral { background: var(--bg-soft); color: var(--text-muted); border-color: var(--border); }
+
+  /* KPI Grid */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+    margin-bottom: 22px;
+  }
+  .kpi-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px 18px;
+    box-shadow: var(--shadow);
+  }
+  .kpi-label { font-size: 12px; color: var(--text-muted); font-weight: 600; margin-bottom: 6px; }
+  .kpi-value {
+    font-size: clamp(20px, 2.2vw, 26px);
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+    margin-bottom: 4px;
+  }
+  .kpi-desc { font-size: 12px; color: var(--text-dim); }
+  .kpi-accent { color: var(--accent); }
+  .kpi-green { color: var(--green); }
+  .kpi-amber { color: var(--amber); }
+
+  /* Cards & Panels */
+  .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px 20px;
+    box-shadow: var(--shadow);
+    margin-bottom: 16px;
+  }
+  .card h3 {
+    margin: 0 0 8px;
+    font-size: 16px;
+    letter-spacing: -0.015em;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .card p { margin: 0 0 10px; }
+  .card p:last-child { margin-bottom: 0; }
+
+  .two-col {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .goal-list {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 16px;
+  }
+  .goal-item {
+    background: var(--bg-soft);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 10px 12px;
+    font-size: 12.5px;
+  }
+  .goal-item strong { display: block; color: var(--text); margin-bottom: 2px; }
+  .goal-item span { color: var(--text-muted); }
+
+  /* Filter Pills */
+  .filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 16px;
+    align-items: center;
+  }
+  .filter-btn {
+    border: 1px solid var(--border-strong);
+    background: var(--bg-card);
+    color: var(--text-muted);
+    font-size: 12.5px;
+    font-weight: 600;
+    padding: 6px 12px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: all .15s;
+  }
+  .filter-btn:hover { border-color: var(--accent); color: var(--text); }
+  .filter-btn.active {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+  }
+
+  /* Improvement 4-step grid */
+  .imp-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px 20px;
+    margin-bottom: 16px;
+    box-shadow: var(--shadow);
+  }
+  .imp-card.hidden { display: none; }
+  .imp-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .imp-head h3 { margin: 0; font-size: 16.5px; letter-spacing: -0.015em; }
+  .imp-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+  .flow-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .flow-box {
+    background: var(--bg-soft);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 10px 12px;
+    font-size: 12.5px;
+  }
+  .flow-box .flow-title {
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    margin-bottom: 4px;
+    color: var(--text-muted);
+  }
+  .flow-box.fb-problem { border-top: 2px solid var(--red); }
+  .flow-box.fb-cause { border-top: 2px solid var(--amber); }
+  .flow-box.fb-fix { border-top: 2px solid var(--accent); }
+  .flow-box.fb-result { border-top: 2px solid var(--green); }
+  .flow-box p { margin: 0; color: var(--text); line-height: 1.5; }
+
+  /* Tables */
+  .table-wrap {
+    width: 100%;
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    margin-top: 10px;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.8px;
+    min-width: 560px;
+  }
+  thead th {
+    background: var(--bg-soft);
+    color: var(--text);
+    font-weight: 700;
+    text-align: left;
+    padding: 9px 11px;
+    border-bottom: 1px solid var(--border-strong);
+    white-space: nowrap;
+  }
+  tbody td {
+    padding: 8px 11px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr:hover { background: var(--accent-soft); }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .good { color: var(--green); font-weight: 700; }
+  .warn { color: var(--amber); font-weight: 700; }
+  .bad { color: var(--red); font-weight: 700; }
+
+  /* Callout */
+  .callout {
+    border-left: 3px solid var(--amber);
+    background: var(--amber-soft);
+    border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+    padding: 10px 14px;
+    font-size: 12.8px;
+    margin-top: 12px;
+    color: var(--text);
+  }
+  .callout.info { border-left-color: var(--accent); background: var(--accent-soft); }
+  .callout.ok { border-left-color: var(--green); background: var(--green-soft); }
+
+  /* SVG Chart */
+  .chart-wrap {
+    width: 100%;
+    overflow-x: auto;
+  }
+  .chart-svg {
+    width: 100%;
+    height: auto;
+    display: block;
+    min-width: 540px;
+  }
+
+  /* Details / Collapsible */
+  details {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 0;
+    margin-bottom: 16px;
+    box-shadow: var(--shadow);
+    overflow: hidden;
+  }
+  summary {
+    cursor: pointer;
+    padding: 14px 18px;
+    font-weight: 700;
+    font-size: 14.5px;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: var(--bg-elev);
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::after {
+    content: "▾";
+    color: var(--text-muted);
+    font-size: 14px;
+    transition: transform .15s;
+  }
+  details[open] summary::after { transform: rotate(180deg); }
+  .details-body { padding: 0 18px 18px; }
+
+  /* Checklist */
+  .cl-toolbar {
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px 18px;
+    margin-bottom: 16px;
+    box-shadow: var(--shadow);
+  }
+  .cl-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+  .cl-progress-text { font-weight: 800; font-size: 15px; }
+  .cl-progress-bar {
+    height: 10px;
+    border-radius: 999px;
+    background: var(--bg-soft);
+    border: 1px solid var(--border);
+    overflow: hidden;
+    margin-bottom: 12px;
+  }
+  .cl-progress-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, var(--accent), var(--green));
+    transition: width .25s ease;
+  }
+  .cl-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+  .btn-sm {
+    border: 1px solid var(--border-strong);
+    background: var(--bg-card);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 6px 11px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color .15s, background .15s;
+  }
+  .btn-sm:hover { border-color: var(--accent); }
+  .btn-sm.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn-sm.active { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+  .cl-group {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px 18px;
+    margin-bottom: 14px;
+    box-shadow: var(--shadow);
+  }
+  .cl-group h3 {
+    margin: 0 0 10px;
+    font-size: 14.5px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+  .cl-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 9px 10px;
+    border-radius: var(--radius-sm);
+    border: 1px solid transparent;
+    transition: background .12s;
+    cursor: pointer;
+  }
+  .cl-item:hover { background: var(--bg-soft); }
+  .cl-item.done { opacity: 0.72; }
+  .cl-item.done .cl-title { text-decoration: line-through; color: var(--text-muted); }
+  .cl-item.hidden { display: none; }
+  .cl-item input[type="checkbox"] {
+    width: 17px;
+    height: 17px;
+    margin-top: 2px;
+    accent-color: var(--green);
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .cl-text { min-width: 0; }
+  .cl-title { display: block; font-weight: 600; font-size: 13.5px; }
+  .cl-sub { display: block; color: var(--text-muted); font-size: 12.2px; margin-top: 2px; }
+  .toast {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    background: var(--bg-elev);
+    color: var(--text);
+    border: 1px solid var(--green);
+    padding: 10px 14px;
+    border-radius: 10px;
+    box-shadow: var(--shadow);
+    font-size: 12.5px;
+    font-weight: 600;
+    opacity: 0;
+    transform: translateY(8px);
+    pointer-events: none;
+    transition: opacity .2s, transform .2s;
+    z-index: 200;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+
+  /* Footer */
+  footer {
+    border-top: 1px solid var(--border);
+    padding: 20px 16px 36px;
+    text-align: center;
+    color: var(--text-dim);
+    font-size: 12px;
+  }
+
+  /* Responsive */
+  @media (max-width: 960px) {
+    .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .flow-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .goal-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .two-col { grid-template-columns: 1fr; }
+    .topbar-inner { flex-wrap: wrap; gap: 8px; }
+    .nav-links { order: 3; width: 100%; flex-basis: 100%; justify-content: flex-start; padding-top: 2px; }
+  }
+  @media (max-width: 560px) {
+    .container { padding: 18px 12px 48px; }
+    .hero { padding: 20px 16px; }
+    .kpi-grid { grid-template-columns: 1fr; }
+    .flow-grid { grid-template-columns: 1fr; }
+    .goal-list { grid-template-columns: 1fr; }
+    .brand-title { font-size: 13px; }
+    .card, .imp-card, .cl-group, .cl-toolbar { padding: 14px; }
+  }
+
+  @media print {
+    .topbar, .filter-bar, .cl-actions, .toast { display: none !important; }
+    body { background: #fff; color: #111; }
+    .card, .imp-card, .kpi-card, .hero, .cl-group, details { box-shadow: none; break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="brand-mark">A</div>
+      <span class="brand-title">Aperture World · Portrait HD</span>
+      <span class="brand-ver">v2.0.0</span>
+    </div>
+    <nav class="nav-links" aria-label="리포트 목차">
+      <a href="#sec-summary">1. 핵심 요약</a>
+      <a href="#sec-improvements">2. 연구·개선 내역</a>
+      <a href="#sec-files">3. 커밋·파일</a>
+      <a href="#sec-verification">4. 검증·라이브 점검</a>
+      <a href="#sec-checklist">5. 남은 과제·체크리스트</a>
+    </nav>
+    <button type="button" class="theme-btn" id="themeToggle" aria-label="테마 전환">
+      <span id="themeIcon">☀️</span><span id="themeLabel">라이트</span>
+    </button>
+  </div>
+</header>
+
+<main class="container">
+
+  <!-- SECTION 1: EXECUTIVE SUMMARY -->
+  <section id="sec-summary">
+    <div class="hero">
+      <div class="hero-meta">
+        <span class="pill pill-green">운영 배포 완료</span>
+        <span class="pill pill-blue">main: 4fe5255</span>
+        <span class="pill pill-neutral">기준선: dfe2e8b (v1.3.7)</span>
+        <span class="pill pill-purple">단일 완결형 오프라인 리포트</span>
+        <span>작성 기준일: 2026-12-23</span>
+      </div>
+      <h1>Aperture World · Portrait HD v2.0.0 총괄 리포트</h1>
+      <p>
+        본 문서는 <code>v1.3.7</code>(<code>dfe2e8b</code>)에서 차세대 복원 엔진, Evoto AI 비교·포렌식 연구,
+        P0 긴급 품질·성능 수정, 적응형 성능 엔진(<code>Adaptive Performance Engine</code>),
+        그리고 Cloudflare Workers 정식 운영 배포(<code>4fe5255</code>)까지 진행된 모든 연구 결과와
+        검증 수치를 저장소 <code>git log</code>, <code>diff</code>, 문서 및 실측 리포트 근거만으로 정리한 총괄 보고서입니다.
+      </p>
+      <div class="goal-list">
+        <div class="goal-item">
+          <strong>실제 신호 복원</strong>
+          <span>인위적 샤프닝 대신 광학·압축·노이즈 신호 복원 우선</span>
+        </div>
+        <div class="goal-item">
+          <strong>정체성·색감 보존</strong>
+          <span>원본 홍채 색상·눈매·모공·수염·고유 특징 보호</span>
+        </div>
+        <div class="goal-item">
+          <strong>100% 브라우저 로컬</strong>
+          <span>사진 외부 전송 0건 · 서버 추론 비용 0원 구조 유지</span>
+        </div>
+        <div class="goal-item">
+          <strong>상업 안전 라이선스</strong>
+          <span>NC(비영리) 모델 기본 배포 제외 · 출처·고지 분리 검증</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">릴리즈 변경 규모</div>
+        <div class="kpi-value kpi-accent">22 커밋 · 92 파일</div>
+        <div class="kpi-desc"><code>+9,480 / -626 lines</code> (<code>dfe2e8b → 4fe5255</code>)</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">자동 회귀 테스트 통과율</div>
+        <div class="kpi-value kpi-green">57 / 57 PASS</div>
+        <div class="kpi-desc">7개 스위트 전수 통과 · 배포 직전 30/30 · GitHub Actions CI 성공</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">JS · 콘솔 실오류</div>
+        <div class="kpi-value kpi-green">0건 / 0건</div>
+        <div class="kpi-desc">로컬 57종 및 라이브 Chrome 헤드리스 검증 동일</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">24/33/45MP UI 드래그 응답</div>
+        <div class="kpi-value kpi-accent">120 fps (6.6~7.8 ms)</div>
+        <div class="kpi-desc"><code>1024px</code> 융합 드래그 <code>403.3ms → 1.82ms</code> (<strong>221×</strong>)</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">라이브 격리·보안 상태</div>
+        <div class="kpi-value kpi-green">crossOriginIsolated: true</div>
+        <div class="kpi-desc"><code>SharedArrayBuffer</code> 활성 · 내부 경로 10/10 <code>404</code> 차단</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">정적 배포 위생</div>
+        <div class="kpi-value kpi-amber">-29.2 MB 제외</div>
+        <div class="kpi-desc"><code>.assetsignore</code>로 연구·테스트·설정 제외 (최대 파일 <code>22.81 MB</code>)</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>핵심 정량 개선률 한눈에 보기 <span class="pill pill-blue">Inline SVG 실측 차트</span></h3>
+      <p class="section-sub">저장소 보고서(<code>P0-1</code>, <code>P0-1b</code>, <code>P0-2</code>, <code>P0-4</code>, <code>Adaptive</code>)에 기록된 전/후 감소율(%).</p>
+      <div class="chart-wrap" style="margin-top:12px">
+        <svg class="chart-svg" viewBox="0 0 760 264" role="img" aria-label="핵심 정량 개선률 막대 차트">
+          <defs>
+            <linearGradient id="barGrad" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stop-color="#3b82f6"/>
+              <stop offset="100%" stop-color="#38c98a"/>
+            </linearGradient>
+          </defs>
+          <!-- Grid lines -->
+          <line x1="230" y1="18" x2="230" y2="232" stroke="var(--border-strong)" stroke-width="1"/>
+          <line x1="340" y1="18" x2="340" y2="232" stroke="var(--border)" stroke-dasharray="3,4"/>
+          <line x1="450" y1="18" x2="450" y2="232" stroke="var(--border)" stroke-dasharray="3,4"/>
+          <line x1="560" y1="18" x2="560" y2="232" stroke="var(--border)" stroke-dasharray="3,4"/>
+          <line x1="670" y1="18" x2="670" y2="232" stroke="var(--border)" stroke-dasharray="3,4"/>
+          <!-- Axis labels -->
+          <text x="230" y="250" fill="var(--text-dim)" font-size="11" text-anchor="middle">0%</text>
+          <text x="340" y="250" fill="var(--text-dim)" font-size="11" text-anchor="middle">25%</text>
+          <text x="450" y="250" fill="var(--text-dim)" font-size="11" text-anchor="middle">50%</text>
+          <text x="560" y="250" fill="var(--text-dim)" font-size="11" text-anchor="middle">75%</text>
+          <text x="670" y="250" fill="var(--text-dim)" font-size="11" text-anchor="middle">100%</text>
+          <!-- Row 1: 1024px drag fusion -99.5% -->
+          <text x="220" y="40" fill="var(--text)" font-size="12" font-weight="600" text-anchor="end">1024px 드래그 융합 지연 (P0-2)</text>
+          <rect x="230" y="26" width="440" height="20" rx="5" fill="var(--bg-soft)"/>
+          <rect x="230" y="26" width="437.8" height="20" rx="5" fill="url(#barGrad)"/>
+          <text x="678" y="40" fill="var(--green)" font-size="12" font-weight="700">-99.5% (221×)</text>
+          <!-- Row 2: Face shadow lift max|dX| -94.6% -->
+          <text x="220" y="75" fill="var(--text)" font-size="12" font-weight="600" text-anchor="end">얼굴 그림자 격자 max|dX| (P0-1b)</text>
+          <rect x="230" y="61" width="440" height="20" rx="5" fill="var(--bg-soft)"/>
+          <rect x="230" y="61" width="416.2" height="20" rx="5" fill="url(#barGrad)"/>
+          <text x="678" y="75" fill="var(--green)" font-size="12" font-weight="700">-94.6%</text>
+          <!-- Row 3: Chroma fringe -89.5% -->
+          <text x="220" y="110" fill="var(--text)" font-size="12" font-weight="600" text-anchor="end">색수차 프린지 dCb/dCr (P0-4)</text>
+          <rect x="230" y="96" width="440" height="20" rx="5" fill="var(--bg-soft)"/>
+          <rect x="230" y="96" width="393.8" height="20" rx="5" fill="url(#barGrad)"/>
+          <text x="678" y="110" fill="var(--green)" font-size="12" font-weight="700">-89.5%</text>
+          <!-- Row 4: RF++ VQGAN vertical stripes -75.3% -->
+          <text x="220" y="145" fill="var(--text)" font-size="12" font-weight="600" text-anchor="end">RF++ VQGAN 세로줄 std (P0-1)</text>
+          <rect x="230" y="131" width="440" height="20" rx="5" fill="var(--bg-soft)"/>
+          <rect x="230" y="131" width="331.3" height="20" rx="5" fill="url(#barGrad)"/>
+          <text x="678" y="145" fill="var(--green)" font-size="12" font-weight="700">-75.3%</text>
+          <!-- Row 5: Eyeglass mottling dE -72.4% -->
+          <text x="220" y="180" fill="var(--text)" font-size="12" font-weight="600" text-anchor="end">안경 렌즈 뒤 얼룩 ΔE (P0-4)</text>
+          <rect x="230" y="166" width="440" height="20" rx="5" fill="var(--bg-soft)"/>
+          <rect x="230" y="166" width="318.6" height="20" rx="5" fill="url(#barGrad)"/>
+          <text x="678" y="180" fill="var(--green)" font-size="12" font-weight="700">-72.4%</text>
+          <!-- Row 6: Tile seam jump -65.8% -->
+          <text x="220" y="215" fill="var(--text)" font-size="12" font-weight="600" text-anchor="end">동일 모델 타일 경계 점프 (x=256)</text>
+          <rect x="230" y="201" width="440" height="20" rx="5" fill="var(--bg-soft)"/>
+          <rect x="230" y="201" width="289.5" height="20" rx="5" fill="url(#barGrad)"/>
+          <text x="678" y="215" fill="var(--green)" font-size="12" font-weight="700">-65.8%</text>
+        </svg>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>버전 비교: 기존 <code>v1.3.7</code> vs 정식 운영 <code>v2.0.0</code></h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>영역</th>
+              <th>기존 <code>v1.3.7</code> (<code>dfe2e8b</code>)</th>
+              <th>현재 <code>v2.0.0</code> (<code>4fe5255</code>)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>엔진 구조</strong></td>
+              <td>단일 <code>index.html</code> 중심 모놀리식 처리, 메인 스레드 블로킹 구간 존재</td>
+              <td><code>engine/</code> 11개 모듈 분리 + Web Worker + WebGL2 컴포지터 (<code>maxLongTask=0ms</code>)</td>
+            </tr>
+            <tr>
+              <td><strong>AI 모델 · 라우팅</strong></td>
+              <td>고정 경로, 레거시 DeJPG(-0.85 dB) 혼재, 모션/디포커스 오판 가능</td>
+              <td>8축 열화 진단(14/14장 100% 분류), <code>2× SPAN (0.80MB)</code> 기본 채택, 레거시 <code>autoRoute:false</code></td>
+            </tr>
+            <tr>
+              <td><strong>타일링 · 내보내기</strong></td>
+              <td>768px 사전 축소 + 하드 크롭(경계 점프 <code>3.19</code>), SR <code>natural</code> 내보내기 <code>128×128</code> 버그</td>
+              <td>원해상도 적응형 타일 + Hann 오버랩(경계 점프 <code>1.09</code>, <code>-65.8%</code>), SR <code>512×512</code> 정상 출력</td>
+            </tr>
+            <tr>
+              <td><strong>얼굴 그림자 · 인물 복원</strong></td>
+              <td><code>160px</code> 8비트 최근접 이웃 조명 지도(<code>9.6px</code>·<code>54.6px</code>·<code>85.3px</code> 계단 격자)</td>
+              <td>적응형 <code>Float32 (160~384px)</code> + 3패스 가우시안 + Catmull-Rom(<code>max|dX| -94.6%</code>) + 11부위/8부위 융합</td>
+            </tr>
+            <tr>
+              <td><strong>UI 응답성 · 적응형 엔진</strong></td>
+              <td>슬라이더 동기 전체 재합성(<code>1024px 293~403ms</code>), 기기 성능 분기 부재</td>
+              <td><code>AdaptivePerf</code>(<code>Auto/Lite/Balanced/Ultra</code>) + 4단계 폴백 + <code>256px</code> 드래그 프리뷰(<code>1.82ms</code>)</td>
+            </tr>
+            <tr>
+              <td><strong>생성형 실험 기능</strong></td>
+              <td>없음</td>
+              <td>선택형 ROI 투명 패치 합성(기본 <strong>OFF</strong>, <code>추정 디테일</code> 명시) + 선택 로컬 DirectML GPU 백엔드(<code>127.0.0.1:8799</code>)</td>
+            </tr>
+            <tr>
+              <td><strong>보안 헤더 · 배포 위생</strong></td>
+              <td><code>COOP/COEP</code> 미응답(<code>crossOriginIsolated=false</code>), <code>.assetsignore</code> 없음</td>
+              <td><code>_headers</code>(<code>COOP/COEP/CORP</code> → <code>crossOriginIsolated=true</code>) + <code>.assetsignore</code>(비공개 파일 10/10 <code>404</code>)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 2: RESEARCH & IMPROVEMENTS -->
+  <section id="sec-improvements">
+    <div class="section-head">
+      <div>
+        <h2><span class="sec-num">2</span>연구 및 개선 내역</h2>
+        <p class="section-sub">모든 개선 항목을 <code>기존 문제 → 연구/원인 분석 → 적용한 해결책 → 변경 전/후 비교</code> 구조로 정리했습니다.</p>
+      </div>
+    </div>
+
+    <div class="filter-bar" role="group" aria-label="개선 카테고리 필터">
+      <button type="button" class="filter-btn active" data-cat="all">전체 (8)</button>
+      <button type="button" class="filter-btn" data-cat="algo">복원 알고리즘 (4)</button>
+      <button type="button" class="filter-btn" data-cat="perf">성능 엔진 (2)</button>
+      <button type="button" class="filter-btn" data-cat="ux">UX·인물 제어 (1)</button>
+      <button type="button" class="filter-btn" data-cat="sec">보안·배포·라이선스 (1)</button>
+    </div>
+
+    <!-- Card 1 -->
+    <article class="imp-card" data-cat="algo">
+      <div class="imp-head">
+        <h3>① 일반 복원 아키텍처 &amp; Phase 2 P0 6대 버그 수정</h3>
+        <div class="imp-tags">
+          <span class="pill pill-blue">복원 알고리즘</span>
+          <span class="pill pill-neutral">dd67d58 · 4785e66</span>
+          <span class="pill pill-green">FIXED</span>
+        </div>
+      </div>
+      <div class="flow-grid">
+        <div class="flow-box fb-problem"><div class="flow-title">기존 문제</div><p>노이즈 사진을 저해상도로 오판해 <code>DENOISE→SR(4×)</code> 연쇄 실행, SR 내보내기 <code>128×128</code> 축소, 24MP ISO 25600 조용한 스킵, 레거시 DeJPG 헤일로·속도 저하, 모션/디포커스 혼동.</p></div>
+        <div class="flow-box fb-cause"><div class="flow-title">연구 · 원인 분석</div><p><code>dd67d58</code> v2 감사에서 실 내보내기 PNG 검증 결과: 8축 진단 임계 오판, <code>natural</code> 리사이즈 경로 누락, <code>1x-dejpg-realplksr</code>의 -0.85 dB/헤일로 4.37 회귀, 방향성 미분 지표 부재 확인.</p></div>
+        <div class="flow-box fb-fix"><div class="flow-title">적용한 해결책</div><p>원해상도 Hann 타일링, 4방향 2차 미분 <code>d2Ratio</code> 기반 모션/디포커스 분리, SR 내보내기 해상도 유지, 24MP WebGPU 디노이즈 활성화, 레거시 DeJPG 자동 라우팅 제외(<code>2× SPAN</code> 대체).</p></div>
+        <div class="flow-box fb-result"><div class="flow-title">변경 전 / 후 요약</div><p>14/14장 라우팅 정확도 100%, T4 노이즈 <code>+1.29~+1.99 dB</code>, T3 JPEG <code>42× 고속</code>, Preview↔Export <code>40.80~44.05 dB</code> 일치.</p></div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>항목 (실 Chrome PNG 내보내기)</th>
+              <th>변경 전 (<code>dd67d58</code> / <code>v1.3.7</code>)</th>
+              <th>변경 후 (<code>4785e66</code> / <code>v2.0.0</code>)</th>
+              <th>변화 / 판정</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>T4 고감도 노이즈 (<code>studio_T4_noise</code>)</td>
+              <td><code>30.36 dB</code> · <code>LPIPS 0.368</code> · <code>NOISE 16</code></td>
+              <td><code>31.65 dB</code> · <code>LPIPS 0.1688</code> · <code>NOISE 10.0</code></td>
+              <td class="good">+1.29 dB · LPIPS 2.2× 개선 (Evoto AI NR 0.1967 상회)</td>
+            </tr>
+            <tr>
+              <td>T4 공연 노이즈 (<code>concert_T4_noise</code>)</td>
+              <td><code>31.89 dB</code> · <code>NOISE 8</code></td>
+              <td><code>33.88 dB</code> · <code>SSIM 0.8481</code> · <code>NOISE 5.0</code> (1.6s)</td>
+              <td class="good">+1.99 dB</td>
+            </tr>
+            <tr>
+              <td>T1 저해상도 <code>natural</code> 내보내기</td>
+              <td><code>128×128</code> (<code>BLK 7.07</code>)</td>
+              <td><code>512×512</code> (<code>27.70 dB</code>, 선택 <code>x4+</code> <code>LPIPS 0.3251</code>)</td>
+              <td class="good">정상 해상도 복원</td>
+            </tr>
+            <tr>
+              <td>24MP ISO 25600 (<code>4000×6016</code>)</td>
+              <td>조용히 스킵 (<code>원본 유지</code>)</td>
+              <td><code>DENOISE (WebGPU)</code> <code>7.4 s</code> 실행</td>
+              <td class="good">스킵 해소</td>
+            </tr>
+            <tr>
+              <td>T3 JPEG 복원 (<code>Q28</code>)</td>
+              <td><code>31.29 dB</code> · <code>HALO 4.37</code> · <code>35 s</code></td>
+              <td>번들 <code>2× SPAN</code>: <code>31.93 dB</code> · <code>HALO 1.45</code> · <code>0.8 s</code><br>선택 <code>FBCNN</code>: <code>32.87 dB</code> (공연 <code>37.26 dB / 0.73 s</code>)</td>
+              <td class="good">42× 고속 · 헤일로 제거</td>
+            </tr>
+            <tr>
+              <td>동일 모델 A/B (<code>realesr-general-x4v3</code>)</td>
+              <td><code>29.90 dB</code> · 경계 점프 <code>3.19</code> · UI 블로킹</td>
+              <td><code>30.15 dB</code> · 경계 점프 <code>1.09</code> · <code>Long Task 0ms</code></td>
+              <td class="good">+0.25 dB · 점프 -65.8%</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </article>
+
+    <!-- Card 2 -->
+    <article class="imp-card" data-cat="algo">
+      <div class="imp-head">
+        <h3>② Evoto AI Lab REA·라이브 연구 및 Phase 7~10 생성형·8부위 HD 복원</h3>
+        <div class="imp-tags">
+          <span class="pill pill-blue">복원 알고리즘</span>
+          <span class="pill pill-neutral">292f31d · 06de348~d91404b</span>
+          <span class="pill pill-amber">기본 OFF · 실험 기능</span>
+        </div>
+      </div>
+      <div class="flow-grid">
+        <div class="flow-box fb-problem"><div class="flow-title">기존 문제</div><p>저해상도·초점 이탈 얼굴의 홍채·속눈썹·모발 미세 디테일 부족. <code>comparison_v3</code>에 Evoto 종횡비 왜곡(29.18%), 미러 반복 얼굴, 24MP 비교 누락 결함 존재.</p></div>
+        <div class="flow-box fb-cause"><div class="flow-title">연구 · 원인 분석</div><p><code>Evoto.exe 8.1.0-422</code>(<code>255.3MB</code>, 63 DLL/7,203 심볼, 외부 AI DLL 0건) 실측: AI NR은 100% 로컬 GPU(<code>+2,136MB</code>), AI Lab은 클라우드/하이브리드(<code>TX +6.68MB</code>, 과평활화·<code>ΔE 27.9</code>). 4요인 소거 실험으로 진짜 병목이 <strong>512px 입력 제한</strong>임을 규명.</p></div>
+        <div class="flow-box fb-fix"><div class="flow-title">적용한 해결책</div><p>Phase 7 등방성 4-DOF 정합·<code>BORDER_REPLICATE</code>·ORB(<code>100/100</code>) 수정. Phase 8~9 8부위 색상잠금(<code>±14 Cb/Cr</code>) 융합 + <code>RF++ INT8w</code>(<code>70.93MB</code>) + <code>2× SPAN 1024px</code> 2단계 SR + DirectML 백엔드(<code>21~42×</code> 가속) 구축.</p></div>
+        <div class="flow-box fb-result"><div class="flow-title">변경 전 / 후 요약</div><p>상업 경로(<code>RF++ 1024</code>) 눈 선명도 <code>45.43 → 58.11 (+27.9%)</code>, 정체성 <code>0.9264~0.9307</code>, 색차 <code>ΔE 7.3~8.7</code>(Evoto <code>27.9</code> 대비 우수). 22장 CC 사진 블라인드 검증 완료.</p></div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>평가 축</th>
+              <th>상업 안전 경로 (<code>RF++ 512 → 2× SPAN 1024</code>)</th>
+              <th>연구 상한선 (<code>GPEN-1024</code>, NC 제한)</th>
+              <th>Evoto AI Lab (<code>preview*</code>, 비동일 조건)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>눈 선명도 (<code>eyeT</code>, GT <code>74.03</code>)</td>
+              <td><strong><code>58.11</code></strong> (Phase 4 <code>45.43</code> 대비 <span class="good">+27.9%</span>)</td>
+              <td><code>65.84</code> (Evoto의 96.7%)</td>
+              <td><code>68.12</code> (강한 윤곽 샤프닝)</td>
+            </tr>
+            <tr>
+              <td>지각 품질 (<code>LPIPS ↓</code>)</td>
+              <td><code>0.1148</code> (Natural) ~ <code>0.1305</code> (Ultra HD)</td>
+              <td><code>0.0795</code></td>
+              <td><code>0.2349</code> (피부 과평활화)</td>
+            </tr>
+            <tr>
+              <td>정체성 유사도 (<code>ArcFace ID ↑</code>)</td>
+              <td class="good"><code>0.9264 ~ 0.9307</code></td>
+              <td><code>0.9172 ~ 0.9208</code></td>
+              <td><code>0.8105</code> (코·입 5점 이동 11.0~19.4px)</td>
+            </tr>
+            <tr>
+              <td>색상 보존 (<code>ΔE vs GT ↓</code>)</td>
+              <td class="good"><code>7.3 ~ 8.7</code> (진녹색 홍채 원색 보존)</td>
+              <td><code>7.0 ~ 7.2</code></td>
+              <td><code>27.9</code> (강제 채색)</td>
+            </tr>
+            <tr>
+              <td>추론 속도 (RTX 5070 Ti DirectML)</td>
+              <td><code>103 ms</code> (<code>INT8w 86ms + SPAN2× 19ms</code>)</td>
+              <td><code>88 ~ 94 ms</code></td>
+              <td>클라우드 대기 <code>9.9~13.5 s</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="callout info">
+        <strong>Evoto 격차 정직 판정:</strong> 고감도 노이즈 제거·피부 모공·정체성 보존은 Aperture 로컬 엔진이 Evoto와 동등하거나 앞섭니다. 다만 극단 저해상도(<code>288×384</code>)의 개별 속눈썹·홍채 방사형 질감은 상업 배포 가능한 <code>512px RF++</code> 단독으로 한계가 있어, 본 기능은 기본 <strong>OFF</strong>·<code>추정 디테일(생성형)</code> 배지로 분리했습니다.
+      </div>
+    </article>
+
+    <!-- Card 3 -->
+    <article class="imp-card" data-cat="algo">
+      <div class="imp-head">
+        <h3>③ P0-1 &amp; P0-1b 얼굴 규칙적 세로줄 2중 원인 포렌식 및 근본 제거</h3>
+        <div class="imp-tags">
+          <span class="pill pill-blue">복원 알고리즘</span>
+          <span class="pill pill-neutral">1dca8fd · f9c0d33 · 493a22a</span>
+          <span class="pill pill-green">57/57 PASS</span>
+        </div>
+      </div>
+      <div class="flow-grid">
+        <div class="flow-box fb-problem"><div class="flow-title">기존 문제</div><p>얼굴 볼·턱에 규칙적 세로줄 격자 발생(1차 첨부 <code>85.3px</code>, 재발 2차 첨부 <code>54.6px</code> / 턱 <code>53.9px</code>). 단순 블러·평활화 금지 조건으로 근본 제거 필요.</p></div>
+        <div class="flow-box fb-cause"><div class="flow-title">연구 · 원인 분석</div><p><strong>원인 1 (P0-1):</strong> <code>RF++ 512</code> VQGAN <code>16px</code>(<code>ac@16=+0.321</code>)가 <code>2× SPAN</code>에서 <code>32px</code>(<code>+0.359</code>)로 증폭.<br><strong>원인 2 (P0-1b 재발 주범):</strong> <code>applyFaceShadowLift()→macroLumAt()</code>의 <code>160px</code> 8비트 최근접 이웃 <code>(px*lw/iw)|0</code>(계단비 <code>10.9×</code>, 비율 <code>85.3/54.6=1.5623</code> ≈ 배율 <code>1.5741×</code>).</p></div>
+        <div class="flow-box fb-fix"><div class="flow-title">적용한 해결책</div><p>① 평탄 피부(<code>gmag&lt;20</code>) 협대역 노치 + <code>flatSkinLock</code> + Hann 패딩 마진(<code>≤6px</code>) 감쇠. ② 적응형 <code>Float32(160~384px)</code> 면적평균 + 3패스 가우시안 박스 블러 + 사전 계산 픽셀 중심 <strong>Catmull-Rom(C¹)</strong> + <code>rimMap</code> 픽셀 중심 이중선형 + 정적 NN 재도입 방지 가드.</p></div>
+        <div class="flow-box fb-result"><div class="flow-title">변경 전 / 후 요약</div><p><code>RF++</code> Natural <code>std -75.3%</code>, Ultra HD <code>-72.3%</code>. 그림자 격자 <code>max|dX| 0.6334 → 0.0342 (-94.6%)</code>, 모공 Tenengrad <code>100.04%</code> 보존, Preview↔PNG <code>diff=0.0</code>.</p></div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>검증 항목 (<code>M0..M4</code> &amp; 안정성 감사)</th>
+              <th>변경 전 (<code>M0</code> / 160px NN)</th>
+              <th>변경 후 (<code>M4</code> / 적응형 F32 Catmull-Rom)</th>
+              <th>판정 / 비고</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>그라디언트 X <code>hp_std</code> / <code>max|dX|</code></td>
+              <td><code>0.1574</code> / <span class="bad"><code>0.6334</code></span> (계단비 <code>22.80×</code>)</td>
+              <td><code>0.0349</code> / <span class="good"><code>0.0342</code></span> (계단비 <code>5.94×</code>)</td>
+              <td class="good">-94.6% (격자 제거)</td>
+            </tr>
+            <tr>
+              <td>그라디언트 Y <code>max|dY|</code></td>
+              <td><span class="bad"><code>0.1778</code></span></td>
+              <td><span class="good"><code>0.0124</code></span></td>
+              <td class="good">-93.0%</td>
+            </tr>
+            <tr>
+              <td>피부 모공 Tenengrad 보존</td>
+              <td><code>100.0%</code> (<code>44.84</code>)</td>
+              <td><code>100.04%</code> (<code>44.85</code>)</td>
+              <td class="good">질감 손실 0</td>
+            </tr>
+            <tr>
+              <td>Catmull-Rom 링잉 (<code>0→255</code> / 실제 인물)</td>
+              <td>—</td>
+              <td>오버슈트 <code>≤ 2.6e-5</code> / <code>9.91e-4</code> (Bilinear 평균차 <code>0.0153</code>)</td>
+              <td class="good">링잉·후광 0건</td>
+            </tr>
+            <tr>
+              <td><code>160~384px</code> 경계 및 <code>2K~8K</code> 잔차</td>
+              <td>해상도별 고정 <code>160px</code></td>
+              <td><code>1200~7680px</code> 편차 <code>≤ 0.012</code>, <code>max|dX| ≤ 0.0316</code></td>
+              <td class="good">전 구간 연속</td>
+            </tr>
+            <tr>
+              <td>캐시 무효화 &amp; 정적 NN 가드</td>
+              <td>가드 부재</td>
+              <td>슬라이더·교체·초기화 <code>diff=0.0</code>, <code>negCaught=1, realViolations=0</code></td>
+              <td class="good">10/10 PASS</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="callout">
+        <strong>정직한 비용·미검증 고지:</strong> <code>#faceLightIn</code> 직접 드래그 재계산 시 렌더+PNG 시간이 <code>1056 → 1269 ms (+213 ms)</code> 증가하나 <code>_baseStageCache</code>에 캐싱됩니다. 또한 첨부 사진은 보정본 크롭이므로 <strong>개인 비보정 원본에서의 최종 재확인</strong>이 완료되어야 완전 해결로 확정됩니다.
+      </div>
+    </article>
+
+    <!-- Card 4 -->
+    <article class="imp-card" data-cat="algo">
+      <div class="imp-head">
+        <h3>④ P0-3 ROI 투명 패치 합성 &amp; P0-4 기존 4대 회귀 수정</h3>
+        <div class="imp-tags">
+          <span class="pill pill-blue">복원 알고리즘</span>
+          <span class="pill pill-neutral">bcb1573 · eb1da42</span>
+          <span class="pill pill-green">PASS / 부분 개선</span>
+        </div>
+      </div>
+      <div class="flow-grid">
+        <div class="flow-box fb-problem"><div class="flow-title">기존 문제</div><p>생성형 합성 시 원본 포함 전체 캔버스 덮어쓰기(기존 보정 무효화), 셔츠 색수차 프린지, 심한 모션블러 환각, 안경 렌즈 뒤 얼룩, IOD 눈 간격 수축.</p></div>
+        <div class="flow-box fb-cause"><div class="flow-title">연구 · 원인 분석</div><p>전체 버퍼 교체 구조, <code>gpu-compositor.js</code> 110행 경계 무보호 색차 덮어쓰기(<code>effC</code>), 저주파 NCC의 블러 미검출, 단순 에지 임계값의 안경테 오인, <code>RF++</code>의 서브픽셀 수축 소실.</p></div>
+        <div class="flow-box fb-fix"><div class="flow-title">적용한 해결책</div><p>투명 페더링 얼굴 ROI 패치(<code>compositePatchesToCtx</code>), 엣지 인식 크로마 감쇠, 중주파 DoG NCC + <code>gradInflation</code> 기반 <code>motionGate</code>, 안경 림 밀도/휘도 괴리 가드, 서브픽셀 포물선 NCC + 눈 대역 워프.</p></div>
+        <div class="flow-box fb-result"><div class="flow-title">변경 전 / 후 요약</div><p>얼굴 외부 픽셀 변경 <code>0건</code>, 색수차 <code>-89.5%</code>, 모션블러 환각 차단(<code>ID vs GT 8.6×</code>), 안경 얼룩 <code>-72.4%</code>, IOD <code>+5.9px</code> 회복.</p></div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>항목</th>
+              <th>변경 전</th>
+              <th>변경 후</th>
+              <th>판정</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>P0-3 생성형 ROI 합성 (실 Chrome)</td>
+              <td>전체 캔버스 복사·덮어쓰기</td>
+              <td><code>noFullCanvas:true</code> · <code>outerChanged:0</code> · <code>outerMaxDiff:0</code> · <code>innerChanged:24311</code></td>
+              <td class="good">PASS (100% 보존)</td>
+            </tr>
+            <tr>
+              <td>P0-4 ① 색수차 프린지 (<code>LIMITED EDITION</code>)</td>
+              <td><code>dCb=6.60</code> / <code>dCr=7.32</code></td>
+              <td><code>dCb=0.69</code> / <code>dCr=0.76</code></td>
+              <td class="good">PASS (-89.5%)</td>
+            </tr>
+            <tr>
+              <td>P0-4 ② 심한 모션블러 환각 (<code>p09_motion_b</code>)</td>
+              <td><code>MAD=1.14</code> · <code>ID vs GT=0.0348</code></td>
+              <td><code>MAD=0.06</code> · <code>ID vs in=0.9960</code> · <code>ID vs GT=0.3000</code> · 경고 배지 ON</td>
+              <td class="good">PASS (8.6× 보존)</td>
+            </tr>
+            <tr>
+              <td>P0-4 ③ 안경 렌즈 뒤 얼룩 (<code>p18_side_pro</code>)</td>
+              <td><code>ΔE=5.72</code> · <code>glassesDetected=false</code></td>
+              <td><code>ΔE=1.58</code> · <code>glassesDetected=true</code> (<code>rimFrac=0.042</code>)</td>
+              <td class="good">PASS (-72.4%)</td>
+            </tr>
+            <tr>
+              <td>P0-4 ④ 눈 간격 IOD 수축 (<code>t1_gt 540.8px</code>)</td>
+              <td><code>RF++ Raw 511.4px</code> (<code>-29.4px</code>)</td>
+              <td><code>517.3px</code> (<code>+5.9px</code> 회복, <code>T1입력 527.3px</code> 대비 <code>-10.0px</code>)</td>
+              <td class="warn">부분 개선 (모델 원천 한계)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </article>
+
+    <!-- Card 5 -->
+    <article class="imp-card" data-cat="perf">
+      <div class="imp-head">
+        <h3>⑤ P0-2 UI 버벅임 제거 및 24MP · 33MP · 45MP Chrome DOM 실측</h3>
+        <div class="imp-tags">
+          <span class="pill pill-purple">성능 엔진</span>
+          <span class="pill pill-neutral">f61e454</span>
+          <span class="pill pill-green">드래그 120 fps 달성</span>
+        </div>
+      </div>
+      <div class="flow-grid">
+        <div class="flow-box fb-problem"><div class="flow-title">기존 문제</div><p>슬라이더 <code>input</code> 이벤트마다 <code>refuseAiGenHybrid()</code> 동기 실행, <code>gradeCache.clear()</code> 반복, 원본 전체 캔버스 복사·다중 블러 재연산으로 심각한 프레임 드롭 발생.</p></div>
+        <div class="flow-box fb-cause"><div class="flow-title">연구 · 원인 분석</div><p>Node 단독 <code>512px ~180ms / 1024px ~612ms</code>, 실제 Chrome 단독 측정에서도 <code>512px 68.8~98.1ms / 1024px 293.2~403.3ms</code>가 매 드래그 틱마다 메인 스레드를 점유.</p></div>
+        <div class="flow-box fb-fix"><div class="flow-title">적용한 해결책</div><p><code>prepareFaceCache()</code>로 마스크·색상변환·주파수 분해 사전 캐싱, 전체 강도는 알파값만 갱신, 드래그 중 <code>256px</code> 프리뷰 / 종료 시 <code>1024px</code> 최종 커밋, <code>_baseStageCache</code> 보존.</p></div>
+        <div class="flow-box fb-result"><div class="flow-title">변경 전 / 후 요약</div><p><code>512px</code> 드래그 <code>50×</code>(<code>1.93ms</code>), <code>1024px</code> 드래그 <code>221×</code>(<code>1.82ms</code>). 24/33/45MP Chrome DOM 줌·팬·슬라이더 전부 <code>6.6~7.8ms (120 fps)</code>.</p></div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>실측 항목 (RTX 5070 Ti DirectML · Chrome DOM)</th>
+              <th class="num">24MP (<code>4000×6016</code>)</th>
+              <th class="num">33MP (<code>7008×4672</code>)</th>
+              <th class="num">45MP (<code>8192×5464</code>)</th>
+              <th>판정</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td>사진 로드 (<code>#photos</code>)</td><td class="num">886.1 ms</td><td class="num">933.6 ms</td><td class="num">1,071.5 ms</td><td class="good">양호</td></tr>
+            <tr><td>줌 (<code>#stage</code> wheel) / 팬 (<code>#preview</code>)</td><td class="num">6.9 / 7.0 ms</td><td class="num">6.7 / 6.9 ms</td><td class="num">6.6 / 6.9 ms</td><td class="good">120 fps</td></tr>
+            <tr><td>생성형 강도 알파 드래그</td><td class="num">6.9 ms</td><td class="num">6.9 ms</td><td class="num">7.0 ms</td><td class="good">120 fps</td></tr>
+            <tr><td>8부위 슬라이더 <code>256px</code> 드래그</td><td class="num">6.9 ms</td><td class="num">6.9 ms</td><td class="num">7.8 ms</td><td class="good">120 fps</td></tr>
+            <tr><td>드래그 종료 <code>1024px</code> 커밋 / 프로파일 전환</td><td class="num">51.8 / 34.7 ms</td><td class="num">53.9 / 33.9 ms</td><td class="num">51.0 / 34.2 ms</td><td class="good">단일 커밋 양호</td></tr>
+            <tr><td>AI 모델 추론 (<code>RF++ + 2× SPAN</code>, 분리 측정)</td><td class="num">168.9 ms</td><td class="num">166.8 ms</td><td class="num">159.9 ms</td><td class="good">DirectML GPU</td></tr>
+            <tr><td>1회 캐시 생성 (<code>prepareFaceCache</code>)</td><td class="num warn">426.3 ms</td><td class="num warn">429.6 ms</td><td class="num warn">428.5 ms</td><td class="warn">Long Task 1회 (잔여)</td></tr>
+            <tr><td>실제 내보내기 (기본 <code>WebP</code>)</td><td class="num">1,728.6 ms (669 KB)</td><td class="num">2,074.8 ms (777 KB)</td><td class="num">3,747.5 ms (2,583 KB)</td><td class="good">정상 완료</td></tr>
+            <tr><td>5사이클 <code>JSHeap</code> (GC 미강제) / VRAM</td><td class="num">148→265 / 6741→7029 MB</td><td class="num">145→277 / 6866→7119 MB</td><td class="num">140→277 / 6974→7083 MB</td><td class="warn">GC 전 +117~137MB</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </article>
+
+    <!-- Card 6 -->
+    <article class="imp-card" data-cat="perf">
+      <div class="imp-head">
+        <h3>⑥ Adaptive Performance Engine (단일 적응형 성능 엔진)</h3>
+        <div class="imp-tags">
+          <span class="pill pill-purple">성능 엔진</span>
+          <span class="pill pill-neutral">a892402 · engine/adaptive-perf.js</span>
+          <span class="pill pill-green">9/9 PASS</span>
+        </div>
+      </div>
+      <div class="flow-grid">
+        <div class="flow-box fb-problem"><div class="flow-title">기존 문제</div><p>고성능 외장 GPU PC 기준 고정 설정으로 저사양 노트북, CPU 전용 환경, 모바일(Android/iOS)에서 메모리 부족·GPU 손실·발열 스로틀링 대응 불가.</p></div>
+        <div class="flow-box fb-cause"><div class="flow-title">연구 · 원인 분석</div><p>하드웨어 탐지·경량 벤치마크 부재. 또한 자동 테스트 중 <code>gpu-compositor.js</code>가 <code>webglcontextlost</code> 시 무한 재생성 크래시 루프에 빠지는 실제 결함을 검출.</p></div>
+        <div class="flow-box fb-fix"><div class="flow-title">적용한 해결책</div><p><code>Auto/Lite/Balanced/Ultra</code> 티어 매트릭스 + 4단계 OOM/<code>device_lost</code> 폴백 + WebGL2 30초 쿨다운(<code>_lostCooldownUntil</code>) + 유휴 세션 해제(15/45/120s) + 발열 스로틀링(<code>1.65×</code> 3연속 자동 하향).</p></div>
+        <div class="flow-box fb-result"><div class="flow-title">변경 전 / 후 요약</div><p>CPU 전용 <code>lite</code> 자동 분류(<code>120 fps</code>), <code>device_lost</code>·<code>oom_buffer</code> <code>badTiles:0</code> 완주, 슬라이더 20회 <code>runTiled 0회</code>, 7라운드 <code>6×</code>에서 자동 티어 하향.</p></div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>티어 정책 항목</th>
+              <th><code>Lite</code> (저사양·모바일·CPU·iOS)</th>
+              <th><code>Balanced</code> (일반 PC·플래그십 모바일)</th>
+              <th><code>Ultra</code> (고성능 외장 GPU)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td>작업 해상도 캡 (<code>1× / 2× / 4×</code>)</td><td><code>1280 / 768 / 512 px</code></td><td><code>2560 / 1536 / 1024 px</code></td><td><code>4096 / 1920 / 1280 px</code></td></tr>
+            <tr><td>타일 크기 (<code>1× / 2× / 4×</code>)</td><td><code>192 / 128 / 96 px</code></td><td><code>320 / 224 / 144 px</code></td><td><code>512 / 320 / 224 px</code></td></tr>
+            <tr><td>오버랩 / 버퍼 메모리 한도</td><td><code>24/16/12 px</code> · <code>64 MB</code></td><td><code>48/24/16 px</code> · <code>160 MB</code></td><td><code>64/32/24 px</code> · <code>256 MB</code></td></tr>
+            <tr><td>드래그 프록시 / 생성형 프리뷰</td><td><code>640 px</code> / <code>192 px</code></td><td><code>960 px</code> / <code>256 px</code></td><td><code>1280 px</code> / <code>256 px</code></td></tr>
+            <tr><td>생성형 최대 얼굴 / 2단계 <code>1024px</code></td><td><code>1명</code> / 차단(경고)</td><td><code>2명</code> / 차단</td><td><code>4명</code> / 허용</td></tr>
+            <tr><td>세션 / 유휴 해제 / WASM 스레드</td><td><code>1</code> / <code>15초</code> / <code>2</code> (iOS <code>1</code>)</td><td><code>2</code> / <code>45초</code> / <code>4</code> (iOS <code>1</code>)</td><td><code>3</code> / <code>120초</code> / <code>4</code> (iOS <code>1</code>)</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="callout info">
+        <strong>INT8 / FP16 양자화 검증 결과:</strong> <code>realesr-general-x4v3</code> 동적 INT8(<code>scratch</code> 실험)은 용량을 <code>4.64 → 1.22 MB (-73.7%)</code> 줄였으나 CPU 추론이 <code>206.1 → 237.8 ms (+15.4%)</code> 느려져 미채택했습니다. 반면 <code>RestoreFormer++ INT8w</code>는 <code>140.69 → 70.93 MB (-49.6%)</code>이면서 DirectML 속도 동일(<code>79.1 → 78.3 ms</code>, <code>33.47 dB</code>)로 권장 가중치로 채택했습니다.
+      </div>
+    </article>
+
+    <!-- Card 7 -->
+    <article class="imp-card" data-cat="ux">
+      <div class="imp-head">
+        <h3>⑦ UX · 인물 부위별 컨트롤 · 안전 가드 · 블라인드 비교 뷰어</h3>
+        <div class="imp-tags">
+          <span class="pill pill-green">UX·인물 제어</span>
+          <span class="pill pill-neutral">2b15e03 · d91404b · a892402</span>
+        </div>
+      </div>
+      <div class="flow-grid">
+        <div class="flow-box fb-problem"><div class="flow-title">기존 문제</div><p>얼굴 전체에 동일 보정 강도만 적용, 생성형 복원과 실제 신호 복원 구분 불명확, 복잡한 설정 UI 증가 위험.</p></div>
+        <div class="flow-box fb-cause"><div class="flow-title">연구 · 원인 분석</div><p>눈·수염·모공·입술 등 부위별 적정 강도가 상이하며, 모션블러/안경 등 취약 조건에서 사용자 경고 없이 생성형을 실행하면 정체성이 훼손됨.</p></div>
+        <div class="flow-box fb-fix"><div class="flow-title">적용한 해결책</div><p>성능 모드 1줄 선택기(<code>[자동|Lite|Balanced|Ultra]</code> + <code>#aiPerfBadge</code>), 3프로파일(<code>Natural / Portrait HD / Ultra HD</code>), 8부위 수동 슬라이더, 기본 <code>OFF</code> + <code>추정 디테일</code> 라벨, 모션블러/안경 경고 배지, 로컬 비교 뷰어(<code>tools/comparison_viewer.html</code>).</p></div>
+        <div class="flow-box fb-result"><div class="flow-title">변경 전 / 후 요약</div><p>기존 UI 복잡성 최소화, 슬라이더 AI 재추론 <code>0회</code>, 비교 뷰어 A/B 셔플·스플릿 스와이프·100/200/400% 동기 루페(<code>page_errors=0</code>).</p></div>
+      </div>
+    </article>
+
+    <!-- Card 8 -->
+    <article class="imp-card" data-cat="sec">
+      <div class="imp-head">
+        <h3>⑧ 보안 헤더(<code>_headers</code>) · <code>.assetsignore</code> · 상업 라이선스 감사</h3>
+        <div class="imp-tags">
+          <span class="pill pill-amber">보안·배포·라이선스</span>
+          <span class="pill pill-neutral">949d072 · 271504b · 4fe5255</span>
+          <span class="pill pill-green">라이브 검증 완료</span>
+        </div>
+      </div>
+      <div class="flow-grid">
+        <div class="flow-box fb-problem"><div class="flow-title">기존 문제</div><p>① <code>.assetsignore</code> 부재로 <code>docs/</code>(29.05MB)·<code>tests/</code>·<code>worker.js</code>가 공개 자산으로 업로드될 위험. ② 라이브 <code>workers.dev</code>에서 <code>COOP/COEP</code> 미응답(<code>crossOriginIsolated=false</code>). ③ 일부 오픈소스 모델 라이선스 혼동.</p></div>
+        <div class="flow-box fb-cause"><div class="flow-title">연구 · 원인 분석</div><p>Cloudflare Workers Static Assets 기본값(<code>run_worker_first:false</code>)은 정적 파일을 <code>worker.js</code>를 거치지 않고 엣지에서 직접 반환하므로 Worker 내 헤더 로직이 생략됨. <code>FBCNN</code> 공식 저장소는 <code>MIT</code>가 아닌 <code>Apache-2.0</code>임을 재검증.</p></div>
+        <div class="flow-box fb-fix"><div class="flow-title">적용한 해결책</div><p><code>.assetsignore</code> 추가(<code>docs/·tests/·tools/·ai-models/optional/·worker.js·wrangler.jsonc·*.md</code> 제외). 정적 루트에 <code>_headers</code> 추가(<code>COOP:same-origin</code>, <code>COEP:credentialless</code>, <code>/ai-models/*</code>·<code>/engine/*</code> <code>CORP:same-origin</code>). NC 모델 전면 기본 배포 제외.</p></div>
+        <div class="flow-box fb-result"><div class="flow-title">변경 전 / 후 요약</div><p>비공개·연구 파일 10/10 <code>404 Not Found</code> 차단, 정적 배포 <code>-29.2MB</code> 절감, 라이브 <code>crossOriginIsolated: true</code> 및 <code>SharedArrayBuffer: true</code> 복원.</p></div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>기본 번들 모델 (모두 ≤ 25 MiB)</th>
+              <th class="num">용량</th>
+              <th>코드 / 가중치 라이선스</th>
+              <th>상업 배포</th>
+              <th>비고</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td><code>2x-nomosuni-span-multijpg-fp16.onnx</code></td><td class="num">0.80 MB</td><td>Apache-2.0 / <strong>CC-BY-4.0</strong></td><td class="good">가능</td><td>기본 2× SR (저작자 표기 필수)</td></tr>
+            <tr><td><code>realesr-general-x4v3.onnx</code></td><td class="num">4.64 MB</td><td>BSD-3-Clause / BSD-3-Clause</td><td class="good">가능</td><td>저해상도 4× SR</td></tr>
+            <tr><td><code>modnet-fp16.onnx</code></td><td class="num">12.38 MB</td><td>Apache-2.0 / Apache-2.0</td><td class="good">가능</td><td>인물·모발 알파 매팅</td></tr>
+            <tr><td><code>nafnet-sidd-w32-fp16.onnx</code> (3분할)</td><td class="num">56.23 MB</td><td>MIT / MIT</td><td class="good">가능</td><td>1× 고감도 디노이즈</td></tr>
+            <tr><td><code>1x-dejpg-realplksr-fp16.onnx</code></td><td class="num">14.20 MB</td><td>Apache-2.0 / <strong>CC-BY-4.0</strong></td><td class="good">가능</td><td>레거시 (<code>autoRoute:false</code>)</td></tr>
+            <tr><td colspan="5" style="color:var(--text-muted);font-size:12px;">
+              <strong>기본 배포 제외(NC·비영리·용량 제한):</strong> <code>GFPGAN v1.4</code>(StyleGAN2-NC), <code>CodeFormer</code>(S-Lab NC), <code>GPEN-512/1024</code>(NC), <code>SUPIR</code>(NC), <code>UltraSharp</code>(CC-BY-NC-SA-4.0), <code>SegFormer CelebAMask-HQ</code>(R2 선택만 유지). &nbsp;
+              <strong>정정:</strong> <code>FBCNN</code> = <code>Apache-2.0</code>(기존 MIT 오기 수정).
+            </td></tr>
+          </tbody>
+        </table>
+      </div>
+    </article>
+  </section>
+
+  <!-- SECTION 3: COMMITS & FILES -->
+  <section id="sec-files">
+    <div class="section-head">
+      <div>
+        <h2><span class="sec-num">3</span>변경 파일 및 커밋 요약</h2>
+        <p class="section-sub">총 <strong>22개 커밋 · 92개 파일</strong> (<code>+9,480 / -626 lines</code>, <code>dfe2e8b → 4fe5255</code>).</p>
+      </div>
+    </div>
+
+    <div class="two-col" style="margin-bottom:16px">
+      <div class="card" style="margin-bottom:0">
+        <h3>백업 및 보존 처리 내역 <span class="pill pill-green">안전 장치 완료</span></h3>
+        <ul style="margin:6px 0 0;padding-left:18px;font-size:13.2px;line-height:1.75">
+          <li>기존 원본 백업 폴더 <code>aperture-world-v1.3.7-backup</code> <strong>무변경 보존</strong></li>
+          <li>롤백 기준 커밋: <code>dfe2e8b</code> (이전 <code>main</code> / <code>origin/main</code>)</li>
+          <li>병합 전략: <code>--no-ff</code> 병합(<code>271504b</code>)으로 단계별 이력 보존 및 1커밋 롤백 가능</li>
+          <li>개발 브랜치 <code>feat/nextgen-restoration-engine</code> 삭제 없이 유지</li>
+          <li>Cloudflare R2 추가 모델 업로드 <strong>0건</strong> (기본 번들만 배포)</li>
+          <li>Evoto 추가 생성(Phase 7 이후) <strong>0회</strong> · 개인 사진/프로젝트 미접근</li>
+        </ul>
+      </div>
+      <div class="card" style="margin-bottom:0">
+        <h3>변경 파일 카테고리 요약 (<code>92 files</code>)</h3>
+        <div class="table-wrap" style="margin-top:6px">
+          <table style="min-width:340px">
+            <thead>
+              <tr><th>디렉토리 / 유형</th><th class="num">개수</th><th>역할</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>index.html</code> · <code>worker.js</code> · 설정 3종</td><td class="num">5</td><td>앱 본체(<code>2.0.0</code>), 헤더·제외·무시 규칙</td></tr>
+              <tr><td><code>engine/*.js</code></td><td class="num">11</td><td>복원·진단·타일·GPU·융합·적응형 엔진</td></tr>
+              <tr><td><code>ai-models/*.onnx</code></td><td class="num">2</td><td>신규 추가 ONNX (<code>2× SPAN</code>, 레거시 DeJPG)</td></tr>
+              <tr><td><code>tests/*.py</code></td><td class="num">6</td><td>회귀·안정성·정적 NN 가드 자동 검증</td></tr>
+              <tr><td><code>tools/*</code></td><td class="num">5</td><td>로컬 GPU 백엔드·런처·블라인드 비교 뷰어</td></tr>
+              <tr><td><code>docs/*</code> (Workers 배포 제외)</td><td class="num">63</td><td>보고서 21종 + 비교 PNG/JSON (<code>29.05 MB</code>)</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>핵심 런타임·테스트·도구 파일 인벤토리</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>경로</th><th class="num">변경 줄수</th><th>주요 역할</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>index.html</code></td><td class="num"><code>+860 / -624</code></td><td>버전 <code>2.0.0</code>, <code>applyFaceShadowLift()</code> Float32 Catmull-Rom, <code>rimMap</code> 이중선형, Adaptive/3프로파일/8부위 UI, ROI 합성 연동</td></tr>
+            <tr><td><code>worker.js</code></td><td class="num"><code>+14 / -1</code></td><td>R2/D1 API 유지 + 정적 응답 COOP/COEP/CORP 헤더 보강(Worker 경유 요청용)</td></tr>
+            <tr><td><code>_headers</code></td><td class="num"><code>+9</code></td><td>Cloudflare Workers Static Assets 엣지 COOP/COEP/CORP 헤더 부여</td></tr>
+            <tr><td><code>.assetsignore</code></td><td class="num"><code>+13</code></td><td><code>docs/</code>·<code>tests/</code>·<code>tools/</code>·<code>worker.js</code>·<code>wrangler.jsonc</code>·<code>*.md</code> 운영 자산 제외</td></tr>
+            <tr><td><code>.gitignore</code></td><td class="num"><code>+4</code></td><td>선택 대용량 모델(<code>ai-models/optional/*</code>) 및 임시 파일 Git 추적 제외</td></tr>
+            <tr><td><code>engine/adaptive-perf.js</code></td><td class="num"><code>+531</code></td><td>기기 호환성 탐지, 경량 벤치마크, <code>Auto/Lite/Balanced/Ultra</code>, 발열 스로틀링</td></tr>
+            <tr><td><code>engine/portrait-hd-fusion.js</code></td><td class="num"><code>+653</code></td><td>8부위 해부학 HD 융합, 색상잠금, <code>flatSkinLock</code>, <code>prepareFaceCache</code></td></tr>
+            <tr><td><code>engine/diagnostics.js</code></td><td class="num"><code>+558</code></td><td>8축 열화 진단, <code>d2Ratio</code> 모션/디포커스 분리, 저해상도 오판 방지</td></tr>
+            <tr><td><code>engine/ai-worker.js</code></td><td class="num"><code>+543</code></td><td>Web Worker 비동기 추론, 4단계 OOM/<code>device_lost</code> 폴백, 유휴 세션 해제</td></tr>
+            <tr><td><code>engine/portrait-detail.js</code></td><td class="num"><code>+531</code></td><td>주파수 분리 디테일 합성, YCrCb 색수차 경계 감쇠, CPU 폴백</td></tr>
+            <tr><td><code>engine/generative-hybrid.js</code></td><td class="num"><code>+506</code></td><td>투명 페더링 얼굴 ROI 패치 합성, <code>motionGate</code>, 안경 가드, IOD 서브픽셀 정합</td></tr>
+            <tr><td><code>engine/gpu-compositor.js</code></td><td class="num"><code>+466</code></td><td>WebGL2 셰이더 합성, 엣지 크로마 클램프, <code>contextlost</code> 30초 쿨다운</td></tr>
+            <tr><td><code>engine/tiling.js</code></td><td class="num"><code>+391</code></td><td>원해상도 적응형 타일링, Hann 2D 오버랩 + 내부 패딩 마진 감쇠</td></tr>
+            <tr><td><code>engine/portrait-masks.js</code></td><td class="num"><code>+273</code></td><td>인물 11부위 마스크 생성(MediaPipe 연동)</td></tr>
+            <tr><td><code>engine/models.js</code></td><td class="num"><code>+249</code></td><td>상업 안전 모델 레지스트리(코드/가중치 라이선스·<code>autoRoute</code> 관리)</td></tr>
+            <tr><td><code>engine/ai-client.js</code></td><td class="num"><code>+185</code></td><td>메인 스레드↔Worker 통신, <code>AdaptivePerf</code> 정책 주입, 취소/복구</td></tr>
+            <tr><td><code>tests/</code> (6개 파일)</td><td class="num"><code>+801 / -1</code></td><td><code>test_p0_1b_stability_and_static_guard.py</code>(270), <code>test_restoration_engine.py</code>(218), <code>test_adaptive_engine.py</code>(186), <code>test_phase3_hybrid.py</code>(154), <code>test_shadow_lift_grid.py</code>(136), <code>aperture_regression_test.py</code>(+5/-1)</td></tr>
+            <tr><td><code>tools/</code> (5개 파일)</td><td class="num"><code>+985</code></td><td><code>comparison_viewer.html</code>(367), <code>local_hq_backend.py</code>(349), <code>run_local_demo.py</code>(106), <code>measure_evoto_runtime.ps1</code>(86), <code>download_optional_models.py</code>(77)</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <details>
+      <summary>전체 22개 커밋 타임라인 펼치기 (<code>dfe2e8b → 4fe5255</code>, 모두 2026-12-23)</summary>
+      <div class="details-body">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>해시</th><th>단계</th><th>커밋 메시지</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>dd67d58</code></td><td><span class="pill pill-neutral">Phase 0-5</span></td><td>checkpoint: Aperture World Portrait HD next-gen restoration engine (Phases 0-5)</td></tr>
+              <tr><td><code>d2f8ef7</code></td><td><span class="pill pill-neutral">Audit v2</span></td><td>docs: checkpoint v2 restoration quality audit and Evoto AI NR study</td></tr>
+              <tr><td><code>292f31d</code></td><td><span class="pill pill-neutral">Phase 1</span></td><td>docs(phase1): add Evoto AI Lab HD detail enhancement live telemetry and study</td></tr>
+              <tr><td><code>4785e66</code></td><td><span class="pill pill-blue">Phase 2</span></td><td>fix(phase2): resolve P0 routing/export/blur bugs and integrate validated restoration models</td></tr>
+              <tr><td><code>4a2f841</code></td><td><span class="pill pill-neutral">Phase 3</span></td><td>docs(phase3): add generative portrait model benchmark and license compatibility report</td></tr>
+              <tr><td><code>5d86b7e</code></td><td><span class="pill pill-neutral">Phase 4</span></td><td>docs(phase4): design and benchmark 6 hybrid ROI/frequency-separation fusion strategies</td></tr>
+              <tr><td><code>c0f9c64</code></td><td><span class="pill pill-blue">Phase 5</span></td><td>feat(phase5): add experimental hybrid ROI generative restoration and optional local backend prototype</td></tr>
+              <tr><td><code>13d2392</code></td><td><span class="pill pill-neutral">Phase 6</span></td><td>docs(phase6): add v3 real-photo quality report and comparison sheets</td></tr>
+              <tr><td><code>06de348</code></td><td><span class="pill pill-blue">Phase 7</span></td><td>fix(phase7): audit and fix comparison geometry, aspect ratio, scale alignment, and 24MP coverage</td></tr>
+              <tr><td><code>8b761d4</code></td><td><span class="pill pill-blue">Phase 8</span></td><td>feat(phase8): implement 8-region anatomical portrait HD fusion engine with hue-locked detail recovery</td></tr>
+              <tr><td><code>2b15e03</code></td><td><span class="pill pill-blue">Phase 9</span></td><td>feat(phase9): add DirectML GPU backend, 4-factor ablation, 3 HD profiles, and 8-region UI controls</td></tr>
+              <tr><td><code>d91404b</code></td><td><span class="pill pill-green">Phase 10</span></td><td>feat(phase10): add 20-photo blind evaluation, interactive comparison viewer, local demo launcher, and final Korean report</td></tr>
+              <tr><td><code>1dca8fd</code></td><td><span class="pill pill-red">P0-1</span></td><td>fix(p0-1): eliminate RF++ 16/32px vertical cheek stripes and tile-border padding dips</td></tr>
+              <tr><td><code>bcb1573</code></td><td><span class="pill pill-red">P0-3</span></td><td>fix(p0-3): composite generative ROI as transparent feathered patches without overwriting prior edits</td></tr>
+              <tr><td><code>f61e454</code></td><td><span class="pill pill-purple">P0-2</span></td><td>perf(p0-2): precompute fusion caches, add 256px drag preview, alpha-only strength slider, and preserve _baseStageCache</td></tr>
+              <tr><td><code>eb1da42</code></td><td><span class="pill pill-red">P0-4</span></td><td>fix(p0-4): fix chroma fringe, motion-blur hallucination, eyeglass mottling, and IOD contraction</td></tr>
+              <tr><td><code>a892402</code></td><td><span class="pill pill-purple">Adaptive</span></td><td>feat(adaptive): add Adaptive Performance Engine with Auto/Lite/Balanced/Ultra tiers, fallback ladder, idle release, and multi-env verification</td></tr>
+              <tr><td><code>f9c0d33</code></td><td><span class="pill pill-red">P0-1b</span></td><td>fix(p0-1b): replace nearest-neighbor 160px face shadow map with adaptive Float32 Gaussian bicubic illumination</td></tr>
+              <tr><td><code>493a22a</code></td><td><span class="pill pill-green">Audit</span></td><td>test(p0-1b): add Catmull-Rom stability audit, 2K-8K residual checks, cache invalidation tests, and static NN sampling guard</td></tr>
+              <tr><td><code>949d072</code></td><td><span class="pill pill-amber">Release</span></td><td>chore(release): add .assetsignore for Workers assets and bump version to 2.0.0</td></tr>
+              <tr><td><code>271504b</code></td><td><span class="pill pill-green">Merge</span></td><td>Release v2.0.0: next-gen portrait restoration engine, adaptive performance, and P0 fixes</td></tr>
+              <tr><td><code>4fe5255</code></td><td><span class="pill pill-green">Deploy Fix</span></td><td>fix(deploy): add _headers for Workers Static Assets COOP/COEP/CORP</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </details>
+  </section>
+
+  <!-- SECTION 4: VERIFICATION & LIVE CHECK -->
+  <section id="sec-verification">
+    <div class="section-head">
+      <div>
+        <h2><span class="sec-num">4</span>검증 및 테스트 결과</h2>
+        <p class="section-sub">로컬 자동 회귀 테스트(57/57), 배포 직전 재실행(30/30), CI/배포 및 라이브 URL 실측 결과입니다.</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>자동 회귀 테스트 스위트 (7개 · <code>57 / 57 PASS</code>)</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>스위트 파일</th>
+              <th class="num">기준 결과</th>
+              <th class="num">배포 직전 재실행</th>
+              <th class="num">JS / 콘솔 실오류</th>
+              <th>핵심 검증 항목</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>tests/test_p0_1b_stability_and_static_guard.py</code></td>
+              <td class="num good">10 / 10 PASS</td>
+              <td class="num good">10 / 10 PASS</td>
+              <td class="num">0 / 0</td>
+              <td>정적 NN 가드(<code>negCaught=1</code>), Catmull-Rom 링잉 0, 2K~8K 잔차, 캐시 무효화 <code>diff=0.0</code></td>
+            </tr>
+            <tr>
+              <td><code>tests/test_shadow_lift_grid.py</code></td>
+              <td class="num good">6 / 6 PASS</td>
+              <td class="num">—</td>
+              <td class="num">0 / 0</td>
+              <td><code>applyFaceShadowLift</code> 직각 계단 격자 제거, 모공 보존</td>
+            </tr>
+            <tr>
+              <td><code>tests/test_adaptive_engine.py</code></td>
+              <td class="num good">9 / 9 PASS</td>
+              <td class="num">—</td>
+              <td class="num">0 / 0</td>
+              <td>Auto 티어, OOM/<code>device_lost</code> 폴백, 유휴 해제, WebGL2 30초 쿨다운, 발열 하향</td>
+            </tr>
+            <tr>
+              <td><code>tests/test_phase3_hybrid.py</code></td>
+              <td class="num good">7 / 7 PASS</td>
+              <td class="num">—</td>
+              <td class="num">0 / 0</td>
+              <td>DirectML <code>1024px</code> Ultra HD, IOD 정합, 정상 인물 오탐 0</td>
+            </tr>
+            <tr>
+              <td><code>tests/test_restoration_engine.py</code></td>
+              <td class="num good">9 / 9 PASS</td>
+              <td class="num">—</td>
+              <td class="num">0 / 0</td>
+              <td><code>crossOriginIsolated</code>, 타일 경계 <code>maxSeamErr=1</code>, WebGPU <code>maxLongTask=0</code></td>
+            </tr>
+            <tr>
+              <td><code>tests/aperture_regression_test.py</code> (Desktop)</td>
+              <td class="num good">8 / 8 PASS</td>
+              <td class="num good">10 / 10 PASS*</td>
+              <td class="num">0 / 0</td>
+              <td>초기 렌더, 빠른 보정 7메뉴, TIPS, <code>contextlost</code> 0.0% 복구, 원클릭 조명/노이즈</td>
+            </tr>
+            <tr>
+              <td><code>tests/aperture_regression_test.py</code> (<code>--mobile</code>)</td>
+              <td class="num good">8 / 8 PASS</td>
+              <td class="num good">10 / 10 PASS*</td>
+              <td class="num">0 / 0</td>
+              <td>모바일 뷰포트 동일 전수 통과</td>
+            </tr>
+            <tr>
+              <td><strong>합계</strong></td>
+              <td class="num good"><strong>57 / 57 PASS</strong></td>
+              <td class="num good"><strong>30 / 30 PASS</strong></td>
+              <td class="num good"><strong>0 / 0</strong></td>
+              <td>*배포 직전 실행 시 JS/콘솔 0건 체크 2항목 포함 출력(10/10)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="two-col">
+      <div class="card" style="margin-bottom:0">
+        <h3>라이브 URL 점검 (<code>aperture-world1.aperturecreative.workers.dev</code>)</h3>
+        <div class="table-wrap">
+          <table style="min-width:340px">
+            <thead>
+              <tr><th>경로 / 검사</th><th>상태 / 응답</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>GET /</code></td><td><span class="pill pill-green">200 OK</span> <code>COOP: same-origin</code> · <code>COEP: credentialless</code></td></tr>
+              <tr><td><code>/engine/adaptive-perf.js</code> 외 2종</td><td><span class="pill pill-green">200 OK</span> <code>COOP · COEP · CORP: same-origin</code></td></tr>
+              <tr><td><code>/ai-models/ort/ort-wasm-simd-threaded.jsep.wasm</code> 외 2종</td><td><span class="pill pill-green">200 OK</span> <code>COOP · COEP · CORP: same-origin</code></td></tr>
+              <tr><td><code>/_headers</code> · <code>/worker.js</code> · <code>/wrangler.jsonc</code></td><td><span class="pill pill-green">404 차단</span></td></tr>
+              <tr><td><code>/.assetsignore</code> · <code>/.gitignore</code> · <code>/.github/*</code></td><td><span class="pill pill-green">404 차단</span></td></tr>
+              <tr><td><code>/docs/*</code> · <code>/tests/*</code> · <code>/tools/*</code></td><td><span class="pill pill-green">404 차단</span></td></tr>
+              <tr><td><code>/r2-models/model_quantized.onnx</code></td><td><span class="pill pill-green">200 OK</span> <code>89,439,678 bytes</code></td></tr>
+              <tr><td><code>/r2-models/not_allowed.onnx</code></td><td><span class="pill pill-green">404 차단</span> (허용 목록 외)</td></tr>
+              <tr><td><code>GET /api/stats</code> (미인증)</td><td><span class="pill pill-green">401 Unauthorized</span></td></tr>
+              <tr><td>실 Chrome 헤드리스 확인</td><td><span class="pill pill-green">PASS</span> <code>title: 2.0.0</code> · <code>crossOriginIsolated: true</code> · <code>SharedArrayBuffer: true</code> · 오류 <code>0/0</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:0">
+        <h3>CI · 배포 파이프라인 상태</h3>
+        <div class="table-wrap">
+          <table style="min-width:320px">
+            <thead>
+              <tr><th>파이프라인 / 커밋</th><th>결과</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>GitHub Actions <code>Aperture World Regression Test</code> (<code>271504b</code>, Run <code>51193156438</code>)</td><td><span class="pill pill-green">success</span></td></tr>
+              <tr><td>Cloudflare <code>Workers Builds: aperture-world1</code> (<code>271504b</code>, Ver <code>ad73006a</code>)</td><td><span class="pill pill-green">success</span></td></tr>
+              <tr><td>Cloudflare <code>Workers Builds: aperture-world1</code> (<code>4fe5255</code>, <code>_headers</code>)</td><td><span class="pill pill-green">success</span></td></tr>
+              <tr><td>GitHub Pages (<code>271504b</code>, Run <code>51193150833</code>)</td><td><span class="pill pill-amber">200 OK · 헤더 미지원</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="callout info">
+          GitHub Pages(<code>github.io</code>)는 커스텀 헤더 미지원으로 <code>COOP/COEP</code>가 비어 있습니다. WASM 멀티스레딩(<code>SharedArrayBuffer</code>)·R2·D1 기능은 반드시 <strong>Cloudflare Workers URL</strong>에서 사용하세요.
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <h3>적응형 엔진 환경별 검증 구분 (<code>REAL</code> vs <code>EMULATED</code> vs <code>미검증</code>)</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>구분</th><th>환경</th><th><code>Auto → 적용</code></th><th>WebGPU / GL2 / SIMD</th><th class="num"><code>2× SPAN</code> 추론</th><th class="num">드래그 융합</th><th class="num">JSHeap</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><span class="pill pill-green">REAL</span></td><td>고성능 외장 GPU (<code>RTX 5070 Ti</code>)</td><td><code>ultra → ultra</code></td><td><code>true / true / true</code></td><td class="num">WebGPU 810.7 ms</td><td class="num">3.34 ms (120 fps)</td><td class="num">63 MB</td></tr>
+            <tr><td><span class="pill pill-green">REAL</span></td><td>CPU 전용 (<code>--disable-gpu</code>)</td><td><code>lite → lite</code></td><td><code>false / false / true</code></td><td class="num">WASM 724.6 ms</td><td class="num">2.76 ms (120 fps)</td><td class="num">56 MB</td></tr>
+            <tr><td><span class="pill pill-amber">EMULATED</span></td><td>내장 그래픽 모사 (<code>3× CPU</code>)*</td><td><code>ultra → ultra</code>*</td><td><code>true / true / true</code></td><td class="num">WASM 1,448.3 ms</td><td class="num">11.64 ms (86 fps)</td><td class="num">58 MB</td></tr>
+            <tr><td><span class="pill pill-amber">EMULATED</span></td><td>Android 플래그십 (<code>390×844 dpr3 + 4×</code>)</td><td><code>balanced → balanced</code></td><td><code>true / true / true</code></td><td class="num">WebGPU 780.9 ms</td><td class="num">12.68 ms (79 fps)</td><td class="num">62 MB</td></tr>
+            <tr><td><span class="pill pill-amber">EMULATED</span></td><td>Android 중급형 (<code>360×800 dpr2 + CPU + 6×</code>)</td><td><code>lite → lite</code></td><td><code>false / false / true</code></td><td class="num">WASM 751.1 ms</td><td class="num">13.21 ms (76 fps)</td><td class="num">54 MB</td></tr>
+            <tr><td><span class="pill pill-red">미검증</span></td><td colspan="6">보급형 외장 GPU PC 실기기 · Intel/AMD 내장 그래픽 노트북 실기기 · Android 실기기(<code>adb devices = 0</code>) · iOS Safari / WebKit(Windows 미지원)</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="callout">
+        * <code>EMULATED</code> 내장 그래픽 모사에서는 <code>--disable-unsafe-webgpu</code>가 호스트 RTX 5070 Ti WebGPU를 비활성화하지 못해 <code>Auto</code>가 <code>ultra</code>로 분류되었습니다(추론만 WASM 강제). 실제 iGPU 분류는 아래 체크리스트에서 실측해야 합니다.
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 5: REMAINING TASKS & INTERACTIVE CHECKLIST -->
+  <section id="sec-checklist">
+    <div class="section-head">
+      <div>
+        <h2><span class="sec-num">5</span>남은 과제 및 실기기 수동 점검 체크리스트</h2>
+        <p class="section-sub">체크 상태는 이 브라우저(<code>localStorage</code>)에 자동 저장됩니다. 오프라인에서도 바로 사용할 수 있습니다.</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>잔여 기술 과제 요약</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>우선순위</th><th>과제</th><th>근거 수치 / 사유</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><span class="pill pill-amber">P1</span></td><td><code>prepareFaceCache(1024px)</code> Web Worker 이전 &amp; <code>Float32Array</code> 풀링</td><td>24/33/45MP에서 1회 <code>426~430 ms</code> Long Task 및 5사이클 GC 미강제 <code>+117~137 MB</code> 누적 해소</td></tr>
+            <tr><td><span class="pill pill-blue">P2</span></td><td><code>realesr-general-x4v3</code> 정적 QDQ INT8 캘리브레이션</td><td>동적 INT8은 용량 <code>-73.7%</code>였으나 CPU <code>+15.4%</code> 저하 → 정적 QDQ로 속도·용량 동시 확보 검토</td></tr>
+            <tr><td><span class="pill pill-blue">P2</span></td><td>상업 안전 네이티브 <code>1024px</code> 얼굴 복원 / 1-step 확산 모델 모니터링</td><td><code>512px RF++</code>의 IOD 수축(<code>-5.4%</code>)·홍채 질감 한계 해소</td></tr>
+            <tr><td><span class="pill pill-neutral">P3</span></td><td>레거시 <code>1x-dejpg-realplksr-fp16.onnx</code>(<code>14.20 MB</code>) 정리 및 <code>CC-BY-4.0</code> 고지 UI 점검</td><td>현재 <code>autoRoute:false</code> 상태로 번들에 포함됨 · 배포 시 <code>Philip Hofmann</code> 출처 표기 필수</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="cl-toolbar">
+      <div class="cl-top">
+        <div class="cl-progress-text" id="clProgressText">완료 0 / 14 (0%)</div>
+        <div class="cl-actions">
+          <button type="button" class="btn-sm active" data-clfilter="all">전체</button>
+          <button type="button" class="btn-sm" data-clfilter="todo">미완료</button>
+          <button type="button" class="btn-sm" data-clfilter="done">완료</button>
+          <button type="button" class="btn-sm primary" id="clCopy">요약 복사</button>
+          <button type="button" class="btn-sm" id="clReset">초기화</button>
+        </div>
+      </div>
+      <div class="cl-progress-bar"><div class="cl-progress-fill" id="clProgressFill"></div></div>
+    </div>
+
+    <div id="checklistRoot">
+      <div class="cl-group">
+        <h3><span>A. 개인 무보정 원본 사진 재검증 (P0-1b 최종 확정)</span><span class="pill pill-red">최우선</span></h3>
+        <label class="cl-item" data-id="a1"><input type="checkbox"><span class="cl-text"><span class="cl-title">강력 새로고침(<code>Ctrl+Shift+R</code>) 후 개인 무보정 원본으로 P0-1b 재현 테스트</span><span class="cl-sub">그림자 완화 99.6% · 리프트 노이즈 73% · 웜 중화 74% · 쿨하게 80% 동일 설정에서 200%/400% 볼·턱 세로줄 소멸 확인</span></span></label>
+        <label class="cl-item" data-id="a2"><input type="checkbox"><span class="cl-text"><span class="cl-title">미리보기 화면 vs 무손실 PNG 내보내기 결과 일치 확인</span><span class="cl-sub">저장된 PNG를 200%/400% 확대해 격자·링잉·색수차 잔여 여부 육안 점검</span></span></label>
+        <label class="cl-item" data-id="a3"><input type="checkbox"><span class="cl-text"><span class="cl-title">슬라이더 반복 조작(0↔99.6%) 및 사진 교체(A↔B) 잔상 없음 확인</span><span class="cl-sub">설정 초기화 후 원본 복원, 다른 사진으로 전환 시 이전 마스크/캐시 누수 없음 확인</span></span></label>
+      </div>
+
+      <div class="cl-group">
+        <h3><span>B. 실기기 호환성 · 적응형 엔진 QA (미검증 4개 기기군)</span><span class="pill pill-amber">환경 제약 미검증</span></h3>
+        <label class="cl-item" data-id="b1"><input type="checkbox"><span class="cl-text"><span class="cl-title">Android 플래그십 스마트폰 실기기 점검</span><span class="cl-sub"><code>Auto → balanced</code> 분류 확인, WebGPU 동작, 터치 드래그 반응, 연속 처리 발열/스로틀링 확인</span></span></label>
+        <label class="cl-item" data-id="b2"><input type="checkbox"><span class="cl-text"><span class="cl-title">Android 중급형 스마트폰 실기기 점검</span><span class="cl-sub"><code>Auto → lite</code> 분류 확인, WASM SIMD 실행 및 OOM 크래시 없이 내보내기 완주</span></span></label>
+        <label class="cl-item" data-id="b3"><input type="checkbox"><span class="cl-text"><span class="cl-title">iOS Safari 실기기 점검</span><span class="cl-sub"><code>isIOS → lite</code> · <code>wasmThreads=1</code> · <code>idleReleaseMs=15s</code> 적용 확인, 24MP 캔버스 탭 종료 없음 확인</span></span></label>
+        <label class="cl-item" data-id="b4"><input type="checkbox"><span class="cl-text"><span class="cl-title">보급형 외장 GPU PC &amp; Intel/AMD 내장 그래픽 노트북 실기기 점검</span><span class="cl-sub"><code>Auto</code> 티어 분류가 실제 GPU 성능에 맞게 떨어지는지 확인(에뮬레이션 한계 보완)</span></span></label>
+      </div>
+
+      <div class="cl-group">
+        <h3><span>C. 라이브 운영 환경 점검 (<code>aperture-world1.aperturecreative.workers.dev</code>)</span><span class="pill pill-blue">운영 확인</span></h3>
+        <label class="cl-item" data-id="c1"><input type="checkbox"><span class="cl-text"><span class="cl-title">개발자도구 콘솔에서 <code>window.crossOriginIsolated === true</code> 및 설정창 <code>v2.0.0</code> 확인</span><span class="cl-sub">브라우저 확장 프로그램·프록시 간섭 없이 격리 상태 유지 여부 점검</span></span></label>
+        <label class="cl-item" data-id="c2"><input type="checkbox"><span class="cl-text"><span class="cl-title">24MP / 45MP 실제 사진 로드 · 줌 · 팬 · 내보내기 체감 속도 확인</span><span class="cl-sub">연속 작업 후 탭 메모리(RAM)가 정상 유지되는지 확인</span></span></label>
+        <label class="cl-item" data-id="c3"><input type="checkbox"><span class="cl-text"><span class="cl-title">R2 모델 다운로드 및 복합 기능(무대조명+그림자+피부결+AI 통합) 동작 확인</span><span class="cl-sub"><code>/r2-models/model_quantized.onnx</code> 로딩 및 복합 적용 시 오류 0건 확인</span></span></label>
+        <label class="cl-item" data-id="c4"><input type="checkbox"><span class="cl-text"><span class="cl-title">네트워크 탭에서 개인 사진 외부 전송 0건 확인</span><span class="cl-sub">로컬 추론 및 내보내기 과정에서 이미지 데이터가 외부 서버로 업로드되지 않음 확인</span></span></label>
+      </div>
+
+      <div class="cl-group">
+        <h3><span>D. 향후 릴리즈 정리 항목</span><span class="pill pill-neutral">백로그</span></h3>
+        <label class="cl-item" data-id="d1"><input type="checkbox"><span class="cl-text"><span class="cl-title"><code>CC-BY-4.0</code> (Philip Hofmann) 저작자·변경사항 UI 고지 문구 검토</span><span class="cl-sub"><code>2xNomosUni_span_multijpg</code> 등 ONNX FP16 변환/노드 패치 내역 명시 여부 결정</span></span></label>
+        <label class="cl-item" data-id="d2"><input type="checkbox"><span class="cl-text"><span class="cl-title">레거시 <code>1x-dejpg-realplksr-fp16.onnx</code>(<code>14.20 MB</code>) 유지/제거 결정</span><span class="cl-sub">자동 라우팅 비활성 상태이므로 추후 번들 용량 최적화 시 제거 검토</span></span></label>
+        <label class="cl-item" data-id="d3"><input type="checkbox"><span class="cl-text"><span class="cl-title"><code>prepareFaceCache(1024px)</code> Web Worker 이전 우선순위 확정</span><span class="cl-sub">426~430ms 1회 Long Task 제거 및 <code>Float32Array</code> 버퍼 풀링 적용 여부 결정</span></span></label>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  Aperture World · Portrait HD v2.0.0 총괄 연구·개선 리포트 · 기준 커밋 <code>dfe2e8b → 4fe5255</code> · 외부 리소스 0건 (완전 독립 실행 HTML)
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  // Safe localStorage wrapper (handles restricted file:// privacy modes)
+  var store = {
+    get: function (k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } },
+    set: function (k, v) { try { window.localStorage.setItem(k, v); } catch (e) {} }
+  };
+
+  // Theme Toggle
+  var THEME_KEY = 'aw20_report_theme';
+  var html = document.documentElement;
+  var themeBtn = document.getElementById('themeToggle');
+  var themeIcon = document.getElementById('themeIcon');
+  var themeLabel = document.getElementById('themeLabel');
+
+  function applyTheme(t) {
+    var mode = t === 'light' ? 'light' : 'dark';
+    html.setAttribute('data-theme', mode);
+    themeIcon.textContent = mode === 'light' ? '🌙' : '☀️';
+    themeLabel.textContent = mode === 'light' ? '다크' : '라이트';
+    store.set(THEME_KEY, mode);
+  }
+
+  var savedTheme = store.get(THEME_KEY);
+  if (savedTheme === 'light' || savedTheme === 'dark') {
+    applyTheme(savedTheme);
+  } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+    applyTheme('light');
+  } else {
+    applyTheme('dark');
+  }
+
+  themeBtn.addEventListener('click', function () {
+    applyTheme(html.getAttribute('data-theme') === 'light' ? 'dark' : 'light');
+  });
+
+  // Toast helper
+  var toastEl = document.getElementById('toast');
+  var toastTimer = null;
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, 2200);
+  }
+
+  // Improvement Category Filter
+  var filterBtns = document.querySelectorAll('.filter-btn');
+  var impCards = document.querySelectorAll('.imp-card');
+  filterBtns.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var cat = btn.getAttribute('data-cat');
+      filterBtns.forEach(function (b) { b.classList.toggle('active', b === btn); });
+      impCards.forEach(function (card) {
+        var match = cat === 'all' || card.getAttribute('data-cat') === cat;
+        card.classList.toggle('hidden', !match);
+      });
+    });
+  });
+
+  // Active Navigation Highlight
+  var navLinks = document.querySelectorAll('.nav-links a');
+  var sections = Array.prototype.map.call(navLinks, function (a) {
+    return document.querySelector(a.getAttribute('href'));
+  }).filter(Boolean);
+
+  if ('IntersectionObserver' in window && sections.length) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (entry.isIntersecting) {
+          var id = '#' + entry.target.id;
+          navLinks.forEach(function (a) {
+            a.classList.toggle('active', a.getAttribute('href') === id);
+          });
+        }
+      });
+    }, { rootMargin: '-25% 0px -60% 0px', threshold: 0 });
+    sections.forEach(function (s) { io.observe(s); });
+  }
+
+  // Interactive Checklist
+  var CL_KEY = 'aw20_report_checklist';
+  var clItems = document.querySelectorAll('.cl-item');
+  var clProgressText = document.getElementById('clProgressText');
+  var clProgressFill = document.getElementById('clProgressFill');
+  var clFilterBtns = document.querySelectorAll('[data-clfilter]');
+  var clFilter = 'all';
+
+  function loadClState() {
+    try {
+      var raw = store.get(CL_KEY);
+      return raw ? JSON.parse(raw) : {};
+    } catch (e) {
+      return {};
+    }
+  }
+  var clState = loadClState();
+
+  function saveClState() {
+    store.set(CL_KEY, JSON.stringify(clState));
+  }
+
+  function renderChecklist() {
+    var total = clItems.length;
+    var done = 0;
+    clItems.forEach(function (item) {
+      var id = item.getAttribute('data-id');
+      var cb = item.querySelector('input[type="checkbox"]');
+      var checked = !!clState[id];
+      cb.checked = checked;
+      item.classList.toggle('done', checked);
+      if (checked) done++;
+      var hide = (clFilter === 'todo' && checked) || (clFilter === 'done' && !checked);
+      item.classList.toggle('hidden', hide);
+    });
+    var pct = total ? Math.round((done / total) * 100) : 0;
+    clProgressText.textContent = '완료 ' + done + ' / ' + total + ' (' + pct + '%)';
+    clProgressFill.style.width = pct + '%';
+  }
+
+  clItems.forEach(function (item) {
+    var id = item.getAttribute('data-id');
+    var cb = item.querySelector('input[type="checkbox"]');
+    cb.addEventListener('change', function () {
+      clState[id] = cb.checked;
+      saveClState();
+      renderChecklist();
+    });
+  });
+
+  clFilterBtns.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      clFilter = btn.getAttribute('data-clfilter');
+      clFilterBtns.forEach(function (b) { b.classList.toggle('active', b === btn); });
+      renderChecklist();
+    });
+  });
+
+  document.getElementById('clReset').addEventListener('click', function () {
+    clState = {};
+    saveClState();
+    renderChecklist();
+    showToast('체크리스트를 초기화했습니다.');
+  });
+
+  document.getElementById('clCopy').addEventListener('click', function () {
+    var lines = ['[Aperture World v2.0.0 수동 점검 체크리스트]'];
+    var done = 0;
+    clItems.forEach(function (item) {
+      var id = item.getAttribute('data-id');
+      var mark = clState[id] ? '[x]' : '[ ]';
+      if (clState[id]) done++;
+      lines.push(mark + ' ' + item.querySelector('.cl-title').textContent.trim());
+    });
+    lines.splice(1, 0, '진행률: ' + done + '/' + clItems.length);
+    var text = lines.join('\n');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () {
+        showToast('체크리스트 요약을 복사했습니다.');
+      }).catch(function () {
+        showToast('클립보드 복사를 지원하지 않는 환경입니다.');
+      });
+    } else {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); showToast('체크리스트 요약을 복사했습니다.'); }
+      catch (e) { showToast('복사에 실패했습니다.'); }
+      document.body.removeChild(ta);
+    }
+  });
+
+  renderChecklist();
+})();
+</script>
+</body>
+</html>

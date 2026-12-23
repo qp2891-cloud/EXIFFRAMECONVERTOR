@@ -5489,7 +5489,7 @@ const markDefaults=()=>({on:false,kind:'text',text:'© {ARTIST}',face:'sans',wei
 const cropDefaults=()=>({rot:0,aspect:'free',x:50,y:50,zoom:100,cw:100,ch:100});
 const gridDefaults=()=>({rows:2,cols:2,ratio:'4:5',width:2400,gap:24,pad:48,edges:false,pt:48,pl:48,pr:48,pb:48,bg:'#ffffff',fit:'cover',round:0,frameOn:false,tpl:'grid',cells:null,borderW:0,borderColor:'#111111',editMode:'photo'});
 function effectiveAiDimensions(p){
- if(p&&typeof hasActiveAiHd==='function'&&hasActiveAiHd(p)&&(AI_HD.strength??0)>0&&AI_HD.fullCache.scale>=2&&AI_HD.fullCache.w>p.w&&AI_HD.fullCache.h>p.h){
+ if(p&&typeof hasActiveAiHd==='function'&&hasActiveAiHd(p)&&(AI_HD.strength??0)>0&&AI_HD.scaleMode!=='1x'&&AI_HD.fullCache.scale>=2&&AI_HD.fullCache.w>p.w&&AI_HD.fullCache.h>p.h){
   return {w:AI_HD.fullCache.w,h:AI_HD.fullCache.h,upscaled:true};
  }
  return {w:p.w,h:p.h,upscaled:false};
@@ -6070,6 +6070,9 @@ function syncAiCachesAfterStateChange(){
   const nrOk=typeof AI_NR!=='undefined'&&AI_NR.enabled&&AI_NR.fullCache&&AI_NR.fullCache.pid===hdPid;
   if(!ids.has(hdPid)||(AI_HD.fullCache.basedOnDenoise&&!nrOk))clearAiHdCache(false);
  }
+ if(typeof AI_GEN_HYBRID!=='undefined'&&AI_GEN_HYBRID.cache&&!ids.has(AI_GEN_HYBRID.cache.pid)){
+  releaseAiGenHybridCache();
+ }
 }
 function undo(redo=false){
  const [a,b]=redo?[forward,back]:[back,forward];if(!a.length)return;
@@ -6373,7 +6376,7 @@ function strip(){
 }
 function choose(i){if(!S.photos.length)return;S.i=(i+S.photos.length)%S.photos.length;lastKey='';resetView();sync()}
 function moveBy(d){choose(S.co?((page()+d+pages())%pages())*slots():S.i+d)}
-function removeAt(i){if(!S.photos[i])return;checkpoint();S.photos.splice(i,1);if(S.i>i)S.i--;S.i=clamp(S.i,0,Math.max(0,S.photos.length-1));resetView();sync()}
+function removeAt(i){if(!S.photos[i])return;checkpoint();S.photos.splice(i,1);if(S.i>i)S.i--;S.i=clamp(S.i,0,Math.max(0,S.photos.length-1));syncAiCachesAfterStateChange();resetView();sync()}
 function reorder(from,to){if(from===to||!S.photos[from]||!S.photos[to])return;checkpoint();S.photos.splice(to,0,S.photos.splice(from,1)[0]);choose(to)}
 function sync(top=false){strip();fileUI();panelUI(top);paint(true)}
 function fit(){
@@ -6920,6 +6923,67 @@ function batch(mode){
  }
  sync();say(changed+'장의 정보를 변경했습니다.')
 }
+function _awAiLicensesText(){
+ return [
+  '',
+  '====================================================================',
+  'AI RESTORATION MODELS & RUNTIME — OPEN-SOURCE & ATTRIBUTION NOTICES',
+  '====================================================================',
+  '',
+  '1) 2xNomosUni_span_multijpg (2x-nomosuni-span-multijpg-fp16.onnx · 0.80 MB)',
+  '   - Author: Philip Hofmann (Helaman / Phips)',
+  '   - Weight License: CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/)',
+  '   - Code License: Apache-2.0 (SPAN)',
+  '   - Sources: https://huggingface.co/Phips/2xNomosUni_span_multijpg',
+  '              https://huggingface.co/nesaorg/2xNomosUni_span_multijpg_fp32_opset17',
+  '   - Modifications: Converted to ONNX FP16 with WebGPU /Clip node bypass patch.',
+  '',
+  '2) 1xDeJPG_realplksr_otf (1x-dejpg-realplksr-fp16.onnx · 14.20 MB · legacy manual)',
+  '   - Author: Philip Hofmann (Helaman / Phips)',
+  '   - Weight License: CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/)',
+  '   - Code License: Apache-2.0 (RealPLKSR)',
+  '   - Sources: https://huggingface.co/Phips/1xDeJPG_realplksr_otf',
+  '              https://huggingface.co/nesaorg/1xDeJPG_realplksr_otf_fp32_fullyoptimized',
+  '   - Modifications: Converted to ONNX FP16 (FP32 I/O).',
+  '',
+  '3) NAFNet-SIDD-width32 (nafnet-sidd-w32-fp16.onnx.part00~02 · 56.23 MB)',
+  '   - Author: Megvii Research (ONNX: https://huggingface.co/tomfl/obscura-models)',
+  '   - License: MIT (Code & Weights)',
+  '   - Modifications: Split into 20 MiB chunks for static asset delivery.',
+  '',
+  '4) Real-ESRGAN general-x4v3 (realesr-general-x4v3.onnx · 4.64 MB)',
+  '   - Author: xinntao / Tencent ARC Lab',
+  '   - License: BSD-3-Clause (Code & Weights)',
+  '',
+  '5) MODNet (modnet-fp16.onnx · 12.38 MB)',
+  '   - Author: ZHKKKe / MODNet',
+  '   - License: Apache-2.0 (Code & Weights) · FP16 conversion',
+  '',
+  '6) Browser Runtime & Segmentation',
+  '   - ONNX Runtime Web 1.21.0 — MIT License',
+  '   - MediaPipe Face Landmarker (478pt + 10 iris) — Apache-2.0',
+  '   - MediaPipe Multi-Class Selfie Segmenter (256x256, 6-class) — Apache-2.0',
+  '',
+  '7) Optional Experimental Local Model (NOT bundled by default)',
+  '   - RestoreFormer++ — Apache-2.0'
+ ].join('\n');
+}
+function openLicensesModal(){
+ const rows=[
+  ['2xNomosUni_span_multijpg','0.80 MB','CC-BY-4.0 (가중치) / Apache-2.0 (코드)','Philip Hofmann (Helaman / Phips) · FP16 변환 및 WebGPU /Clip 우회 패치'],
+  ['1xDeJPG_realplksr_otf (레거시)','14.20 MB','CC-BY-4.0 (가중치) / Apache-2.0 (코드)','Philip Hofmann (Helaman / Phips) · FP16 변환 (자동 라우팅 비활성)'],
+  ['NAFNet-SIDD-width32','56.23 MB','MIT','Megvii Research (ONNX: tomfl/obscura-models) · 20 MiB 3분할'],
+  ['Real-ESRGAN general-x4v3','4.64 MB','BSD-3-Clause','xinntao / Tencent ARC Lab'],
+  ['MODNet','12.38 MB','Apache-2.0','ZHKKKe · FP16 변환'],
+  ['ONNX Runtime Web 1.21.0','번들','MIT','WebGPU / WASM SIMD+Threads 런타임'],
+  ['MediaPipe Face & Selfie','CDN','Apache-2.0','478pt 랜드마크 · 6-class 인물 마스크'],
+  ['RestoreFormer++ (선택·실험)','미포함','Apache-2.0','기본 번들 제외 · 로컬 백엔드/선택 모델 전용']
+ ].map(([n,sz,lic,note])=>'<div style="padding:8px 10px;border:1px solid var(--hair);border-radius:10px;background:var(--well);font-size:12px;line-height:1.5"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>'+esc(n)+'</b><span style="color:var(--muted);font-variant-numeric:tabular-nums">'+esc(sz)+'</span></div><div style="color:var(--accent);font-weight:650;font-size:11.5px">'+esc(lic)+'</div><div style="color:var(--muted);font-size:11.5px">'+esc(note)+'</div></div>').join('');
+ show('licensesbox','오픈소스 라이선스 · 고지',
+  block('<p style="font-size:12px;color:var(--muted);margin:0 0 8px;line-height:1.5">본 앱의 기본 번들 AI 모델과 런타임은 모두 상업적 배포 가능 라이선스를 검증했으며, CC-BY-4.0 가중치는 원 저작자와 변경 사항을 명시합니다.</p><div style="display:flex;flex-direction:column;gap:6px">'+rows+'</div>')+
+  btn('licenses','전체 오픈소스 고지 파일 다운로드 (.txt)','FileDown','btn primary')
+ );
+}
 function help(){
  show('helpbox','사용법 및 단축키',block(div('stack helptext','<p><b>Aperture World</b><br>포토 시뮬레이터 · Public Edition</p><p><b>공개 배포 및 권리 고지</b><br>비상업적 공개 배포용 버전입니다. 표시되는 카메라 제조사·기종명은 EXIF 정보 표기 용도이며 해당 제조사와 공식 제휴 관계가 아닙니다. 샘플 5장은 공개 배포용으로 새로 생성한 AI 이미지이며, 모든 편집은 외부 서버 전송 없이 브라우저 내부에서만 처리됩니다(PDF 기능은 공식 CDN에서 오픈소스 라이브러리를 불러옵니다).</p><p><b>로고 무비</b><br>사진을 추가한 다음 디자인에서 문구를 바꾸세요. 사진을 눌러 보이는 위치를 편집하고 드래그로 순서를 바꿉니다. Space로 재생과 정지, 좌우 화살표로 한 프레임씩 이동합니다. 연출 · 음악에서 재생 시간과 사운드트랙을 선택합니다. 소리는 MP4에서만 저장됩니다.</p><p><b>사진 선별</b><br>Q 합격, W 보류, E 불합격, Z 판정 취소. 폴더 원본 삭제를 실행하면 실제 파일이 삭제됩니다.</p><p><b>사진 추가</b><br>파일을 놓거나 붙여넣으세요. 내 사진을 추가하면 예시 사진은 빠집니다. 샘플은 공개 배포용으로 새로 생성한 AI 이미지이며 촬영값은 예시입니다.</p><p><b>적용 범위</b><br>프레임과 워터마크는 전체에 적용됩니다. EXIF와 크롭은 사진마다 따로 편집합니다. 필름스트립을 드래그하면 순서가 바뀝니다.</p><p><b>보정본에 촬영값 넣기</b><br>보정본을 연 뒤 EXIF 탭의 원본 선택 영역에 촬영 원본을 놓으세요. 원본 여러 장은 파일명으로 연결할 수 있습니다. EXIF와 XMP 표시는 파일에서 읽은 값이며, 외부 EXIF와 외부 XMP는 따로 불러온 파일의 값입니다. RAW는 일부 형식의 메타데이터만 읽을 수 있습니다.</p><p><b>저장과 개인정보</b><br>사진 처리는 기기에서 진행합니다. 프레임 변환과 로고 무비는 원본 파일을 수정하지 않습니다. 새로고침하면 사진과 저장하지 않은 편집이 사라집니다. 원본 JPEG의 EXIF를 유지하면 위치 등 비공개 정보도 남을 수 있습니다.</p>'+
  Object.entries({'Ctrl / ⌘ + O':'사진 추가','Ctrl / ⌘ + S':'내보내기','Ctrl / ⌘ + V':'이미지 또는 촬영값 붙여넣기','Ctrl / ⌘ + Z':'실행 취소','Ctrl / ⌘ + Shift + Z':'다시 실행','← · →':'이전 · 다음 사진','Space':'누르는 동안 원본 보기','F · Esc':'크게 보기 · 닫기','+ · − · 0':'확대 · 축소 · 맞춤','Delete':'목록에서 삭제'}).map(([k,v])=>row('<kbd>'+k+'</kbd>',v)).join(''))+btn('licenses','오픈소스 고지 다운로드','FileDown','plain')))
@@ -6982,6 +7046,7 @@ function openSettingsDialog(){
    '<div class="setActs">'+
     '<button type="button" class="btn" data-set-act="openSaved">프리셋 관리</button>'+
     '<button type="button" class="btn" data-set-act="openHelp">사용법·단축키</button>'+
+    '<button type="button" class="btn" data-set-act="openLicenses">오픈소스 라이선스</button>'+
     '<button type="button" class="btn" data-set-act="resetSettings">설정 초기화</button>'+
    '</div>'+
    '<div id="awVerTap" style="text-align:center;font-size:11px;color:var(--muted);opacity:.62;margin-top:10px;padding:4px 0;user-select:none;cursor:default">Aperture World · Portrait HD v2.0.0</div>'
@@ -7041,6 +7106,7 @@ function openSettingsDialog(){
    return
   }
   if(k==='openHelp'){help();return}
+  if(k==='openLicenses'){openLicensesModal();return}
   if(k==='resetSettings'){
    light(false);gHistMode='rgb';C.histMode='rgb';put('efc_cull_histmode','rgb');
    if(window._awMobHistSet)window._awMobHistSet('off',false);else{try{localStorage.setItem('aw_mob_hist_mode_v1','off')}catch(_){}}
@@ -7497,7 +7563,7 @@ async function action(k,v,el=null){
    if(!targets.length){say('적용할 대상 사진이 없어요.',2000);break}
    for(const t of targets){
     if(cur.stageLight)t.stageLight=JSON.parse(JSON.stringify(cur.stageLight));
-    if(cur.faceLight)t.faceLight=JSON.parse(JSON.stringify(cur.faceLight));
+    if(typeof cur.faceLightAmt==='number'){t.faceLightAmt=cur.faceLightAmt;if(typeof cur.faceLightDenoise==='number')t.faceLightDenoise=cur.faceLightDenoise;if(typeof cur.faceLightCool==='number')t.faceLightCool=cur.faceLightCool;}
     if(cur.skinRetouch)t.skinRetouch=JSON.parse(JSON.stringify(cur.skinRetouch));
     if(typeof cur.bokehAmt==='number')t.bokehAmt=cur.bokehAmt;
    }
@@ -7540,10 +7606,20 @@ async function action(k,v,el=null){
  case 'light':light(!document.body.classList.contains('light'));break;
  case 'help':help();break;
  case 'settings':openSettingsDialog();break;
- case 'licenses':{const a=document.createElement('a');a.href=media.licenses;a.download='ApertureWorld-credits.txt';a.click();break}
+ case 'licenses':{
+  (async()=>{
+   let base='';
+   try{const r=await fetch(media.licenses);base=await r.text();}catch{try{base=atob(String(media.licenses||'').split(',')[1]||'');}catch{}}
+   const blob=new Blob([base+_awAiLicensesText()+'\n'],{type:'text/plain;charset=utf-8'});
+   const u=URL.createObjectURL(blob);
+   const a=document.createElement('a');a.href=u;a.download='ApertureWorld-credits.txt';document.body.appendChild(a);a.click();a.remove();
+   setTimeout(()=>URL.revokeObjectURL(u),60000);
+  })();
+  break;
+ }
  case 'select':choose(+v);break;case 'next':moveBy(1);break;case 'prev':moveBy(-1);break;
  case 'remove':removeAt(+v);break;
- case 'clear':if(S.photos.length){checkpoint();S.photos=[];S.i=0;cache.clear();gradeCache.clear();clearBaseStageCache();resetView();sync();say('목록을 비웠습니다. 실행 취소로 복원할 수 있습니다.')}break;
+ case 'clear':if(S.photos.length){checkpoint();S.photos=[];S.i=0;cache.clear();gradeCache.clear();clearBaseStageCache();syncAiCachesAfterStateChange();resetView();sync();say('목록을 비웠습니다. 실행 취소로 복원할 수 있습니다.')}break;
  case 'tab':if(v!==S.tab)resetEditTools();S.tab=v;panelUI(true);break;
  case 'close':dismiss();break;
  case 'gallery':show('gallery','프레임 스타일  ·  20',cards(ids,true));paintMinis();break;
@@ -7842,7 +7918,7 @@ async function runAppDiagnostics(){
 const ONBOARD_STEPS=[
  {title:'내 사진 올리기',body:'사진은 서버로 전송되지 않고 기기 안에서만 무료로 처리돼요.',sel:()=>window.innerWidth<=820?($('mobSampleCta')?.offsetParent?$('mobSampleCta'):$('mobAdd')):document.querySelector('header [data-act="add"]')},
  {title:'왼쪽부터 순서대로 톡톡',body:'1 조명 → 2 그림자 → 3 피부결 → 4 색감 순으로 필요한 것만 눌러보세요.',sel:()=>window.innerWidth<=820?$('mobToolDock'):$('panel')},
- {title:'꾹 눌러 비교 & 바로 저장',body:'사진을 꾹 누르면 원본 비교(PC는 Space), 끝나면 우상단 저장을 누르면 끝!',sel:()=>window.innerWidth<=820?$('mobSave'):document.querySelector('header [data-act="export"]')}
+ {title:'꾹 눌러 비교 & 바로 저장',body:'사진을 꾹 누르면 원본 비교(PC는 Space), 끝나면 우상단 저장을 누르면 끝!',sel:()=>window.innerWidth<=820?document.querySelector('#mobTopBar .mobExpBtn'):document.querySelector('header .tools [data-act="export"]')}
 ];
 let _obIdx=-1,_obSpot=null;
 function clearTourSpot(){if(_obSpot){_obSpot.classList.remove('tourSpot');_obSpot=null;}}
@@ -13920,6 +13996,38 @@ async function loadOrtWeb(){
  return AI_NR.ort;
 }
 
+const AW_NAFNET_AFFINE=[0.88,0.08];
+async function createMainOrtSession(ort,bytes,providers,tag){
+ let sess=null,epUsed='',firstErr='',lastErr=null;
+ const list=(Array.isArray(providers)&&providers.length)?providers:['wasm'];
+ for(const ep of list){
+  try{
+   sess=await ort.InferenceSession.create(bytes,{executionProviders:[ep],graphOptimizationLevel:'all'});
+   epUsed=ep;break;
+  }catch(e){
+   if(!firstErr)firstErr=e?.message||String(e);
+   lastErr=e;
+   if(ep==='wasm'&&(ort.env?.wasm?.numThreads||1)>1){
+    const prevT=ort.env.wasm.numThreads;
+    console.warn('['+tag+'] WASM 멀티스레드('+prevT+') 세션 실패 → 싱글스레드(1) 재시도:',e);
+    try{
+     ort.env.wasm.numThreads=1;
+     sess=await ort.InferenceSession.create(bytes,{executionProviders:['wasm'],graphOptimizationLevel:'all'});
+     epUsed='wasm';break;
+    }catch(e1){lastErr=e1;}
+   }else{
+    console.warn('['+tag+'] '+ep.toUpperCase()+' 세션 생성 실패:',e);
+   }
+  }
+ }
+ if(!sess){
+  const msg=lastErr?.message||String(lastErr||'unknown');
+  const detail=(/previous call to 'initWasm/i.test(msg)&&firstErr)?firstErr:msg;
+  throw new Error('[세션 초기화/'+tag+'] '+detail);
+ }
+ return {session:sess,provider:epUsed};
+}
+
 async function fetchAiModelBytes(token){
  if(AI_NR.localBytes){
   return {bytes:AI_NR.localBytes,name:AI_NR.modelName||'로컬 ONNX 모델'};
@@ -13978,30 +14086,12 @@ async function ensureAiNrSession(token){
  const ort=await loadOrtWeb();
  if(token!==AI_NR.runToken)throw new Error('CANCELLED');
  AI_NR.modelName=name;
- let session=null,provider='',firstErr='';
- // 1. Try WebGPU first
- if(navigator.gpu){
-  try{
-   AI_NR.progressText='WebGPU 세션 초기화 중…';updateLoupeAiBadge();
-   session=await ort.InferenceSession.create(bytes,{executionProviders:['webgpu'],graphOptimizationLevel:'all'});
-   provider='webgpu';
-  }catch(e){
-   firstErr=e?.message||String(e);
-   console.warn('[AI_NR] WebGPU init failed, falling back to WASM:',e);
-  }
- }
- // 2. Fallback to WASM
- if(!session){
-  try{
-   AI_NR.progressText='WASM 세션 초기화 중…';updateLoupeAiBadge();
-   session=await ort.InferenceSession.create(bytes,{executionProviders:['wasm'],graphOptimizationLevel:'all'});
-   provider='wasm';
-  }catch(e){
-   const msg=e?.message||String(e);
-   const detail=(/previous call to 'initWasm/i.test(msg)&&firstErr)?firstErr:msg;
-   throw new Error('WebGPU/WASM 세션 생성 실패: '+detail);
-  }
- }
+ const _apNr=window.AWEngine?.AdaptivePerf?.getPolicy?.()||null;
+ const wantWasm=(_apNr?.mode==='lite')||!navigator.gpu;
+ const order=wantWasm?['wasm']:['webgpu','wasm'];
+ AI_NR.progressText=(wantWasm?'WASM':'WebGPU')+' 세션 초기화 중…';updateLoupeAiBadge();
+ const created=await createMainOrtSession(ort,bytes,order,'AI_NR');
+ const session=created.session,provider=created.provider;
  if(token!==AI_NR.runToken){try{session.release?.()}catch{}throw new Error('CANCELLED');}
  AI_NR.session=session;
  AI_NR.provider=provider;
@@ -14056,8 +14146,6 @@ async function runAiFullImage(){
  const token=++AI_NR.runToken;
  const tAll=performance.now();
  try{
-  const session=await ensureAiNrSession(token);
-  if(token!==AI_NR.runToken||!AI_NR.enabled)return;
   if(!p.img&&(p.rawBlob||p.file)&&(AI_NR.fullRes||srcImg.width<Math.min(p.w,1280))){
    srcImg=owned=await decode(p.rawBlob||p.file);
    if(token!==AI_NR.runToken||photo()?.id!==p.id)throw Error('CANCELLED');
@@ -14065,6 +14153,7 @@ async function runAiFullImage(){
   const rawW=srcImg.width||srcImg.naturalWidth,rawH=srcImg.height||srcImg.naturalHeight;
   const isMob=window.innerWidth<=820;
   const _ap=window.AWEngine?.AdaptivePerf?.getPolicy?.()||null;
+  const nrPreferWasm=(_ap?.mode==='lite');
   const nrCap=AI_NR.fullRes?4096:(_ap?.workCaps?.['1x']||(isMob?1536:2560));
   const workDim=window.AWEngine?.Tiling?.computeWorkingDimensions
    ?window.AWEngine.Tiling.computeWorkingDimensions(rawW,rawH,'1x',isMob,nrCap,_ap)
@@ -14075,7 +14164,8 @@ async function runAiFullImage(){
   const srcData=wCtx.getImageData(0,0,w,h).data;
   workCv.width=workCv.height=1;
 
-  // Off-main-thread Web Worker path (WebGPU -> WASM SIMD+Threads + Hann overlap-weighted tiling)
+  // Off-main-thread Web Worker path (WebGPU -> WASM SIMD+Threads + single-thread fallback + Hann overlap-weighted tiling)
+  // Global affine pedestal [0.88, 0.08] eliminates NAFNet FP16 dark-tile NaN & SCA brightness seams without re-uploading model.
   if(window.AWEngine?.AiClient?.canUseWorker?.()&&!AI_NR.localBytes){
    try{
     const nrUrl=(AI_NR.modelUrl||AI_NR_DEFAULT_URL).trim();
@@ -14087,6 +14177,8 @@ async function runAiFullImage(){
      maxSessions:_ap?.maxSessions||2,
      wasmThreads:_ap?.wasmThreads||0,
      idleReleaseMs:_ap?.idleReleaseMs||0,
+     inputAffine:AW_NAFNET_AFFINE,
+     preferWasm:nrPreferWasm,
      isMob,srcW:w,srcH:h,srcRGBA:srcData,usePreLift:false,
      onJobId:jid=>{AI_NR.workerJobId=jid;}
     },prog=>{
@@ -14107,7 +14199,8 @@ async function runAiFullImage(){
      window.AWEngine.AdaptivePerf.recordTileTiming(wRes.ms/Math.max(0.05,(w*h)/1e6));
     }
     if(token!==AI_NR.runToken||!AI_NR.enabled||photo()?.id!==p.id)throw Error('CANCELLED');
-    if(wRes.badTiles>wRes.tiles*0.2)throw new Error('노이즈 제거 타일 '+wRes.badTiles+'/'+wRes.tiles+' 실패 · 적용을 중단했습니다.');
+    if(wRes.badTiles>0)console.warn('[AI_NR] Worker tile fallbacks:',wRes.badTiles+'/'+wRes.tiles,'firstError=',wRes.firstTileError);
+    if(wRes.badTiles>wRes.tiles*0.2)throw new Error('노이즈 제거 타일 '+wRes.badTiles+'/'+wRes.tiles+' 실패'+(wRes.firstTileError?' ('+wRes.firstTileError+')':'')+' · 적용을 중단했습니다.');
     const outCv=cv(wRes.outW,wRes.outH),oCtx=outCv.getContext('2d');
     const outImg=new ImageData(new Uint8ClampedArray(wRes.outRGBA),wRes.outW,wRes.outH);
     oCtx.putImageData(outImg,0,0);
@@ -14116,7 +14209,7 @@ async function runAiFullImage(){
     if(typeof AI_HD!=='undefined'&&AI_HD.fullCache&&AI_HD.fullCache.pid===p.id&&AI_HD.fullCache.basedOnDenoise&&!AI_FUSION.running){clearAiHdCache(false);}
     AI_NR.fullCache={
      pid:p.id,seq:++AI_NR.fullSeq,canvas:outCv,imgData:outImg,w:wRes.outW,h:wRes.outH,
-     provider:wRes.provider,worker:true,ms:+(performance.now()-tAll).toFixed(1),tiles:wRes.tiles,tileSize:wRes.tileSize,overlap:wRes.overlap,badTiles:wRes.badTiles
+     provider:wRes.provider,worker:true,ms:+(performance.now()-tAll).toFixed(1),tiles:wRes.tiles,tileSize:wRes.tileSize,overlap:wRes.overlap,badTiles:wRes.badTiles,firstTileError:wRes.firstTileError||''
     };
     if(AI_NR.fgProtect&&!p.segMask?.canvas){
      try{
@@ -14129,16 +14222,23 @@ async function runAiFullImage(){
     if(token!==AI_NR.runToken||!AI_NR.enabled||photo()?.id!==p.id){clearAiFullCache(false);throw Error('CANCELLED')}
     AI_NR.status='ready';AI_NR.applied=true;AI_NR.fullRunning=false;
     gradeCache.clear();updateLoupeAiBadge();panelUI();paint(true);
-    say('AI 전체 사진 적용 완료 [Worker·'+wRes.provider.toUpperCase()+'] ('+wRes.tiles+'타일 · '+(AI_NR.fullCache.ms/1000).toFixed(1)+'초)',3800);
+    say('AI 전체 사진 적용 완료 [Worker·'+wRes.provider.toUpperCase()+'] ('+wRes.tiles+'타일'+(wRes.badTiles?' · '+wRes.badTiles+'타일 원본 폴백':'')+' · '+(AI_NR.fullCache.ms/1000).toFixed(1)+'초)',3800);
     return;
    }catch(wErr){
     AI_NR.workerJobId=0;
-    if((wErr?.message||'')==='CANCELLED')throw wErr;
-    console.warn('[AI_NR] Worker path failed, falling back to main-thread Hann tiling:',wErr);
+    const wm=wErr?.message||'';
+    if(wm==='CANCELLED')throw wErr;
+    if(!/WORKER_UNAVAILABLE|WORKER_CRASHED/i.test(wm)){
+     console.error('[AI_NR][Worker]',wErr);
+     throw wErr;
+    }
+    console.warn('[AI_NR] Worker unavailable, falling back to main-thread Hann tiling:',wErr);
    }
   }
 
-  // Main-thread fallback (file:// or worker unavailable) with Hann overlap-weighted tiling
+  // Main-thread fallback (file:// or worker unavailable) with Hann overlap-weighted tiling & global affine pedestal
+  let session=await ensureAiNrSession(token);
+  if(token!==AI_NR.runToken||!AI_NR.enabled)return;
   const T=window.AWEngine?.Tiling;
   const plan=T?T.computeAdaptiveTilePlan(w,h,1,{isMob,heavy:true,provider:AI_NR.provider||'webgpu',alignTo:16}):null;
   const tileSize=plan?plan.tileSize:(isMob?256:384);
@@ -14156,8 +14256,9 @@ async function runAiFullImage(){
   const inName=session.inputNames?.find(k=>k!=='faithful')||'input';
   const outName=session.outputNames?.[0]||'output';
   const TensorCtor=AI_NR.ort?.Tensor||window.ort?.Tensor;
+  const [affA,affB]=AW_NAFNET_AFFINE,invA=1/affA;
 
-  let done=0,badTiles=0;
+  let done=0,badTiles=0,firstTileError='',consecErr=0,lastErrSig='',faithfulDims=[1];
   const tileList=tiles||(()=>{
    const arr=[],st=tileSize-overlap;
    for(let y0=0;y0<h;y0+=st)for(let x0=0;x0<w;x0+=st){
@@ -14173,32 +14274,46 @@ async function runAiFullImage(){
     const gy=mirrorIdx(tile.ty0+y,h),rowOff=y*tileSize,sRowOff=gy*w;
     for(let x=0;x<tileSize;x++){
      const gx=mirrorIdx(tile.tx0+x,w),si=(sRowOff+gx)*4,di=rowOff+x;
-     input[di]=srcData[si]/255;input[plane+di]=srcData[si+1]/255;input[2*plane+di]=srcData[si+2]/255;
+     input[di]=(srcData[si]/255)*affA+affB;
+     input[plane+di]=(srcData[si+1]/255)*affA+affB;
+     input[2*plane+di]=(srcData[si+2]/255)*affA+affB;
     }
    }
    let inTensor=null,outTensor=null,tileFailed=false,feeds={},outMap;
    try{
     inTensor=new TensorCtor('float32',input,[1,3,tileSize,tileSize]);
     feeds[inName]=inTensor;
-    if(session.inputNames&&session.inputNames.includes('faithful')){try{feeds['faithful']=new TensorCtor('float32',new Float32Array([0.35]),[]);}catch{feeds['faithful']=new TensorCtor('float32',new Float32Array([0.35]),[1]);}}
+    if(session.inputNames&&session.inputNames.includes('faithful')){feeds['faithful']=new TensorCtor('float32',new Float32Array([0.35]),faithfulDims);}
     outMap=await session.run(feeds);
     outTensor=outMap[outName]||Object.values(outMap)[0];
     const od=(typeof outTensor.getData==='function')?(await outTensor.getData()):outTensor.data;
-    if(od.length!==3*tileSize**2)throw Error('출력 텐서 크기 불일치');
+    if(!od||od.length!==3*tileSize**2)throw Error('출력 텐서 크기 불일치');
+    for(let k=0;k<od.length;k+=257){if(!Number.isFinite(od[k]))throw Error('비유한(NaN/Inf) 출력 감지');}
+    const odNorm=new Float32Array(od.length);
+    for(let k=0;k<od.length;k++)odNorm[k]=(od[k]-affB)*invA;
     if(acc){
-     acc.addTileNCHW(od,tileSize,tile.tx0,tile.ty0,tile.validW,tile.validH,overlap,tile.edgeFlags,null);
+     acc.addTileNCHW(odNorm,tileSize,tile.tx0,tile.ty0,tile.validW,tile.validH,overlap,tile.edgeFlags,null);
     }else{
      for(let y=0;y<tile.validH;y++){
       const sRow=y*tileSize,dRow=(tile.ty0+y)*w+tile.tx0;
       for(let x=0;x<tile.validW;x++){
        const si=sRow+x,di=(dRow+x)*4;
-       outPx[di]=clamp(Math.round(od[si]*255),0,255);outPx[di+1]=clamp(Math.round(od[plane+si]*255),0,255);outPx[di+2]=clamp(Math.round(od[2*plane+si]*255),0,255);outPx[di+3]=255;
+       outPx[di]=clamp(Math.round(odNorm[si]*255),0,255);outPx[di+1]=clamp(Math.round(odNorm[plane+si]*255),0,255);outPx[di+2]=clamp(Math.round(odNorm[2*plane+si]*255),0,255);outPx[di+3]=255;
       }
      }
     }
+    consecErr=0;lastErrSig='';
    }catch(tileErr){
-    console.warn('[AI_NR] Tile inference error, falling back to original tile:',tileErr);
+    const em=tileErr?.message||String(tileErr);
+    if(!firstTileError){firstTileError=em;console.error('[AI_NR] 첫 타일 추론 오류:',tileErr);}
+    const sig=em.slice(0,120);
+    if(sig===lastErrSig)consecErr++;else{lastErrSig=sig;consecErr=1;}
+    console.warn('[AI_NR] Tile inference error ('+done+'/'+total+'):',em);
     tileFailed=true;
+    if(consecErr>=3){
+     outCv.width=outCv.height=1;acc?.release?.();
+     throw new Error('[타일 추론/AI_NR/'+(AI_NR.provider||'').toUpperCase()+'] 연속 '+consecErr+'타일 실패 ('+(done+1)+'/'+total+'): '+firstTileError);
+    }
    }finally{
     try{inTensor?.dispose?.();}catch{}
     try{feeds.faithful?.dispose?.();}catch{}
@@ -14212,14 +14327,14 @@ async function runAiFullImage(){
    if(isMob||done%2===0||done===total){panelUI();await new Promise(r=>setTimeout(r,isMob?16:0));}
   }
   if(token!==AI_NR.runToken||!AI_NR.enabled||photo()?.id!==p.id){shrinkHd(outCv);acc?.release?.();throw Error('CANCELLED')}
-  if(badTiles>total*.2){outCv.width=outCv.height=1;acc?.release?.();throw new Error('노이즈 제거 타일 '+badTiles+'/'+total+' 실패 · 적용을 중단했습니다.');}
+  if(badTiles>total*.2){outCv.width=outCv.height=1;acc?.release?.();throw new Error('노이즈 제거 타일 '+badTiles+'/'+total+' 실패'+(firstTileError?' ('+firstTileError+')':'')+' · 적용을 중단했습니다.');}
   if(acc){acc.finalizeToRGBA(outPx);acc.release();}
   oCtx.putImageData(outImg,0,0);
   if(AI_NR.fullCache?.canvas){try{AI_NR.fullCache.canvas.width=AI_NR.fullCache.canvas.height=1}catch{}}
   if(typeof AI_HD!=='undefined'&&AI_HD.fullCache&&AI_HD.fullCache.pid===p.id&&AI_HD.fullCache.basedOnDenoise&&!AI_FUSION.running){clearAiHdCache(false);}
   AI_NR.fullCache={
    pid:p.id,seq:++AI_NR.fullSeq,canvas:outCv,imgData:outImg,w,h,
-   provider:AI_NR.provider,ms:+(performance.now()-tAll).toFixed(1),tiles:total,tileSize,badTiles
+   provider:AI_NR.provider,ms:+(performance.now()-tAll).toFixed(1),tiles:total,tileSize,badTiles,firstTileError
   };
   if(AI_NR.fgProtect&&!p.segMask?.canvas){
    try{
@@ -14247,12 +14362,13 @@ async function runAiFullImage(){
   if(emsg==='CANCELLED'||token!==AI_NR.runToken){
    AI_NR.status='idle';updateLoupeAiBadge();panelUI();return;
   }
+  console.error('[AI_NR] 실행 실패:',err);
   AI_NR.enabled=false;
   AI_NR.status='fallback';
   AI_NR.applied=false;
   AI_NR.errorReason=emsg;
   updateLoupeAiBadge();panelUI();paint(true);
-  say('AI 전체 적용 실패 → 일반 모드로 전환했습니다.',3400);
+  say('AI 디노이즈 실패 · '+emsg,4500);
  }finally{
   owned?.close?.();AI_NR.inFlight=false;
   AI_NR.fullRunning=false;
@@ -14510,6 +14626,7 @@ async function runAiGenHybrid(){
  const srcImg=p.img||cache.get(p.id)||previewFor(p,true);
  if(!srcImg){say('원본 이미지를 불러오는 중입니다.');return;}
  AI_GEN_HYBRID.running=true;AI_GEN_HYBRID.error='';panelUI();
+ let baseCv=null;
  try{
   if(!p.cmLms?.length&&!p.cmLm)await ensurePortraitDetailMasks(p,false);
   const lms=p.cmLms?.length?p.cmLms:(p.cmLm?[p.cmLm]:[]);
@@ -14517,7 +14634,7 @@ async function runAiGenHybrid(){
   const iw=srcImg.naturalWidth||srcImg.width,ih=srcImg.naturalHeight||srcImg.height;
   // P0-3 fix: sample from active pre-generative restored layer (DENOISE/HD/SkinRetouch) when present
   // and store ONLY transparent feathered ROI patches (NEVER allocate/keep a full-frame opaque copy!).
-  const baseCv=cv(iw,ih),bCtx=baseCv.getContext('2d');
+  baseCv=cv(iw,ih);const bCtx=baseCv.getContext('2d');
   bCtx.drawImage(srcImg,0,0,iw,ih);
   const hasNr=hasActiveFullAi(p)&&(AI_NR.strength??0)>0;
   const hasHd=hasActiveAiHd(p)&&(AI_HD.strength??0)>0;
@@ -14536,7 +14653,7 @@ async function runAiGenHybrid(){
    backendMode:AI_GEN_HYBRID.backend,
    returnFullCanvas:false
   });
-  baseCv.width=baseCv.height=1;
+  baseCv.width=baseCv.height=1;baseCv=null;
   releaseAiGenHybridCache();
   AI_GEN_HYBRID.cache={pid:p.id,origW:iw,origH:ih,patches:res.patches,rawFaces:res.rawFaces,facesProcessed:res.facesProcessed,stats:res.stats};
   gradeCache.clear();paint(true);
@@ -14546,6 +14663,7 @@ async function runAiGenHybrid(){
   AI_GEN_HYBRID.error=e?.message||String(e);
   say('생성형 ROI 실패: '+AI_GEN_HYBRID.error,3500);
  }finally{
+  if(baseCv){try{baseCv.width=baseCv.height=1}catch{}}
   AI_GEN_HYBRID.running=false;panelUI();
  }
 }
@@ -14768,7 +14886,7 @@ const AI_HD_MODELS={
 const AI_PARSE={
  enabled:false,
  url:'/r2-models/model_quantized.onnx',
- session:null,initPromise:null,provider:null,cached:false,dlPct:-1,status:'idle'
+ session:null,initPromise:null,provider:null,cached:false,dlPct:-1,status:'idle',inFlight:0
 };
 
 async function forgetModel(url){
@@ -14829,9 +14947,9 @@ async function _fetchCachedOnnx(url,onProg,signal){
 
 async function releaseOtherAiSessions(keep){
  if(window.innerWidth>820)return;
- if(keep!=="parse"&&AI_PARSE.session){const s=AI_PARSE.session;AI_PARSE.session=AI_PARSE.initPromise=null;try{await s.release?.()}catch{}}
- if(keep!=="hd"&&AI_HD.session){const s=AI_HD.session;AI_HD.session=AI_HD.initPromise=null;try{await s.release?.()}catch{}}
- if(keep!=="nr"&&AI_NR.session){const s=AI_NR.session;AI_NR.session=AI_NR.initPromise=null;try{await s.release?.()}catch{}}
+ if(keep!=="parse"&&AI_PARSE.session&&!AI_PARSE.inFlight){const s=AI_PARSE.session;AI_PARSE.session=AI_PARSE.initPromise=null;try{await s.release?.()}catch{}}
+ if(keep!=="hd"&&AI_HD.session&&!AI_HD.inFlight){const s=AI_HD.session;AI_HD.session=AI_HD.initPromise=null;try{await s.release?.()}catch{}}
+ if(keep!=="nr"&&AI_NR.session&&!AI_NR.inFlight){const s=AI_NR.session;AI_NR.session=AI_NR.initPromise=null;try{await s.release?.()}catch{}}
 }
 async function ensureFaceParseSession(){
  if(AI_PARSE.session)return AI_PARSE.session;
@@ -14846,17 +14964,15 @@ async function ensureFaceParseSession(){
    panelUI();
   });
   AI_PARSE.cached=await _isOnnxCached(AI_PARSE.url);AI_PARSE.dlPct=-1;
-  let sess=null,epUsed=null,lastErr=null;
-  const order=(navigator.gpu?['webgpu','wasm']:['wasm']);
-  for(const ep of order){
-   try{
-    sess=await ort.InferenceSession.create(bytes,{executionProviders:[ep],graphOptimizationLevel:'all'});
-    epUsed=ep;break;
-   }catch(e){lastErr=e;}
-  }
-  if(!sess){
+  const _apP=window.AWEngine?.AdaptivePerf?.getPolicy?.()||null;
+  const order=(_apP?.mode==='lite'||!navigator.gpu)?['wasm']:['webgpu','wasm'];
+  let sess=null,epUsed=null;
+  try{
+   const created=await createMainOrtSession(ort,bytes,order,'AI_PARSE');
+   sess=created.session;epUsed=created.provider;
+  }catch(e){
    await forgetModel(AI_PARSE.url);AI_PARSE.cached=false;
-   throw new Error('정밀 파싱 세션 생성 실패: '+(lastErr?.message||'unknown'));
+   throw e;
   }
   AI_PARSE.session=sess;AI_PARSE.provider=epUsed;AI_PARSE.status='ready';
   panelUI();
@@ -14876,63 +14992,66 @@ function computeSegFormerFaceMasks(img){
  return job;
 }
 async function parseFrame(img){
- const sess=await ensureFaceParseSession();
- const ort=await loadOrtWeb();
- const SIZ=512;
- const c=cv(SIZ,SIZ),ctx=c.getContext('2d',{willReadFrequently:true});
- ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
- ctx.drawImage(img,0,0,SIZ,SIZ);
- const d=ctx.getImageData(0,0,SIZ,SIZ).data;
- c.width=c.height=1;
- const plane=SIZ*SIZ;
- const inp=new Float32Array(3*plane);
- const m0=0.485,m1=0.456,m2=0.406,s0=0.229,s1=0.224,s2=0.225;
- for(let i=0,z=0;i<plane;i++,z+=4){
-  inp[i]=(d[z]/255-m0)/s0;
-  inp[plane+i]=(d[z+1]/255-m1)/s1;
-  inp[2*plane+i]=(d[z+2]/255-m2)/s2;
- }
- const inName=sess.inputNames?.[0]||'pixel_values';
- const outName=sess.outputNames?.[0]||'logits';
- const tIn=new ort.Tensor('float32',inp,[1,3,SIZ,SIZ]);
- let result=null,ow,oh,olen,logits;
- const C=19;
+ AI_PARSE.inFlight++;
+ let sess=null,result=null,tIn=null;
  try{
+  sess=await ensureFaceParseSession();
+  const ort=await loadOrtWeb();
+  const SIZ=512;
+  const c=cv(SIZ,SIZ),ctx=c.getContext('2d',{willReadFrequently:true});
+  ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+  ctx.drawImage(img,0,0,SIZ,SIZ);
+  const d=ctx.getImageData(0,0,SIZ,SIZ).data;
+  c.width=c.height=1;
+  const plane=SIZ*SIZ;
+  const inp=new Float32Array(3*plane);
+  const m0=0.485,m1=0.456,m2=0.406,s0=0.229,s1=0.224,s2=0.225;
+  for(let i=0,z=0;i<plane;i++,z+=4){
+   inp[i]=(d[z]/255-m0)/s0;
+   inp[plane+i]=(d[z+1]/255-m1)/s1;
+   inp[2*plane+i]=(d[z+2]/255-m2)/s2;
+  }
+  const inName=sess.inputNames?.[0]||'pixel_values';
+  const outName=sess.outputNames?.[0]||'logits';
+  tIn=new ort.Tensor('float32',inp,[1,3,SIZ,SIZ]);
+  let ow,oh,olen,logits;
+  const C=19;
   result=await sess.run({[inName]:tIn});
   const outT=result[outName]||Object.values(result)[0];
-  const d=outT?.dims;
-  if(d?.length!==4||d[0]!==1||d[1]!==C||!(d[2]>0&&d[3]>0))throw Error('마스크 출력은 [1,19,H,W]가 필요합니다.');
-  oh=d[2];ow=d[3];olen=ow*oh;
+  const dims=outT?.dims;
+  if(dims?.length!==4||dims[0]!==1||dims[1]!==C||!(dims[2]>0&&dims[3]>0))throw Error('마스크 출력은 [1,19,H,W]가 필요합니다.');
+  oh=dims[2];ow=dims[3];olen=ow*oh;
   const data=outT.getData?await outT.getData():outT.data;
   if(data.length!==C*olen||!data.every(Number.isFinite))throw Error('마스크 값 오류');
   logits=new Float32Array(data);
+  const bg=new Float32Array(olen),hair=new Float32Array(olen),skin=new Float32Array(olen),clothes=new Float32Array(olen),glasses=new Float32Array(olen),eyes=new Float32Array(olen),eyebrows=new Float32Array(olen),lips=new Float32Array(olen);
+  // CelebAMask-HQ 19 classes: 0:bg, 1:skin, 2:nose, 3:eye_g, 4:l_eye, 5:r_eye, 6:l_brow, 7:r_brow,
+  // 8:l_ear, 9:r_ear, 10:mouth, 11:u_lip, 12:l_lip, 13:hair, 14:hat, 15:ear_r, 16:neck_l, 17:neck, 18:cloth
+  for(let i=0;i<olen;i++){
+   let bestC=0,bestV=-1e9;
+   for(let k=0;k<C;k++){
+    const v=logits[k*olen+i];
+    if(v>bestV){bestV=v;bestC=k;}
+   }
+   if(bestC===0)bg[i]=1;
+   else if(bestC===13)hair[i]=1;
+   else if(bestC===1||bestC===2||bestC===8||bestC===9||bestC===17)skin[i]=1;
+   else if(bestC===14||bestC===18)clothes[i]=1;
+   else if(bestC===3)glasses[i]=1;
+   else if(bestC===4||bestC===5)eyes[i]=1;
+   else if(bestC===6||bestC===7)eyebrows[i]=1;
+   else if(bestC===10||bestC===11||bestC===12)lips[i]=1;
+  }
+  return {w:ow,h:oh,bg,hair,skin,clothes,glasses,eyes,eyebrows,lips,others:glasses,pro:true};
  }finally{
-  try{tIn.dispose?.()}catch{}
-  for(const t of Object.values(result||{}))try{t.dispose?.()}catch{}
-  if(window.innerWidth<=820&&AI_PARSE.session===sess){
+  try{tIn?.dispose?.()}catch{}
+  for(const t of Object.values(result||{}))try{t?.dispose?.()}catch{}
+  AI_PARSE.inFlight=Math.max(0,AI_PARSE.inFlight-1);
+  if(window.innerWidth<=820&&sess&&AI_PARSE.session===sess&&!AI_PARSE.inFlight){
    AI_PARSE.session=AI_PARSE.initPromise=null;
    try{await sess.release?.()}catch{}
   }
  }
- const bg=new Float32Array(olen),hair=new Float32Array(olen),skin=new Float32Array(olen),clothes=new Float32Array(olen),glasses=new Float32Array(olen),eyes=new Float32Array(olen),eyebrows=new Float32Array(olen),lips=new Float32Array(olen);
- // CelebAMask-HQ 19 classes: 0:bg, 1:skin, 2:nose, 3:eye_g, 4:l_eye, 5:r_eye, 6:l_brow, 7:r_brow,
- // 8:l_ear, 9:r_ear, 10:mouth, 11:u_lip, 12:l_lip, 13:hair, 14:hat, 15:ear_r, 16:neck_l, 17:neck, 18:cloth
- for(let i=0;i<olen;i++){
-  let bestC=0,bestV=-1e9;
-  for(let k=0;k<C;k++){
-   const v=logits[k*olen+i];
-   if(v>bestV){bestV=v;bestC=k;}
-  }
-  if(bestC===0)bg[i]=1;
-  else if(bestC===13)hair[i]=1;
-  else if(bestC===1||bestC===2||bestC===8||bestC===9||bestC===17)skin[i]=1;
-  else if(bestC===14||bestC===18)clothes[i]=1;
-  else if(bestC===3)glasses[i]=1;
-  else if(bestC===4||bestC===5)eyes[i]=1;
-  else if(bestC===6||bestC===7)eyebrows[i]=1;
-  else if(bestC===10||bestC===11||bestC===12)lips[i]=1;
- }
- return {w:ow,h:oh,bg,hair,skin,clothes,glasses,eyes,eyebrows,lips,others:glasses,pro:true};
 }
 
 function aiParseProRowHtml(){
@@ -15196,30 +15315,31 @@ async function ensureAiHdSession(token){
    }
   }
   if(!bytes){
-   const absUrl=new URL(AI_HD_MODELS.basic.url,location.href).href;
+   const localCfg=AI_HD_MODELS[AI_HD.modelKey]||AI_HD_MODELS.basic;
+   const absUrl=new URL(localCfg.url,location.href).href;
    const res=await fetch(absUrl,{cache:'force-cache'});
-   if(!res.ok)throw new Error('realesr-general-x4v3.onnx 없음 (HTTP '+res.status+') — ai-models/ 폴더에 올려주세요.');
+   if(!res.ok)throw new Error('[HD 모델 다운로드] '+localCfg.url+' 없음 (HTTP '+res.status+')');
    const ct=(res.headers.get('content-type')||'').toLowerCase();
-   if(ct.includes('text/html'))throw new Error('realesr-general-x4v3.onnx 파일이 ai-models/ 폴더에 없습니다.');
+   if(ct.includes('text/html'))throw new Error('[HD 모델 다운로드] '+localCfg.url+' 파일 대신 HTML 반환');
    bytes=new Uint8Array(await res.arrayBuffer());
-   if(bytes.byteLength<100000)throw new Error('HD 모델 파일이 손상되었거나 비어 있습니다.');
+   if(bytes.byteLength<100000)throw new Error('[HD 모델 다운로드] 모델 파일이 손상되었거나 비어 있습니다.');
   }
+  const _apHdS=window.AWEngine?.AdaptivePerf?.getPolicy?.()||null;
+  const wantWasm=(_apHdS?.mode==='lite')||!!mCfg.forceProvider||!navigator.gpu;
+  const order=mCfg.forceProvider?[mCfg.forceProvider]:(wantWasm?['wasm']:['webgpu','wasm']);
   let sess=null,provider=null,lastErr=null;
-  const order=(navigator.gpu?['webgpu','wasm']:['wasm']);
-  for(const ep of order){
-   try{
-    sess=await ort.InferenceSession.create(bytes,{executionProviders:[ep],graphOptimizationLevel:'all'});
-    provider=ep;break;
-   }catch(e){lastErr=e;}
-  }
+  try{
+   const created=await createMainOrtSession(ort,bytes,order,'AI_HD/'+AI_HD.modelKey);
+   sess=created.session;provider=created.provider;
+  }catch(e){lastErr=e;}
   if(!sess&&mCfg.remote&&AI_HD.proOn&&token===AI_HD.runToken){
    await forgetModel(mCfg.url);
    if(token!==AI_HD.runToken)throw Error('CANCELLED');
    AI_HD.proOn=false;AI_HD.modelKey='basic';AI_HD.modelUrl=AI_HD_MODELS.basic.url;syncAiMenuUI();
-   say('고급 HD 초기화 실패 · 기본 HD로 재시도합니다.',3000);
+   say('고급 HD 초기화 실패 ('+(lastErr?.message||'')+') · 기본 HD로 재시도합니다.',3600);
    AI_HD.initPromise=null;return ensureAiHdSession(token);
   }
-  if(!sess)throw new Error('WebGPU/WASM HD 세션 생성 실패: '+(lastErr?.message||'unknown'));
+  if(!sess)throw new Error('[HD 세션 초기화] '+(lastErr?.message||'unknown'));
   if(token!==AI_HD.runToken){try{await sess.release?.()}catch{}throw Error('CANCELLED')}
   AI_HD.session=sess;AI_HD.provider=provider;AI_HD.ort=ort;
   return sess;
@@ -15418,8 +15538,14 @@ async function hdPass(srcImg,w,h,session,token,isMob,progress,valid,local){
   const oTile=tileSize*scale;
   const tileList=plan?plan.tiles:[];
 
-  let done=0,badTiles=0;
-  for(const tile of tileList){
+  let done=0,badTiles=0,firstTileError='',consecErr=0,lastErrSig='',faithfulDims=[1],faithfulFlipped=false;
+  try{
+   const fMeta=session.inputMetadata?.find?.(m=>m&&m.name==='faithful');
+   const fShape=fMeta?.shape||fMeta?.dimensions||null;
+   if(Array.isArray(fShape)&&fShape.length===0)faithfulDims=[];
+  }catch{}
+  for(let tIdx=0;tIdx<tileList.length;tIdx++){
+   const tile=tileList[tIdx];
    if(token!==AI_HD.runToken||!AI_HD.enabled){outCv.width=outCv.height=1;acc?.release?.();throw new Error('CANCELLED');}
    const input=new Float32Array(3*plane);
    for(let y=0;y<tileSize;y++){
@@ -15433,20 +15559,33 @@ async function hdPass(srcImg,w,h,session,token,isMob,progress,valid,local){
    try{
     inTensor=new TensorCtor('float32',input,[1,3,tileSize,tileSize]);
     feeds[inName]=inTensor;
-    if(session.inputNames&&session.inputNames.includes('faithful')){try{feeds['faithful']=new TensorCtor('float32',new Float32Array([0.35]),[]);}catch{feeds['faithful']=new TensorCtor('float32',new Float32Array([0.35]),[1]);}}
+    if(session.inputNames&&session.inputNames.includes('faithful')){feeds['faithful']=new TensorCtor('float32',new Float32Array([0.35]),faithfulDims);}
     outMap=await session.run(feeds);
     outTensor=outMap[outName]||Object.values(outMap)[0];
     const od=(typeof outTensor.getData==='function')?(await outTensor.getData()):outTensor.data;
-    if(!od||od.length!==3*oTile*oTile)throw Error('출력 텐서 크기 불일치');
+    if(!od||od.length!==3*oTile*oTile)throw Error('출력 텐서 크기 불일치 ('+(od?.length||0)+' != '+(3*oTile*oTile)+')');
     let nanCnt=0;
     for(let k=0;k<od.length;k+=509){if(!Number.isFinite(od[k])){nanCnt++;break;}}
     if(nanCnt>0)throw Error('비유한(NaN/Inf) 출력');
     if(acc){
      acc.addTileNCHW(od,oTile,tile.tx0*scale,tile.ty0*scale,tile.validW*scale,tile.validH*scale,overlap*scale,tile.edgeFlags,usePreLift?invLut:null);
     }
+    consecErr=0;lastErrSig='';
    }catch(tileErr){
-    console.warn('[AI_HD] Tile inference error, falling back to original tile:',tileErr);
+    const em=tileErr?.message||String(tileErr);
+    if(!firstTileError){firstTileError=em;console.error('[AI_HD] 첫 타일 추론 오류 ('+mCfg.label+'):',tileErr);}
+    if(session.inputNames?.includes('faithful')&&/faithful/i.test(em)&&/rank|shape|dims/i.test(em)&&!faithfulFlipped){
+     faithfulDims=faithfulDims.length?[]:[1];faithfulFlipped=true;tIdx--;continue;
+    }
+    const sig=em.slice(0,120);
+    if(sig===lastErrSig)consecErr++;else{lastErrSig=sig;consecErr=1;}
+    console.warn('[AI_HD] Tile inference error ('+(tIdx+1)+'/'+total+'):',em);
     tileFailed=true;
+    if(!local&&consecErr>=3){
+     if(AI_HD.session===session){AI_HD.session=null;try{await session.release?.()}catch{}}
+     outCv.width=outCv.height=1;acc?.release?.();
+     throw new Error('[타일 추론/'+mCfg.label+'/'+(AI_HD.provider||'').toUpperCase()+'] 연속 '+consecErr+'타일 동일 오류로 중단 ('+(tIdx+1)+'/'+total+'): '+firstTileError);
+    }
    }finally{
     try{inTensor?.dispose?.();}catch{}
     try{feeds.faithful?.dispose?.();}catch{}
@@ -15464,11 +15603,11 @@ async function hdPass(srcImg,w,h,session,token,isMob,progress,valid,local){
   if(!local&&badTiles>total*0.2){
    if(AI_HD.session===session){AI_HD.session=null;try{await session.release?.()}catch{}}
    outCv.width=outCv.height=1;acc?.release?.();
-   throw new Error('HD 타일 '+badTiles+'/'+total+' 실패 · 결과 적용 중단. 모델과 실행 환경을 확인해 주세요.');
+   throw new Error('HD 타일 '+badTiles+'/'+total+' 실패'+(firstTileError?' ('+firstTileError+')':'')+' · 결과 적용 중단.');
   }
   if(acc){acc.finalizeToRGBA(outPx);acc.release();}
   oCtx.putImageData(outImg,0,0);
-  return {outCv,outImg:outW*outH<=(isMob?2500000:4500000)?outImg:null,outW,outH,total,tileSize,overlap,badTiles};
+  return {outCv,outImg:outW*outH<=(isMob?2500000:4500000)?outImg:null,outW,outH,total,tileSize,overlap,badTiles,firstTileError};
   }catch(err){shrinkHd(outCv);acc?.release?.();throw err}
 }
 async function runAiHdEnhance(){
@@ -15501,8 +15640,8 @@ async function runAiHdEnhance(){
   if(!AI_FUSION.running&&AI_HD.partDetail.on)await ensurePortraitDetailMasks(p,true);
   valid();
 
-  // Fast off-main-thread Web Worker inference path (Hann overlap-weighted + WebGPU->WASM fallback)
-  if(window.AWEngine?.AiClient?.canUseWorker?.()&&!mCfg.remote){
+  // Fast off-main-thread Web Worker inference path for BOTH bundled and R2 models (Hann overlap-weighted + WebGPU->WASM + single-thread fallback)
+  if(window.AWEngine?.AiClient?.canUseWorker?.()){
    try{
     const wc=cv(w,h),wg=wc.getContext('2d',{willReadFrequently:true});
     wg.imageSmoothingEnabled=true;wg.imageSmoothingQuality='high';wg.drawImage(srcImg,0,0,w,h);
@@ -15515,7 +15654,9 @@ async function runAiHdEnhance(){
      maxSessions:_apHd?.maxSessions||2,
      wasmThreads:_apHd?.wasmThreads||0,
      idleReleaseMs:_apHd?.idleReleaseMs||0,
-     forceProvider:mCfg.forceProvider||null,inputRange:mCfg.inputRange||null,
+     forceProvider:mCfg.forceProvider||null,
+     preferWasm:(_apHd?.mode==='lite'),
+     inputRange:mCfg.inputRange||null,
      isMob,srcW:w,srcH:h,srcRGBA,usePreLift:(scale>=2),
      onJobId:jid=>{AI_HD.workerJobId=jid;}
     },prog=>{
@@ -15535,7 +15676,8 @@ async function runAiHdEnhance(){
      window.AWEngine.AdaptivePerf.recordTileTiming(wRes.ms/Math.max(0.05,(w*h)/1e6));
     }
     valid();
-    if(wRes.badTiles>wRes.tiles*0.2)throw new Error('HD 타일 '+wRes.badTiles+'/'+wRes.tiles+' 실패');
+    if(wRes.badTiles>0)console.warn('[AI_HD] Worker tile fallbacks:',wRes.badTiles+'/'+wRes.tiles,'firstError=',wRes.firstTileError);
+    if(wRes.badTiles>wRes.tiles*0.2)throw new Error('HD 타일 '+wRes.badTiles+'/'+wRes.tiles+' 실패'+(wRes.firstTileError?' ('+wRes.firstTileError+')':''));
     const outCv=cv(wRes.outW,wRes.outH),oCtx=outCv.getContext('2d');
     const outImg=new ImageData(new Uint8ClampedArray(wRes.outRGBA),wRes.outW,wRes.outH);
     oCtx.putImageData(outImg,0,0);
@@ -15545,23 +15687,34 @@ async function runAiHdEnhance(){
      pid:p.id,seq:++AI_HD.fullSeq,model:AI_HD.modelKey,scale,high:AI_HD.hiRes,canvas:outCv,
      imgData:wRes.outW*wRes.outH<=(isMob?2500000:4500000)?outImg:null,local:null,
      w:wRes.outW,h:wRes.outH,inW:w,inH:h,basedOnDenoise:!!basedOnDenoise,
-     provider:wRes.provider,worker:true,ms:+(performance.now()-tAll).toFixed(1),tiles:wRes.tiles,tileSize:wRes.tileSize,overlap:wRes.overlap,badTiles:wRes.badTiles
+     provider:wRes.provider,worker:true,ms:+(performance.now()-tAll).toFixed(1),tiles:wRes.tiles,tileSize:wRes.tileSize,overlap:wRes.overlap,badTiles:wRes.badTiles,firstTileError:wRes.firstTileError||''
     };
     AI_HD.status='ready';AI_HD.fullRunning=false;
     gradeCache.clear();panelUI();paint(true);
-    say('AI '+mCfg.label+' 완료 [Worker·'+wRes.provider.toUpperCase()+'] ('+wRes.outW+'×'+wRes.outH+'px · '+(AI_HD.fullCache.ms/1000).toFixed(1)+'초)!',3600);
+    say('AI '+mCfg.label+' 완료 [Worker·'+wRes.provider.toUpperCase()+'] ('+wRes.outW+'×'+wRes.outH+'px'+(wRes.badTiles?' · '+wRes.badTiles+'타일 원본 폴백':'')+' · '+(AI_HD.fullCache.ms/1000).toFixed(1)+'초)!',3600);
     return;
    }catch(wErr){
     AI_HD.workerJobId=0;
-    if((wErr?.message||'')==='CANCELLED')throw wErr;
-    console.warn('[AI_HD] Worker fallback to main thread:',wErr);
+    const wm=wErr?.message||'';
+    if(wm==='CANCELLED')throw wErr;
+    if(!/WORKER_UNAVAILABLE|WORKER_CRASHED/i.test(wm)){
+     console.error('[AI_HD][Worker]',wErr);
+     if(mCfg.remote&&AI_HD.proOn&&token===AI_HD.runToken){
+      AI_HD.proOn=false;AI_HD.modelKey='basic';AI_HD.modelUrl=AI_HD_MODELS.basic.url;syncAiMenuUI();
+      say('고급 HD 실패 ('+wm+') → 기본 HD로 자동 전환합니다.',4000);
+     }else{
+      throw wErr;
+     }
+    }else{
+     console.warn('[AI_HD] Worker unavailable, falling back to main thread:',wErr);
+    }
    }
   }
 
   const session=await ensureAiHdSession(token);
   valid();
   const progress={done:0,total:0};
-  const {outCv,outImg,outW,outH,total,tileSize,overlap,badTiles}=await hdPass(srcImg,w,h,session,token,isMob,progress,valid,false);
+  const {outCv,outImg,outW,outH,total,tileSize,overlap,badTiles,firstTileError}=await hdPass(srcImg,w,h,session,token,isMob,progress,valid,false);
   pendingHd={canvas:outCv};
   valid();
   // Skip destructive 4x-up-then-4x-down portraitNative when 1x/2x already ran at >=75% original resolution
@@ -15572,7 +15725,7 @@ async function runAiHdEnhance(){
   AI_HD.fullCache={
    pid:p.id,seq:++AI_HD.fullSeq,model:AI_HD.modelKey,scale,high:AI_HD.hiRes,canvas:outCv,imgData:outImg||null,local,w:outW,h:outH,inW:w,inH:h,
    basedOnDenoise:!!basedOnDenoise,
-   provider:AI_HD.provider,ms:+(performance.now()-tAll).toFixed(1),tiles:total,tileSize,overlap,badTiles
+   provider:AI_HD.provider,ms:+(performance.now()-tAll).toFixed(1),tiles:total,tileSize,overlap,badTiles,firstTileError:firstTileError||''
   };
   pendingHd=null;AI_HD.status='ready';AI_HD.fullRunning=false;
   gradeCache.clear();panelUI();paint(true);
@@ -15582,9 +15735,10 @@ async function runAiHdEnhance(){
   if(token!==AI_HD.runToken)return;
   AI_HD.fullRunning=false;
   if(emsg==='CANCELLED'||token!==AI_HD.runToken){AI_HD.status='idle';panelUI();return;}
+  console.error('[AI_HD] 최종 실패:',err);
   AI_HD.status='fallback';AI_HD.enabled=false;
   gradeCache.clear();clearBaseStageCache();paint(true);
-  AI_HD.errorReason=emsg;panelUI();say('AI HD 실행 실패 · '+emsg,3800);
+  AI_HD.errorReason=emsg;panelUI();say('AI HD 실패 · '+emsg,4800);
  }finally{
   releaseHd(pendingHd);AI_HD.inFlight=false;
  }
@@ -15750,7 +15904,9 @@ async function runAiFusion(){
   }
  }catch(e){
   if(fusionId!==AI_FUSION.seq)return;
+  console.error('[AI_FUSION] 복원 오류:',e);
   AI_FUSION.running=false;AI_FUSION.stage=0;panelUI();
+  say('AI 통합 복원 실패 · '+(e?.message||String(e)),4500);
  }
 }
 
@@ -15833,7 +15989,7 @@ function aiUnifiedPanelHtml(){
    :'');
 
  const appliedHd=hdOn?AI_HD.fullCache:null;
- const nrWarn=nrOn&&AI_NR.fullCache.badTiles?'<div class="aiNrMsg warn">디노이즈 원본 대체 '+AI_NR.fullCache.badTiles+'타일</div>':'';
+ const nrWarn=nrOn&&AI_NR.fullCache.badTiles?'<div class="aiNrMsg warn">디노이즈 원본 대체 '+AI_NR.fullCache.badTiles+'타일'+(AI_NR.fullCache.firstTileError?' ('+esc(AI_NR.fullCache.firstTileError)+')':'')+'</div>':'';
  const hdSummary=appliedHd?'<div class="aiNrMsg">적용 모델 · '+esc(AI_HD_MODELS[appliedHd.model]?.label||'HD')+(appliedHd.worker?' [Worker]':'')+' · 입력 '+appliedHd.inW+'×'+appliedHd.inH+'px → '+appliedHd.w+'×'+appliedHd.h+'px'+(appliedHd.overlap?' (Hann '+appliedHd.overlap+'px 블렌딩)':'')+(appliedHd.badTiles?' · 원본 대체 '+appliedHd.badTiles+'타일':'')+'</div>':'';
  const infoHtml=bothOn
   ?('<div class="aiNrMsg">✓ <b>융합 적용됨</b> · YCrCb 휘도 분리 합성으로 색감 변형 없이 디노이즈 + HD 복원을 적용했습니다.</div>')
@@ -16171,6 +16327,7 @@ function drawGradeHist(){
  }
  window.addEventListener('pointerup',endHistDrag,true);
  window.addEventListener('pointercancel',endHistDrag,true);
+ window.addEventListener('blur',()=>{if(_gHistDrag)endHistDrag({pointerId:_gHistDrag.id})});
  panelEl.addEventListener('dblclick',e=>{
   if(e.target?.id!=='gHistCanvas'||!photo())return;
   const r=e.target.getBoundingClientRect();
@@ -16190,7 +16347,7 @@ function gradePanel(){
  const maskModes={mosaic:'모자이크',blur:'가우시안 블러',emoji:'스티커 가림'};
  const stickers=['😊','⭐','🤍','🐾','🖤'];
  const sub=S.gradeSub||'tone';
- const aiActive=!!(p?.stageLight?.enabled||p?.faceLight?.enabled||p?.skinRetouch?.enabled||(p?.redEyes?.length)||p?.segMask);
+ const aiActive=!!(p?.stageLight?.on||(p?.faceLightMask?.canvas&&(p.faceLightAmt||0)>0)||p?.skinRetouch?.on||(p?.redEyes?.length)||p?.segMask||hasActiveFullAi(p)||hasActiveAiHd(p)||(AI_GEN_HYBRID.enabled&&AI_GEN_HYBRID.cache?.pid===p?.id));
  const privActive=!!(mCount||S.g.stripAllExif||S.g.stripGps||S.g.stripCamera||S.g.stripDate||S.g.stripExposure||S.g.stripArtist);
  const subBar='<div class="gradeSubBar" role="tablist" aria-label="보정 하위 메뉴">'+
   [['tone','색감·톤',false],['ai','AI 보정',aiActive],['priv','보호·가림',privActive]].map(([k,l,dot])=>
@@ -17111,7 +17268,7 @@ function getGradedImage(img,p){
  if(!hasColor&&!hasLut&&!masks.length&&!adjMasks.length&&!hasBokeh&&!hasRedEye&&!hasAiFull&&!hasAiHd&&!hasGenHybrid&&!hasFaceLight&&!hasStageLight&&!hasSkinRetouch&&!hasPortraitDetail)return img;
  if(_fastDrag&&img)img=getDragProxy(img);
  const baseW=img.width||img.naturalWidth,baseH=img.height||img.naturalHeight;
- const upHd=hasAiHd&&!_fastDrag&&AI_HD.fullCache.w>baseW;
+ const upHd=hasAiHd&&!_fastDrag&&AI_HD.scaleMode!=='1x'&&AI_HD.fullCache.w>baseW;
  let iw=upHd?AI_HD.fullCache.w:baseW,ih=upHd?AI_HD.fullCache.h:baseH;
  if(upHd&&!busy&&window.innerWidth<=820){
   const mCap=1600,mLong=Math.max(iw,ih);
@@ -19371,7 +19528,9 @@ async function upscaleImageForEyeAssist(srcImg){
      }
     }
     const inTensor=new TensorCtor('float32',input,[1,3,tileSize,tileSize]);
-    const outMap=await sess.run({[inName]:inTensor});
+    const eFeeds={[inName]:inTensor};
+    if(sess.inputNames&&sess.inputNames.includes('faithful')){eFeeds['faithful']=new TensorCtor('float32',new Float32Array([0.35]),[1]);}
+    const outMap=await sess.run(eFeeds);
     const outTensor=outMap[outName]||Object.values(outMap)[0];
     const od=(typeof outTensor.getData==='function')?(await outTensor.getData()):outTensor.data;
     const oCh=ch*scale,oCw=cw*scale,oCy0=cy0*scale,oCx0=cx0*scale;
@@ -19386,6 +19545,7 @@ async function upscaleImageForEyeAssist(srcImg){
      }
     }
     try{inTensor.dispose?.();}catch{}
+    try{eFeeds.faithful?.dispose?.();}catch{}
     try{outTensor.dispose?.();}catch{}
    }
   }
@@ -20246,13 +20406,10 @@ async function ensureModnetSession(){
   const res=await fetch(modUrl,{cache:'force-cache'});
   if(!res.ok)throw new Error('HTTP '+res.status);
   const bytes=new Uint8Array(await res.arrayBuffer());
-  let sess=null,pv='';
-  if(navigator.gpu){
-   try{sess=await ort.InferenceSession.create(bytes,{executionProviders:['webgpu'],graphOptimizationLevel:'all'});pv='webgpu';}catch{}
-  }
-  if(!sess){
-   sess=await ort.InferenceSession.create(bytes,{executionProviders:['wasm'],graphOptimizationLevel:'all'});pv='wasm';
-  }
+  const _apM=window.AWEngine?.AdaptivePerf?.getPolicy?.()||null;
+  const mOrder=(_apM?.mode==='lite'||!navigator.gpu)?['wasm']:['webgpu','wasm'];
+  const created=await createMainOrtSession(ort,bytes,mOrder,'MODNET');
+  const sess=created.session,pv=created.provider;
   MODNET.session=sess;MODNET.provider=pv;
   window._awSegEngine='MODNet AI ('+(pv==='webgpu'?'WebGPU':'WASM')+')';
   return sess;

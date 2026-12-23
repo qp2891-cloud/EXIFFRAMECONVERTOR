@@ -386,45 +386,49 @@
       // Warp 512x512 aligned ROI
       const roiCv = document.createElement('canvas');
       roiCv.width = 512; roiCv.height = 512;
-      const rg = roiCv.getContext('2d', { willReadFrequently: true });
-      rg.imageSmoothingEnabled = true;
-      rg.imageSmoothingQuality = 'high';
-      rg.setTransform(M.a, M.b, -M.b, M.a, M.tx, M.ty);
-      rg.drawImage(srcCanvas, 0, 0);
-      rg.setTransform(1, 0, 0, 1, 0, 0);
-      const base512RGBA = rg.getImageData(0, 0, 512, 512).data;
+      let base512RGBA, genRes;
+      try {
+        const rg = roiCv.getContext('2d', { willReadFrequently: true });
+        rg.imageSmoothingEnabled = true;
+        rg.imageSmoothingQuality = 'high';
+        rg.setTransform(M.a, M.b, -M.b, M.a, M.tx, M.ty);
+        rg.drawImage(srcCanvas, 0, 0);
+        rg.setTransform(1, 0, 0, 1, 0, 0);
+        base512RGBA = rg.getImageData(0, 0, 512, 512).data;
 
-      let genRes;
-      if (useLocal) {
-        genRes = await restoreFaceViaLocalBackend(roiCv, {
-          model: o.localModelKey || 'rfpp_int8w',
-          twoStageSr: useTwoStage
-        }, o.localBackendUrl);
-      } else {
-        if (!AW.AiClient?.canUseWorker?.()) throw new Error('브라우저 Web Worker를 사용할 수 없습니다.');
-        const mUrl = o.modelUrl || './ai-models/optional/restoreformer_pp_int8w.onnx';
-        const wRes = await AW.AiClient.runTiled({
-          modelKey: 'restoreformer-pp-opt',
-          modelUrl: mUrl,
-          scale: 1,
-          fixedHW: 512,
-          alignTo: 16,
-          heavy: true,
-          inputRange: [-1, 1],
-          isMob: false,
-          srcW: 512,
-          srcH: 512,
-          srcRGBA: base512RGBA
-        }, o.onProgress);
-        genRes = {
-          rgba: new Uint8ClampedArray(wRes.outRGBA),
-          outSize: 512,
-          provider: wRes.provider,
-          activeEp: wRes.provider,
-          twoStageSr: false,
-          ms: wRes.ms,
-          model: 'restoreformer_pp'
-        };
+        if (useLocal) {
+          genRes = await restoreFaceViaLocalBackend(roiCv, {
+            model: o.localModelKey || 'rfpp_int8w',
+            twoStageSr: useTwoStage
+          }, o.localBackendUrl);
+        } else {
+          if (!AW.AiClient?.canUseWorker?.()) throw new Error('브라우저 Web Worker를 사용할 수 없습니다.');
+          const mUrl = o.modelUrl || './ai-models/optional/restoreformer_pp_int8w.onnx';
+          const wRes = await AW.AiClient.runTiled({
+            modelKey: 'restoreformer-pp-opt',
+            modelUrl: mUrl,
+            scale: 1,
+            fixedHW: 512,
+            alignTo: 16,
+            heavy: true,
+            inputRange: [-1, 1],
+            isMob: false,
+            srcW: 512,
+            srcH: 512,
+            srcRGBA: base512RGBA
+          }, o.onProgress);
+          genRes = {
+            rgba: new Uint8ClampedArray(wRes.outRGBA),
+            outSize: 512,
+            provider: wRes.provider,
+            activeEp: wRes.provider,
+            twoStageSr: false,
+            ms: wRes.ms,
+            model: 'restoreformer_pp'
+          };
+        }
+      } finally {
+        try { roiCv.width = roiCv.height = 1; } catch {}
       }
 
       // If local backend returned 1024x1024 (two-stage SR), sample native base at 1024x1024 for crisp fusion!
@@ -434,14 +438,17 @@
         const sc = outSz / 512;
         const hiCv = document.createElement('canvas');
         hiCv.width = outSz; hiCv.height = outSz;
-        const hg = hiCv.getContext('2d', { willReadFrequently: true });
-        hg.imageSmoothingEnabled = true;
-        hg.imageSmoothingQuality = 'high';
-        hg.setTransform(M.a * sc, M.b * sc, -M.b * sc, M.a * sc, M.tx * sc, M.ty * sc);
-        hg.drawImage(srcCanvas, 0, 0);
-        hg.setTransform(1, 0, 0, 1, 0, 0);
-        baseForFusion = hg.getImageData(0, 0, outSz, outSz).data;
-        hiCv.width = hiCv.height = 1;
+        try {
+          const hg = hiCv.getContext('2d', { willReadFrequently: true });
+          hg.imageSmoothingEnabled = true;
+          hg.imageSmoothingQuality = 'high';
+          hg.setTransform(M.a * sc, M.b * sc, -M.b * sc, M.a * sc, M.tx * sc, M.ty * sc);
+          hg.drawImage(srcCanvas, 0, 0);
+          hg.setTransform(1, 0, 0, 1, 0, 0);
+          baseForFusion = hg.getImageData(0, 0, outSz, outSz).data;
+        } finally {
+          try { hiCv.width = hiCv.height = 1; } catch {}
+        }
       }
 
       rawFaces.push({
@@ -462,7 +469,6 @@
           licenseWarning: genRes.licenseWarning || ''
         }
       });
-      roiCv.width = roiCv.height = 1;
     }
 
     const fused = o.returnFullCanvas === false
