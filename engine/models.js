@@ -180,7 +180,7 @@
       url: '/r2-models/lama_fp16.onnx',
       sizeMB: 102,
       license: 'Apache-2.0',
-      author: 'Roman Suvorov et al. (Samsung AI / SAIC-MDAL)',
+      author: 'Roman Suvorov et al. (Samsung AI) / g-ronimo/lama ONNX export',
       commercialSafe: true,
       attributionRequired: true,
       inputRange: [0, 1],
@@ -191,7 +191,7 @@
       forceProvider: null,
       defaultBundled: false,
       optionalDownload: true,
-      desc: '512×512 ROI 인페인팅으로 잡티·잔머리·큰 오브젝트를 자연스럽게 제거 (R2 선택 다운로드)'
+      desc: '512×512 4채널 FP16 ROI 인페인팅(FFT matmul 최적화)으로 잡티·잔머리·오브젝트를 자연스럽게 제거 (R2 선택 다운로드)'
     }
   };
 

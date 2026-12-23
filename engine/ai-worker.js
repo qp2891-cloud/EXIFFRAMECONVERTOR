@@ -625,6 +625,15 @@ function _f32ToF16Arr(f32) {
   return out;
 }
 
+function _f16ToF32(h) {
+  const s = (h & 0x8000) >> 15;
+  const e = (h & 0x7c00) >> 10;
+  const f = h & 0x03ff;
+  if (e === 0) return (s ? -1 : 1) * Math.pow(2, -14) * (f / 1024);
+  if (e === 0x1f) return f ? NaN : ((s ? -1 : 1) * Infinity);
+  return (s ? -1 : 1) * Math.pow(2, e - 15) * (1 + f / 1024);
+}
+
 async function runInpaintInference(msg) {
   const {
     jobId, modelKey, modelUrl, baseHref, size,
@@ -644,84 +653,149 @@ async function runInpaintInference(msg) {
   let currentProvider = '';
   let imgTensor = null, maskTensor = null, outMap = null;
   try {
-    const rec = await ensureSession(modelKey || 'lama-inpaint', modelUrl, baseHref, forceProvider || null, jobId, null, !!preferWasm);
+    let rec = await ensureSession(modelKey || 'lama-inpaint', modelUrl, baseHref, forceProvider || null, jobId, null, !!preferWasm);
     if (_cancelledTokens.has(jobId)) {
       _cancelledTokens.delete(jobId);
       self.postMessage({ type: 'cancelled', jobId });
       return;
     }
-    const { session, provider } = rec;
+    let { session, provider } = rec;
     currentProvider = provider;
     currentStage = 'inpaint_infer';
     const ort = _ort;
 
-    const names = session.inputNames || [];
-    const imgName = names.find(k => /img|image/i.test(k)) || names[0] || 'image';
-    const maskName = names.find(k => /mask/i.test(k)) || names[1] || 'mask';
-    const outName = session.outputNames?.[0] || 'output';
+    const rgba = new Uint8ClampedArray(imageRGBA);
+    const mask = new Uint8Array(maskAlpha);
 
-    const metaFor = (name) => {
+    const metaFor = (sess, name) => {
       try {
-        const md = session.inputMetadata;
+        const md = sess.inputMetadata;
         if (Array.isArray(md)) return md.find(m => m && m.name === name) || null;
         if (md && typeof md === 'object') return md[name] || null;
       } catch {}
       return null;
     };
-    const isFp16 = (name) => {
-      const m = metaFor(name);
+    const isFp16 = (sess, name) => {
+      const m = metaFor(sess, name);
       const t = String(m?.type || '').toLowerCase();
       return t.includes('float16') || t === 'fp16';
     };
 
-    const rgba = new Uint8ClampedArray(imageRGBA);
-    const mask = new Uint8Array(maskAlpha);
-    const imgF32 = new Float32Array(3 * plane);
-    const maskF32 = new Float32Array(plane);
-
-    for (let i = 0; i < plane; i++) {
-      const m = mask[i] > 127 ? 1 : 0;
-      maskF32[i] = m;
-      const si = i * 4;
-      if (m) {
-        imgF32[i] = 0;
-        imgF32[plane + i] = 0;
-        imgF32[2 * plane + i] = 0;
+    const buildFeeds = (sess) => {
+      const names = sess.inputNames || [];
+      const outName = sess.outputNames?.[0] || 'output';
+      let tImg = null, tMask = null, feeds = {};
+      if (names.length === 1) {
+        // Single 4-channel tensor [1, 4, sz, sz] (e.g., g-ronimo/lama lama_512_fp16.onnx)
+        const inName = names[0] || 'input';
+        const inF32 = new Float32Array(4 * plane);
+        for (let i = 0; i < plane; i++) {
+          const m = mask[i] > 127 ? 1 : 0;
+          const si = i * 4;
+          if (m) {
+            inF32[i] = 0;
+            inF32[plane + i] = 0;
+            inF32[2 * plane + i] = 0;
+          } else {
+            inF32[i] = rgba[si] / 255;
+            inF32[plane + i] = rgba[si + 1] / 255;
+            inF32[2 * plane + i] = rgba[si + 2] / 255;
+          }
+          inF32[3 * plane + i] = m;
+        }
+        tImg = isFp16(sess, inName)
+          ? new ort.Tensor('float16', _f32ToF16Arr(inF32), [1, 4, sz, sz])
+          : new ort.Tensor('float32', inF32, [1, 4, sz, sz]);
+        feeds = { [inName]: tImg };
       } else {
-        imgF32[i] = rgba[si] / 255;
-        imgF32[plane + i] = rgba[si + 1] / 255;
-        imgF32[2 * plane + i] = rgba[si + 2] / 255;
+        // Dual-input model (image [1, 3, sz, sz] + mask [1, 1, sz, sz])
+        const imgName = names.find(k => /img|image/i.test(k)) || names[0] || 'image';
+        const maskName = names.find(k => /mask/i.test(k)) || names[1] || 'mask';
+        const imgF32 = new Float32Array(3 * plane);
+        const maskF32 = new Float32Array(plane);
+        for (let i = 0; i < plane; i++) {
+          const m = mask[i] > 127 ? 1 : 0;
+          maskF32[i] = m;
+          const si = i * 4;
+          if (m) {
+            imgF32[i] = 0;
+            imgF32[plane + i] = 0;
+            imgF32[2 * plane + i] = 0;
+          } else {
+            imgF32[i] = rgba[si] / 255;
+            imgF32[plane + i] = rgba[si + 1] / 255;
+            imgF32[2 * plane + i] = rgba[si + 2] / 255;
+          }
+        }
+        tImg = isFp16(sess, imgName)
+          ? new ort.Tensor('float16', _f32ToF16Arr(imgF32), [1, 3, sz, sz])
+          : new ort.Tensor('float32', imgF32, [1, 3, sz, sz]);
+        tMask = isFp16(sess, maskName)
+          ? new ort.Tensor('float16', _f32ToF16Arr(maskF32), [1, 1, sz, sz])
+          : new ort.Tensor('float32', maskF32, [1, 1, sz, sz]);
+        feeds = { [imgName]: tImg, [maskName]: tMask };
+      }
+      return { feeds, outName, tImg, tMask };
+    };
+
+    const runOnce = async (sess) => {
+      const built = buildFeeds(sess);
+      imgTensor = built.tImg;
+      maskTensor = built.tMask;
+      const om = await sess.run(built.feeds);
+      const outTensor = om[built.outName] || om[Object.keys(om)[0]];
+      const oData = (typeof outTensor?.getData === 'function') ? await outTensor.getData() : outTensor?.data;
+      return { om, outTensor, oData };
+    };
+
+    self.postMessage({ type: 'progress', jobId, stage: 'infer', done: 0, total: 1, pct: 35, provider });
+    let outTensor = null, oData = null;
+    try {
+      const r1 = await runOnce(session);
+      outMap = r1.om; outTensor = r1.outTensor; oData = r1.oData;
+    } catch (runErr) {
+      if (provider === 'webgpu' && !forceProvider) {
+        self.postMessage({ type: 'log', level: 'warn', msg: 'LaMa WebGPU 오류 감지 → WASM 폴백 전환: ' + (runErr?.message || String(runErr)) });
+        try { imgTensor?.dispose?.(); } catch {}
+        try { maskTensor?.dispose?.(); } catch {}
+        imgTensor = null; maskTensor = null;
+        if (outMap) {
+          try { for (const k of Object.keys(outMap)) outMap[k]?.dispose?.(); } catch {}
+          outMap = null;
+        }
+        rec = await ensureSession(modelKey || 'lama-inpaint', modelUrl, baseHref, 'wasm', jobId, null, true);
+        session = rec.session;
+        provider = rec.provider;
+        currentProvider = provider;
+        self.postMessage({ type: 'progress', jobId, stage: 'infer', done: 0, total: 1, pct: 45, provider });
+        const r2 = await runOnce(session);
+        outMap = r2.om; outTensor = r2.outTensor; oData = r2.oData;
+      } else {
+        throw runErr;
       }
     }
 
-    imgTensor = isFp16(imgName)
-      ? new ort.Tensor('float16', _f32ToF16Arr(imgF32), [1, 3, sz, sz])
-      : new ort.Tensor('float32', imgF32, [1, 3, sz, sz]);
-    maskTensor = isFp16(maskName)
-      ? new ort.Tensor('float16', _f32ToF16Arr(maskF32), [1, 1, sz, sz])
-      : new ort.Tensor('float32', maskF32, [1, 1, sz, sz]);
-
-    self.postMessage({ type: 'progress', jobId, stage: 'infer', done: 0, total: 1, pct: 35, provider });
-    outMap = await session.run({ [imgName]: imgTensor, [maskName]: maskTensor });
-    const outTensor = outMap[outName] || outMap[Object.keys(outMap)[0]];
-    const oData = outTensor?.data;
     if (!oData || oData.length < 3 * plane) {
       throw new Error('인페인팅 출력 텐서 형식이 올바르지 않습니다.');
     }
 
+    const outType = String(outTensor?.type || '').toLowerCase();
+    const outIsU16Fp16 = (outType.includes('float16') || outType === 'fp16') && (oData instanceof Uint16Array);
+    const readOut = outIsU16Fp16 ? (idx) => _f16ToF32(oData[idx]) : (idx) => Number(oData[idx]);
+
     let maxVal = 0;
     const step = Math.max(1, Math.floor(plane / 512));
     for (let i = 0; i < plane; i += step) {
-      const v = Number(oData[i]);
+      const v = readOut(i);
       if (Number.isFinite(v) && v > maxVal) maxVal = v;
     }
     const scaleOut = maxVal > 2.0 ? 1 : 255;
     const outRGBA = new Uint8ClampedArray(plane * 4);
     for (let i = 0; i < plane; i++) {
       const di = i * 4;
-      const r = Number(oData[i]) * scaleOut;
-      const g = Number(oData[plane + i]) * scaleOut;
-      const b = Number(oData[2 * plane + i]) * scaleOut;
+      const r = readOut(i) * scaleOut;
+      const g = readOut(plane + i) * scaleOut;
+      const b = readOut(2 * plane + i) * scaleOut;
       outRGBA[di] = Number.isFinite(r) ? clamp(Math.round(r), 0, 255) : rgba[di];
       outRGBA[di + 1] = Number.isFinite(g) ? clamp(Math.round(g), 0, 255) : rgba[di + 1];
       outRGBA[di + 2] = Number.isFinite(b) ? clamp(Math.round(b), 0, 255) : rgba[di + 2];
