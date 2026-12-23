@@ -1,0 +1,319 @@
+{
+  "schema_version": "1.0.0",
+  "style_name": "my_style_full40",
+  "profile": "full40",
+  "compatible_app": "aperture-world-portrait-hd",
+  "model": {
+    "file": "style_model.onnx",
+    "opset": 17,
+    "dtype": "float32",
+    "size_bytes": 65695,
+    "sha256": "e45dfa891701f28d8a5b88659234abdf818089fc55cf225634ebbac06e05e917"
+  },
+  "input": {
+    "name": "features",
+    "feature_spec": "aw_160x120_v1",
+    "resize": {
+      "width": 160,
+      "height": 120,
+      "mode": "stretch_bilinear"
+    },
+    "shape": [
+      1,
+      68
+    ],
+    "normalization_embedded": true,
+    "feature_names": [
+      "p5",
+      "p50",
+      "p95",
+      "dr",
+      "dark_pct",
+      "bright_pct",
+      "avg_sat",
+      "rb_bias",
+      "gm_bias",
+      "p1",
+      "p10",
+      "p25",
+      "p75",
+      "p90",
+      "mean_y",
+      "std_y",
+      "hist16_00",
+      "hist16_01",
+      "hist16_02",
+      "hist16_03",
+      "hist16_04",
+      "hist16_05",
+      "hist16_06",
+      "hist16_07",
+      "hist16_08",
+      "hist16_09",
+      "hist16_10",
+      "hist16_11",
+      "hist16_12",
+      "hist16_13",
+      "hist16_14",
+      "hist16_15",
+      "shad_pct",
+      "shad_rb_bias",
+      "shad_gm_bias",
+      "mid_pct",
+      "mid_rb_bias",
+      "mid_gm_bias",
+      "high_pct",
+      "high_rb_bias",
+      "high_gm_bias",
+      "sat_p25",
+      "sat_p50",
+      "sat_p90",
+      "skin_pct",
+      "skin_mean_y",
+      "skin_rb_bias",
+      "skin_avg_sat",
+      "hsl_share_red",
+      "hsl_share_orange",
+      "hsl_share_yellow",
+      "hsl_share_green",
+      "hsl_share_aqua",
+      "hsl_share_blue",
+      "hsl_share_purple",
+      "hsl_share_magenta",
+      "hsl_sat_red",
+      "hsl_sat_orange",
+      "hsl_sat_yellow",
+      "hsl_sat_green",
+      "hsl_sat_aqua",
+      "hsl_sat_blue",
+      "hsl_sat_purple",
+      "hsl_sat_magenta",
+      "edge_center_luma_ratio",
+      "edge_center_sat_ratio",
+      "local_contrast",
+      "edge_energy"
+    ]
+  },
+  "output": {
+    "name": "sliders",
+    "mode": "direct",
+    "shape": [
+      1,
+      40
+    ],
+    "keys": [
+      "exp",
+      "con",
+      "high",
+      "shad",
+      "white",
+      "black",
+      "temp",
+      "tint",
+      "vib",
+      "sat",
+      "clarity",
+      "sharp",
+      "vig",
+      "hsl_h_red",
+      "hsl_h_orange",
+      "hsl_h_yellow",
+      "hsl_h_green",
+      "hsl_h_aqua",
+      "hsl_h_blue",
+      "hsl_h_purple",
+      "hsl_h_magenta",
+      "hsl_s_red",
+      "hsl_s_orange",
+      "hsl_s_yellow",
+      "hsl_s_green",
+      "hsl_s_aqua",
+      "hsl_s_blue",
+      "hsl_s_purple",
+      "hsl_s_magenta",
+      "hsl_l_red",
+      "hsl_l_orange",
+      "hsl_l_yellow",
+      "hsl_l_green",
+      "hsl_l_aqua",
+      "hsl_l_blue",
+      "hsl_l_purple",
+      "hsl_l_magenta",
+      "curve_hl",
+      "curve_lt",
+      "curve_dk"
+    ],
+    "ranges": {
+      "exp": [
+        -100.0,
+        100.0
+      ],
+      "con": [
+        -100.0,
+        100.0
+      ],
+      "high": [
+        -100.0,
+        100.0
+      ],
+      "shad": [
+        -100.0,
+        100.0
+      ],
+      "white": [
+        -100.0,
+        100.0
+      ],
+      "black": [
+        -100.0,
+        100.0
+      ],
+      "temp": [
+        -100.0,
+        100.0
+      ],
+      "tint": [
+        -100.0,
+        100.0
+      ],
+      "vib": [
+        -100.0,
+        100.0
+      ],
+      "sat": [
+        -100.0,
+        100.0
+      ],
+      "clarity": [
+        -100.0,
+        100.0
+      ],
+      "sharp": [
+        0.0,
+        100.0
+      ],
+      "vig": [
+        -100.0,
+        100.0
+      ],
+      "hsl_h_red": [
+        -100.0,
+        100.0
+      ],
+      "hsl_h_orange": [
+        -100.0,
+        100.0
+      ],
+      "hsl_h_yellow": [
+        -100.0,
+        100.0
+      ],
+      "hsl_h_green": [
+        -100.0,
+        100.0
+      ],
+      "hsl_h_aqua": [
+        -100.0,
+        100.0
+      ],
+      "hsl_h_blue": [
+        -100.0,
+        100.0
+      ],
+      "hsl_h_purple": [
+        -100.0,
+        100.0
+      ],
+      "hsl_h_magenta": [
+        -100.0,
+        100.0
+      ],
+      "hsl_s_red": [
+        -100.0,
+        100.0
+      ],
+      "hsl_s_orange": [
+        -100.0,
+        100.0
+      ],
+      "hsl_s_yellow": [
+        -100.0,
+        100.0
+      ],
+      "hsl_s_green": [
+        -100.0,
+        100.0
+      ],
+      "hsl_s_aqua": [
+        -100.0,
+        100.0
+      ],
+      "hsl_s_blue": [
+        -100.0,
+        100.0
+      ],
+      "hsl_s_purple": [
+        -100.0,
+        100.0
+      ],
+      "hsl_s_magenta": [
+        -100.0,
+        100.0
+      ],
+      "hsl_l_red": [
+        -100.0,
+        100.0
+      ],
+      "hsl_l_orange": [
+        -100.0,
+        100.0
+      ],
+      "hsl_l_yellow": [
+        -100.0,
+        100.0
+      ],
+      "hsl_l_green": [
+        -100.0,
+        100.0
+      ],
+      "hsl_l_aqua": [
+        -100.0,
+        100.0
+      ],
+      "hsl_l_blue": [
+        -100.0,
+        100.0
+      ],
+      "hsl_l_purple": [
+        -100.0,
+        100.0
+      ],
+      "hsl_l_magenta": [
+        -100.0,
+        100.0
+      ],
+      "curve_hl": [
+        -100.0,
+        100.0
+      ],
+      "curve_lt": [
+        -100.0,
+        100.0
+      ],
+      "curve_dk": [
+        -100.0,
+        100.0
+      ]
+    },
+    "vig_sign_convention": "negative_darkens_positive_brightens"
+  },
+  "training_stats": {
+    "paired_count": 67,
+    "reference_only_count": 28,
+    "golden_feature_max_err": 0.0,
+    "golden_parity_mae_u8": 0.0,
+    "val_slider_mae": 22.8404,
+    "val_render_psnr_db": 22.25,
+    "preference_rounds": 0
+  }
+}

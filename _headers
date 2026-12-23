@@ -20,3 +20,8 @@
 /engine/*
   Cross-Origin-Resource-Policy: same-origin
   Cache-Control: no-cache, must-revalidate
+
+/models/*
+  Cross-Origin-Resource-Policy: same-origin
+  Cache-Control: no-cache, must-revalidate
+

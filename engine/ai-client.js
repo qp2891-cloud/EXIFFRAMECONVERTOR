@@ -227,10 +227,58 @@
     });
   }
 
+  function runVector(params) {
+    const w = ensureWorker();
+    if (!w) return Promise.reject(new Error('WORKER_UNAVAILABLE'));
+    const jobId = ++_seq;
+    const raw = params && params.inputData;
+    const f32 = raw instanceof Float32Array ? raw : new Float32Array(raw || 0);
+    const inputCopy = f32.buffer.slice(f32.byteOffset, f32.byteOffset + f32.byteLength);
+    const absModelUrl = /^https?:\/\//i.test(params.modelUrl)
+      ? params.modelUrl
+      : new URL(params.modelUrl, location.href).href;
+    const timeoutMs = Math.max(100, Number(params.timeoutMs) || 4000);
+
+    const payload = {
+      type: 'runVector',
+      jobId,
+      modelKey: params.modelKey || 'policy-model',
+      modelUrl: absModelUrl,
+      baseHref: new URL('./engine/ai-worker.js', location.href).href,
+      inputName: params.inputName || '',
+      inputShape: Array.isArray(params.inputShape) ? params.inputShape.slice() : [1, f32.length],
+      inputData: inputCopy,
+      outputName: params.outputName || ''
+    };
+
+    return new Promise((resolve, reject) => {
+      let timer = null;
+      const cleanup = () => { if (timer) { clearTimeout(timer); timer = null; } };
+      _jobs.set(jobId, {
+        resolve: msg => { cleanup(); resolve(msg); },
+        reject: err => { cleanup(); reject(err); }
+      });
+      timer = setTimeout(() => {
+        if (_jobs.has(jobId)) {
+          _jobs.delete(jobId);
+          reject(new Error('TIMEOUT'));
+        }
+      }, timeoutMs);
+      try {
+        w.postMessage(payload, [inputCopy]);
+      } catch (e) {
+        cleanup();
+        _jobs.delete(jobId);
+        reject(e);
+      }
+    });
+  }
+
   AW.AiClient = {
     canUseWorker,
     runTiled,
     runInpaint,
+    runVector,
     cancel,
     release,
     configure,
