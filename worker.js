@@ -1,11 +1,22 @@
-// Cloudflare Worker for Aperture World v1.9.1
+// Cloudflare Worker for Aperture World v2.0.3
 // Static Assets + Free D1 Anonymous Analytics (+ Retouch Param Averages) + Fast R2 ONNX Model Delivery
 
 const ALLOWED_R2_MODELS = new Set([
   'model_quantized.onnx',
   'photo-x4.onnx',
   'realesrgan_x4plus.onnx',
-  'lama_fp16.onnx'
+  'lama_fp16.onnx',
+  'optional/restoreformer_pp_int8w.onnx'
+]);
+
+// Optional large ONNX models hosted in R2 under /ai-models/<key> (excluded from Static Assets 25 MiB limit)
+const ALLOWED_AI_R2_MODELS = new Set([
+  'optional/restoreformer_pp_int8w.onnx',
+  'optional/restoreformer_pp_fp16w.onnx',
+  'optional/realesrgan_x4plus_fp16.onnx',
+  'optional/fbcnn_color.onnx',
+  'optional/nafnet_fp16.onnx',
+  'optional/scunet_c25_fp16.onnx'
 ]);
 
 const TRACK_BOT_UA_RE = /(HeadlessChrome|Playwright|Puppeteer|Selenium|PhantomJS|WebDriver|\bbot\b|bot\/|crawler|spider|slurp|curl|wget|python|aiohttp|httpx|axios|node-fetch|undici|postman|insomnia|lighthouse|pagespeed|gtmetrix|pingdom|uptimerobot)/i;
@@ -20,31 +31,156 @@ function getKstDay() {
   return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
 }
 
+function normalizeModelKey(rawPath) {
+  let decoded;
+  try {
+    decoded = decodeURIComponent(rawPath);
+  } catch {
+    return null;
+  }
+  if (!decoded || decoded.startsWith('/') || decoded.includes('\\') || decoded.includes('..')) {
+    return null;
+  }
+  return decoded;
+}
+
+function applyModelCorsHeaders(headers) {
+  headers.set('Access-Control-Allow-Origin', '*');
+  headers.set('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
+  headers.set('Access-Control-Allow-Headers', 'Range, If-None-Match, If-Modified-Since, Content-Type');
+  headers.set('Access-Control-Expose-Headers', 'Accept-Ranges, Content-Length, Content-Range, ETag, Content-Type, Cache-Control');
+  headers.set('Access-Control-Max-Age', '86400');
+  headers.set('Cross-Origin-Resource-Policy', 'cross-origin');
+}
+
+function parseSingleByteRange(rangeHeader, totalSize) {
+  if (!rangeHeader || typeof totalSize !== 'number' || totalSize <= 0) return null;
+  const m = /^bytes=(\d*)-(\d*)$/i.exec(rangeHeader.trim());
+  if (!m) return { invalid: true };
+  const startStr = m[1];
+  const endStr = m[2];
+  if (!startStr && !endStr) return { invalid: true };
+
+  let start, end;
+  if (!startStr) {
+    const suffix = parseInt(endStr, 10);
+    if (!Number.isFinite(suffix) || suffix <= 0) return { invalid: true };
+    start = Math.max(0, totalSize - suffix);
+    end = totalSize - 1;
+  } else {
+    start = parseInt(startStr, 10);
+    end = endStr ? parseInt(endStr, 10) : totalSize - 1;
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || start > end) {
+      return { invalid: true };
+    }
+    if (start >= totalSize) return { unsatisfiable: true };
+    if (end >= totalSize) end = totalSize - 1;
+  }
+  return { start, end, length: end - start + 1 };
+}
+
+function matchesIfNoneMatch(ifNoneMatch, etag) {
+  if (!ifNoneMatch || !etag) return false;
+  if (ifNoneMatch.trim() === '*') return true;
+  const norm = s => s.trim().replace(/^W\//i, '').replace(/^"|"$/g, '');
+  const target = norm(etag);
+  return ifNoneMatch.split(',').some(part => norm(part) === target);
+}
+
+async function serveR2Model(request, env, key) {
+  const headers = new Headers();
+  applyModelCorsHeaders(headers);
+
+  if (request.method === 'OPTIONS') {
+    return new Response(null, { status: 204, headers });
+  }
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    headers.set('Allow', 'GET, HEAD, OPTIONS');
+    return new Response('Method Not Allowed', { status: 405, headers });
+  }
+  if (!env.MODELS) {
+    return new Response('R2 binding MODELS not configured', { status: 503, headers });
+  }
+
+  const rangeHeader = request.method === 'GET' ? request.headers.get('Range') : null;
+  const ifNoneMatch = request.headers.get('If-None-Match');
+
+  let obj = null;
+  let totalSize = null;
+  let parsedRange = null;
+
+  if (rangeHeader) {
+    const headObj = await env.MODELS.head(key);
+    if (!headObj) {
+      return new Response('Model object not found in R2', { status: 404, headers });
+    }
+    totalSize = headObj.size;
+    parsedRange = parseSingleByteRange(rangeHeader, totalSize);
+    if (parsedRange?.invalid || parsedRange?.unsatisfiable) {
+      headers.set('Content-Range', `bytes */${totalSize}`);
+      headers.set('Accept-Ranges', 'bytes');
+      return new Response('Range Not Satisfiable', { status: 416, headers });
+    }
+    obj = await env.MODELS.get(key, {
+      range: { offset: parsedRange.start, length: parsedRange.length }
+    });
+  } else {
+    obj = request.method === 'HEAD' ? await env.MODELS.head(key) : await env.MODELS.get(key);
+    if (obj) totalSize = obj.size;
+  }
+
+  if (!obj) {
+    return new Response('Model object not found in R2', { status: 404, headers });
+  }
+
+  const etag = obj.httpEtag || (obj.etag ? `"${obj.etag}"` : null);
+  headers.set('Accept-Ranges', 'bytes');
+  headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+  headers.set('X-Content-Type-Options', 'nosniff');
+  if (etag) headers.set('ETag', etag);
+
+  if (!rangeHeader && matchesIfNoneMatch(ifNoneMatch, etag)) {
+    if (obj.body && typeof obj.body.cancel === 'function') {
+      try { await obj.body.cancel(); } catch {}
+    }
+    return new Response(null, { status: 304, headers });
+  }
+
+  headers.set('Content-Type', obj.httpMetadata?.contentType || 'application/octet-stream');
+
+  if (parsedRange) {
+    headers.set('Content-Range', `bytes ${parsedRange.start}-${parsedRange.end}/${totalSize}`);
+    headers.set('Content-Length', String(parsedRange.length));
+    return new Response(obj.body, { status: 206, headers });
+  }
+
+  if (typeof totalSize === 'number') {
+    headers.set('Content-Length', String(totalSize));
+  }
+  return new Response(request.method === 'HEAD' ? null : obj.body, { status: 200, headers });
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
-    // 1. Fast zero-egress R2 ONNX model delivery
-    if (url.pathname.startsWith('/r2-models/') && (request.method === 'GET' || request.method === 'HEAD')) {
-      const name = url.pathname.slice('/r2-models/'.length);
-      if (!ALLOWED_R2_MODELS.has(name)) {
-        return new Response('Model not found', { status: 404 });
+    // 1. Fast zero-egress R2 ONNX model delivery (/r2-models/*)
+    if (url.pathname.startsWith('/r2-models/')) {
+      const name = normalizeModelKey(url.pathname.slice('/r2-models/'.length));
+      if (!name || !ALLOWED_R2_MODELS.has(name)) {
+        const headers = new Headers();
+        applyModelCorsHeaders(headers);
+        return new Response('Model not found', { status: 404, headers });
       }
-      if (!env.MODELS) {
-        return new Response('R2 binding MODELS not configured', { status: 503 });
+      return serveR2Model(request, env, name);
+    }
+
+    // 1b. R2 proxy for optional large ONNX models under /ai-models/ (e.g. optional/restoreformer_pp_int8w.onnx)
+    if (url.pathname.startsWith('/ai-models/')) {
+      const rel = normalizeModelKey(url.pathname.slice('/ai-models/'.length));
+      if (rel && ALLOWED_AI_R2_MODELS.has(rel)) {
+        return serveR2Model(request, env, rel);
       }
-      const obj = request.method === 'HEAD' ? await env.MODELS.head(name) : await env.MODELS.get(name);
-      if (!obj) {
-        return new Response('Model object not found in R2', { status: 404 });
-      }
-      const headers = new Headers();
-      headers.set('Content-Type', 'application/octet-stream');
-      if (typeof obj.size === 'number') headers.set('Content-Length', String(obj.size));
-      if (obj.httpEtag) headers.set('ETag', obj.httpEtag);
-      headers.set('Cache-Control', 'public, max-age=31536000, immutable');
-      headers.set('Cross-Origin-Resource-Policy', 'same-origin');
-      headers.set('X-Content-Type-Options', 'nosniff');
-      return new Response(request.method === 'HEAD' ? null : obj.body, { status: 200, headers });
     }
 
     // 2. Anonymous usage event collection
