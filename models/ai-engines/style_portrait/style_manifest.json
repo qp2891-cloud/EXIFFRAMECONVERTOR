@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0.0",
-  "style_name": "my_style_full40",
+  "style_name": "my_portrait_style",
   "profile": "full40",
   "compatible_app": "aperture-world-portrait-hd",
   "model": {
@@ -8,7 +8,7 @@
     "opset": 17,
     "dtype": "float32",
     "size_bytes": 65695,
-    "sha256": "e45dfa891701f28d8a5b88659234abdf818089fc55cf225634ebbac06e05e917"
+    "sha256": "b4cff0ead44a0864e6fda0ab6ed0c83fce2a280ac8947be6a4efc8cbdf6ce3b6"
   },
   "input": {
     "name": "features",
@@ -308,12 +308,12 @@
     "vig_sign_convention": "negative_darkens_positive_brightens"
   },
   "training_stats": {
-    "paired_count": 67,
-    "reference_only_count": 28,
+    "paired_count": 91,
+    "reference_only_count": 649,
     "golden_feature_max_err": 0.0,
     "golden_parity_mae_u8": 0.0,
-    "val_slider_mae": 22.8404,
-    "val_render_psnr_db": 22.25,
-    "preference_rounds": 0
+    "val_slider_mae": 9.292,
+    "val_render_psnr_db": 26.7,
+    "preference_rounds": 6
   }
 }

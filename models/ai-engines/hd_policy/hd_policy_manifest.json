@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0.0",
   "track": "hd_policy",
-  "policy_name": "my_hd_policy_full15",
+  "policy_name": "my_hd_policy",
   "profile": "hd_full15",
   "compatible_app": "aperture-world-portrait-hd",
   "model": {
@@ -9,7 +9,7 @@
     "opset": 17,
     "dtype": "float32",
     "size_bytes": 50549,
-    "sha256": "bca0a7671143de17e213c8f28ce25c60cafa6e0e4b4d3d7af7e3e878b6e4611f"
+    "sha256": "98faa352e82c4696e93b665c4fa35033771ef692a16f4e8599c7b92abcfc54aa"
   },
   "input": {
     "name": "hd_features",
@@ -168,9 +168,9 @@
     }
   },
   "training_stats": {
-    "paired_count": 67,
-    "prior_count": 28,
-    "val_mae": 3.8213,
+    "paired_count": 91,
+    "prior_count": 691,
+    "val_mae": 1.9329,
     "golden_hd_feature_max_err": 0.0,
     "preference_rounds": 0
   }

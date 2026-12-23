@@ -331,10 +331,11 @@ def main() -> int:
 
             rec("[4/5] '자연 피부결 (반전 하이패스)' Toggle Zero Overflow (Desktop 1440 & Mobile 390)", bool(r4_desk["ok"] and r4_mob["ok"]), json.dumps({"desk": r4_desk, "mob": r4_mob}))
             real_con = [e for e in con_err if "favicon" not in e.lower()]
+            expected_build = json.loads((APP_DIR / "version.json").read_text(encoding="utf-8")).get("build")
             rec(
-                "[5/5] Build Sync (20261223i) & 0 JS/Console Errors across Desktop & Mobile",
-                bool(r4_mob.get("build") == "20261223i" and not r4_mob.get("mismatch") and not js_err and not real_con),
-                json.dumps({"build": r4_mob.get("build"), "mismatch": r4_mob.get("mismatch"), "jsErr": js_err, "conErr": real_con})
+                f"[5/5] Build Sync ({expected_build}) & 0 JS/Console Errors across Desktop & Mobile",
+                bool(r4_mob.get("build") == expected_build and not r4_mob.get("mismatch") and not js_err and not real_con),
+                json.dumps({"build": r4_mob.get("build"), "expected": expected_build, "mismatch": r4_mob.get("mismatch"), "jsErr": js_err, "conErr": real_con})
             )
     finally:
         srv.shutdown()
