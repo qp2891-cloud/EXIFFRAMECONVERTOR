@@ -1019,7 +1019,7 @@ body.convmode .tools .add,body.convmode .tools [data-act="export"]{display:none}
 /* UX 1.3.1: Dock edit-dot, scroll edge fade, sample CTA, in-tray compare FAB, slider label reset & drag tooltip */
 #mobToolDock .mobToolCard.has-edit::before{content:"";position:absolute;top:5px;right:6px;width:6px;height:6px;border-radius:999px;background:#34d399;box-shadow:0 0 0 2px var(--well)}
 #mobToolDock:not([data-kind="collage"]):not([data-kind^="sub:"]):not([data-kind="quick-open"]),#mobToolDock .mobSubScroll,.jumpBar{-webkit-mask-image:linear-gradient(90deg,#000 0%,#000 91%,transparent 100%);mask-image:linear-gradient(90deg,#000 0%,#000 91%,transparent 100%)}
-#mobSampleCta{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:8;display:none;align-items:center;gap:8px;padding:7px 16px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:rgba(18,22,32,.86);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:#fff;box-shadow:0 6px 20px rgba(0,0,0,.42);cursor:pointer;white-space:nowrap;text-align:left}
+#mobSampleCta{position:static;left:auto;bottom:auto;transform:none;align-self:center;flex:none;margin:4px auto 2px;z-index:9;display:none;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:rgba(18,22,32,.86);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.35);cursor:pointer;white-space:nowrap;text-align:left}
 #mobSampleCta .ctaTxt{display:flex;flex-direction:column;line-height:1.2}
 #mobSampleCta .ctaTxt b{font-size:12.5px;font-weight:700}
 #mobSampleCta .ctaTxt small{font-size:10px;color:rgba(255,255,255,.72);font-weight:500;margin-top:1px}
@@ -1037,8 +1037,7 @@ body.convmode .tools .add,body.convmode .tools [data-act="export"]{display:none}
 .obActs button.obNext{background:var(--accent);border-color:var(--accent);color:#fff}
 .tourSpot{outline:2px solid var(--accent)!important;outline-offset:2px;box-shadow:0 0 0 5px color-mix(in srgb,var(--accent) 28%,transparent)!important;transition:box-shadow .2s,outline .2s}
 #mobSampleCta .ico{width:15px;height:15px;color:#60a5fa}
-#mobSampleCta:active{transform:translateX(-50%) scale(.96)}
-body.is-sample:not(.mob-tray-open):not(.mob-crop-active):not(.mxCompare) #mobSampleCta{display:inline-flex}
+#mobSampleCta:active{transform:scale(.96)}
 #mobTrayCmpFab{position:absolute;right:12px;bottom:12px;z-index:9;display:none;align-items:center;justify-content:center;width:38px;height:38px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:rgba(18,22,32,.78);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.35);cursor:pointer}
 #mobTrayCmpFab .ico{width:17px;height:17px}
 #mobTrayCmpFab.active{background:var(--accent);border-color:var(--accent);color:#fff}
@@ -1586,7 +1585,8 @@ body.light .aiNrMsg.warn{color:#b91c1c}
  #mxPhoto .ico{width:14px}#mxName{text-overflow:ellipsis;overflow:hidden;color:var(--ink)}#mxCount{margin-left:auto}
  #mxStatus{font-weight:570;font-size:11px;line-height:19px;border-radius:5px;padding:0 6px;background:var(--raised);flex:none}
  #mxStatus:empty,.mob-no-photo #mxPhoto,.mob-crop-active #mxPhoto,.mob-no-photo #filmstrip,.mob-no-photo #mobToolDock{display:none!important}
- #mobStageFloats{position:relative;z-index:12;background:var(--mxStage);pointer-events:auto;display:flex!important;justify-content:space-between;gap:2px;padding:0 10px;min-height:44px;flex:none;width:100%}
+ #mobStageFloats{position:relative;left:0;right:auto;bottom:0;z-index:12;background:var(--mxStage);pointer-events:auto;display:flex!important;justify-content:space-between;gap:2px;padding:0 10px;min-height:44px;flex:none;width:100%}
+ body.is-sample:not(.mob-tray-open):not(.mob-crop-active):not(.mxCompare) #mobSampleCta{display:inline-flex}
  #mobStageFloats button{height:43px;color:var(--muted);background:none;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;border:0;border-radius:9px;padding:0 5px;font-size:12.5px;display:flex;gap:4px;min-width:38px;width:auto}
  #mobStageFloats .ico{width:16px;height:16px}
  #mobStageFloats button:is(.active,:active),.mxFull #mobStageFloats #mxFull{color:var(--accent)}
