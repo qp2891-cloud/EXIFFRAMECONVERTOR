@@ -141,6 +141,9 @@ dialog::backdrop{background:#040509ac;backdrop-filter:blur(5px)}
 .helptext p{color:var(--muted);word-break:keep-all}.helptext p b{color:var(--ink)}.helptext kbd{font:550 .85rem Pretendard;border:1px solid var(--edge);background:var(--raised);padding:3px 7px;border-radius:6px}
 #busy,#toast{position:fixed;bottom:28px;left:50%;transform:translateX(-50%);z-index:40;border-radius:11px;background:var(--raised);border:1px solid var(--edge);color:var(--ink);font-size:.91rem;box-shadow:0 5px 28px #0004;padding:12px 18px;max-width:calc(100% - 30px);width:max-content;text-align:center;overflow-wrap:anywhere}
 #toast{pointer-events:none;background:var(--ink);color:var(--base);font-weight:550}
+#toast[data-kind="tip"]{border-color:color-mix(in srgb,var(--accent) 55%,transparent);box-shadow:0 6px 24px rgba(0,0,0,.35),0 0 0 1px color-mix(in srgb,var(--accent) 22%,transparent)}
+#toast[data-kind="ok"]{border-color:rgba(34,197,94,.55)}
+#toast[data-kind="warn"]{border-color:rgba(245,158,11,.65)}
 #busy{display:flex;align-items:center;gap:11px;flex-wrap:wrap;justify-content:center}progress{height:7px;accent-color:var(--active);display:block;max-width:100%}
 #busyText{overflow:hidden;text-overflow:ellipsis;max-width:300px;white-space:nowrap}
 body.full #viewer{position:fixed;inset:0;z-index:9}body.full #filmstrip{visibility:hidden}#smallTools{display:none}
@@ -1035,6 +1038,9 @@ body.convmode .tools .add,body.convmode .tools [data-act="export"]{display:none}
 .obActs{display:flex;align-items:center;justify-content:flex-end;gap:6px;margin-top:2px}
 .obActs button{height:30px;padding:0 12px;border-radius:999px;font-size:12px;font-weight:700;cursor:pointer;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.08);color:#d1d5db}
 .obActs button.obNext{background:var(--accent);border-color:var(--accent);color:#fff}
+.obActs button.obPrev{margin-right:auto}
+.obProg{height:3px;width:100%;border-radius:999px;background:rgba(255,255,255,.14);overflow:hidden}
+.obProg>i{display:block;height:100%;border-radius:inherit;background:var(--accent);transition:width .22s ease}
 .tourSpot{outline:2px solid var(--accent)!important;outline-offset:2px;box-shadow:0 0 0 5px color-mix(in srgb,var(--accent) 28%,transparent)!important;transition:box-shadow .2s,outline .2s}
 #mobSampleCta .ico{width:15px;height:15px;color:#60a5fa}
 #mobSampleCta:active{transform:scale(.96)}
@@ -5997,8 +6003,10 @@ const gearList=['FE 70-200mm F2.8 GM OSS II','FE 100-400mm F4.5-5.6 GM OSS','SIG
 let old=read('exif_frame_pro_presets_v2',[]);if(!Array.isArray(old))old=[];
 let presets=read('efp3presets',[...old.filter(p=>p?.exif&&p.id!=='preset-default-sony').map(p=>({name:String(p.name),type:'gear',data:meta(p.exif,gear)})),...gearList]),globalPreset=read('efp3global',null);
 const modal=$('modal');
-function say(txt,ms=2600){
- const el=$('toast');(modal.open?modal:document.body).append(el);el.textContent=txt;el.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.hidden=true,ms)
+function say(txt,ms,kind=''){
+ const el=$('toast');(modal.open?modal:document.body).append(el);el.textContent=txt;el.dataset.kind=kind||'';el.hidden=false;clearTimeout(toastTimer);
+ const dur=typeof ms==='number'?ms:clamp(1800+String(txt||'').length*42,2400,4400);
+ toastTimer=setTimeout(()=>el.hidden=true,dur)
 }
 function show(kind,title,content){
  if(typeof _obIdx!=='undefined'&&_obIdx>=0&&typeof closeOnboardTour==='function')closeOnboardTour(true);
@@ -7424,7 +7432,15 @@ function _awAiLicensesText(){
   '   - MediaPipe Face Landmarker (478pt + 10 iris) — Apache-2.0',
   '   - MediaPipe Multi-Class Selfie Segmenter (256x256, 6-class) — Apache-2.0',
   '',
-  '6) Optional Experimental Local Model (NOT bundled by default)',
+  '6) Optional R2 Models (downloaded on demand, NOT bundled by default)',
+  '   - LaMa (lama_fp16.onnx · 101.62 MiB) — Apache-2.0',
+  '     Author: Roman Suvorov et al. (Samsung AI) / g-ronimo/lama 512px FP16 FFT-matmul ONNX export',
+  '     Sources: https://github.com/advimman/lama · https://huggingface.co/g-ronimo/lama',
+  '   - 4xNomosWebPhoto (photo-x4.onnx · 63.79 MiB) — CC-BY-4.0 / Apache-2.0',
+  '   - Real-ESRGAN x4plus (realesrgan_x4plus.onnx · 63.95 MiB) — BSD-3-Clause',
+  '   - SegFormer 19-part parsing (model_quantized.onnx · 85.30 MiB) — NVIDIA/MIT',
+  '',
+  '7) Optional Experimental Local Model (NOT bundled by default)',
   '   - RestoreFormer++ — Apache-2.0'
  ].join('\n');
 }
@@ -7434,6 +7450,8 @@ function openLicensesModal(){
   ['NAFNet-SIDD-width32','56.23 MB','MIT','Megvii Research (ONNX: tomfl/obscura-models) · 20 MiB 3분할'],
   ['Real-ESRGAN general-x4v3','4.64 MB','BSD-3-Clause','xinntao / Tencent ARC Lab'],
   ['MODNet','12.38 MB','Apache-2.0','ZHKKKe · FP16 변환'],
+  ['LaMa (R2 선택 다운로드)','101.62 MiB','Apache-2.0','Roman Suvorov et al. (Samsung AI) · g-ronimo/lama 512px FP16 FFT-matmul ONNX'],
+  ['4xNomosWebPhoto / x4+ (R2 선택)','64 MiB급','CC-BY-4.0 / BSD-3-Clause','고급 4× 사진 HD 초해상도 모델 (요청 시 캐시)'],
   ['ONNX Runtime Web 1.21.0','번들','MIT','WebGPU / WASM SIMD+Threads 런타임'],
   ['MediaPipe Face & Selfie','CDN','Apache-2.0','478pt 랜드마크 · 6-class 인물 마스크'],
   ['RestoreFormer++ (선택·실험)','미포함','Apache-2.0','기본 번들 제외 · 로컬 백엔드/선택 모델 전용']
@@ -7444,8 +7462,10 @@ function openLicensesModal(){
  );
 }
 function help(){
- show('helpbox','사용법 및 단축키',block(div('stack helptext','<p><b>Aperture World</b><br>포토 시뮬레이터 · Public Edition</p><p><b>공개 배포 및 권리 고지</b><br>비상업적 공개 배포용 버전입니다. 표시되는 카메라 제조사·기종명은 EXIF 정보 표기 용도이며 해당 제조사와 공식 제휴 관계가 아닙니다. 샘플 5장은 공개 배포용으로 새로 생성한 AI 이미지이며, 모든 편집은 외부 서버 전송 없이 브라우저 내부에서만 처리됩니다(PDF 기능은 공식 CDN에서 오픈소스 라이브러리를 불러옵니다).</p><p><b>로고 무비</b><br>사진을 추가한 다음 디자인에서 문구를 바꾸세요. 사진을 눌러 보이는 위치를 편집하고 드래그로 순서를 바꿉니다. Space로 재생과 정지, 좌우 화살표로 한 프레임씩 이동합니다. 연출 · 음악에서 재생 시간과 사운드트랙을 선택합니다. 소리는 MP4에서만 저장됩니다.</p><p><b>사진 선별</b><br>Q 합격, W 보류, E 불합격, Z 판정 취소. 폴더 원본 삭제를 실행하면 실제 파일이 삭제됩니다.</p><p><b>사진 추가</b><br>파일을 놓거나 붙여넣으세요. 내 사진을 추가하면 예시 사진은 빠집니다. 샘플은 공개 배포용으로 새로 생성한 AI 이미지이며 촬영값은 예시입니다.</p><p><b>적용 범위</b><br>프레임과 워터마크는 전체에 적용됩니다. EXIF와 크롭은 사진마다 따로 편집합니다. 필름스트립을 드래그하면 순서가 바뀝니다.</p><p><b>보정본에 촬영값 넣기</b><br>보정본을 연 뒤 EXIF 탭의 원본 선택 영역에 촬영 원본을 놓으세요. 원본 여러 장은 파일명으로 연결할 수 있습니다. EXIF와 XMP 표시는 파일에서 읽은 값이며, 외부 EXIF와 외부 XMP는 따로 불러온 파일의 값입니다. RAW는 일부 형식의 메타데이터만 읽을 수 있습니다.</p><p><b>저장과 개인정보</b><br>사진 처리는 기기에서 진행합니다. 프레임 변환과 로고 무비는 원본 파일을 수정하지 않습니다. 새로고침하면 사진과 저장하지 않은 편집이 사라집니다. 원본 JPEG의 EXIF를 유지하면 위치 등 비공개 정보도 남을 수 있습니다.</p>'+
- Object.entries({'Ctrl / ⌘ + O':'사진 추가','Ctrl / ⌘ + S':'내보내기','Ctrl / ⌘ + V':'이미지 또는 촬영값 붙여넣기','Ctrl / ⌘ + Z':'실행 취소','Ctrl / ⌘ + Shift + Z':'다시 실행','← · →':'이전 · 다음 사진','Space':'누르는 동안 원본 보기','F · Esc':'크게 보기 · 닫기','+ · − · 0':'확대 · 축소 · 맞춤','Delete':'목록에서 삭제'}).map(([k,v])=>row('<kbd>'+k+'</kbd>',v)).join(''))+btn('licenses','오픈소스 고지 다운로드','FileDown','plain')))
+ show('helpbox','사용법 및 단축키',block(div('stack helptext','<p><b>Aperture World · Portrait HD 2.0</b><br>포토 시뮬레이터 · Public Edition</p><p><b>공개 배포 및 권리 고지</b><br>비상업적 공개 배포용 버전입니다. 표시되는 카메라 제조사·기종명은 EXIF 정보 표기 용도이며 해당 제조사와 공식 제휴 관계가 아닙니다. 샘플 5장은 공개 배포용으로 새로 생성한 AI 이미지이며, 모든 편집은 외부 서버 전송 없이 브라우저 내부에서만 처리됩니다(PDF 기능은 공식 CDN에서 오픈소스 라이브러리를 불러옵니다).</p><p><b>인물 디테일 보정 · AI 지우개 · 보정 전용 화면</b><br><b>인물 디테일 보정(0MB 로컬)</b>에서 유분기·홍조·다크서클·팔자주름·치아·눈동자·흰자위·원클릭 인물 돋보이기를 눈·입술 윤곽 보호 상태로 조절할 수 있습니다. <b>프레임/보정 &gt; AI 보정 &gt; AI 지우개</b>에서는 스마트 힐링(0MB·즉시)으로 잡티·잔머리를, AI 지우개(R2 LaMa)로 큰 오브젝트까지 화질 저하 없이 제거합니다. 보정 화면에서는 사진에만 집중하도록 프레임이 숨겨지며(톤 곡선도 사진 영역에 정렬), 상단 <b>보정 전용 / 프레임 보기</b> 버튼으로 언제든 전환할 수 있습니다.</p><p><b>로고 무비</b><br>사진을 추가한 다음 디자인에서 문구를 바꾸세요. 사진을 눌러 보이는 위치를 편집하고 드래그로 순서를 바꿉니다. Space로 재생과 정지, 좌우 화살표로 한 프레임씩 이동합니다. 연출 · 음악에서 재생 시간과 사운드트랙을 선택합니다. 소리는 MP4에서만 저장됩니다.</p><p><b>사진 선별</b><br>Q 합격, W 보류, E 불합격, Z 판정 취소. 폴더 원본 삭제를 실행하면 실제 파일이 삭제됩니다.</p><p><b>사진 추가</b><br>파일을 놓거나 붙여넣으세요. 내 사진을 추가하면 예시 사진은 빠집니다. 샘플은 공개 배포용으로 새로 생성한 AI 이미지이며 촬영값은 예시입니다.</p><p><b>적용 범위</b><br>프레임과 워터마크는 전체에 적용됩니다. EXIF와 크롭은 사진마다 따로 편집합니다. 필름스트립을 드래그하면 순서가 바뀝니다.</p><p><b>보정본에 촬영값 넣기</b><br>보정본을 연 뒤 EXIF 탭의 원본 선택 영역에 촬영 원본을 놓으세요. 원본 여러 장은 파일명으로 연결할 수 있습니다. EXIF와 XMP 표시는 파일에서 읽은 값이며, 외부 EXIF와 외부 XMP는 따로 불러온 파일의 값입니다. RAW는 일부 형식의 메타데이터만 읽을 수 있습니다.</p><p><b>자동 저장과 개인정보</b><br>사진 처리는 기기에서 진행하며 외부 서버로 업로드하지 않습니다. 작업 중인 사진·보정값·AI 마스크·AI 지우개 패치는 브라우저 내부(IndexedDB)에 자동 저장되어 새로고침 후에도 「이전 작업 복구」로 이어서 작업할 수 있습니다. 프레임 변환과 로고 무비는 원본 파일을 수정하지 않으며, 원본 JPEG의 EXIF를 유지하면 위치 등 비공개 정보도 남을 수 있습니다.</p>'+
+ Object.entries({'Ctrl / ⌘ + O':'사진 추가','Ctrl / ⌘ + S':'내보내기','Ctrl / ⌘ + V':'이미지 또는 촬영값 붙여넣기','Ctrl / ⌘ + Z':'실행 취소','Ctrl / ⌘ + Shift + Z':'다시 실행','← · →':'이전 · 다음 사진','Space':'누르는 동안 원본 보기 (모바일: 꾹 누르기)','더블클릭':'확대 · 맞춤 전환','슬라이더 이름 클릭':'해당 항목 0 초기화','F · Esc':'크게 보기 · 닫기 / 가이드 닫기','+ · − · 0':'확대 · 축소 · 맞춤','Delete':'목록에서 삭제'}).map(([k,v])=>row('<kbd>'+k+'</kbd>',v)).join(''))+
+ cols(btn('replayTour','가이드 다시 보기','WandSparkles','btn'),btn('openLicenses','오픈소스 라이선스','FileText','btn'))+
+ btn('licenses','오픈소스 고지 다운로드 (.txt)','FileDown','plain')))
 }
 function openSettingsDialog(){
  const isLight=document.body.classList.contains('light');
@@ -7505,6 +7525,7 @@ function openSettingsDialog(){
    '<div class="setActs">'+
     '<button type="button" class="btn" data-set-act="openSaved">프리셋 관리</button>'+
     '<button type="button" class="btn" data-set-act="openHelp">사용법·단축키</button>'+
+    '<button type="button" class="btn" data-set-act="replayTour">가이드 다시 보기</button>'+
     '<button type="button" class="btn" data-set-act="openLicenses">오픈소스 라이선스</button>'+
     '<button type="button" class="btn" data-set-act="resetSettings">설정 초기화</button>'+
    '</div>'+
@@ -7565,6 +7586,7 @@ function openSettingsDialog(){
    return
   }
   if(k==='openHelp'){help();return}
+  if(k==='replayTour'){dismiss();action('replayTour');return}
   if(k==='openLicenses'){openLicensesModal();return}
   if(k==='resetSettings'){
    light(false);gHistMode='rgb';C.histMode='rgb';put('efc_cull_histmode','rgb');
@@ -7976,11 +7998,11 @@ async function action(k,v,el=null){
  case 'aiStyleCat':{AI_STYLE.cat=v||'all';panelUI();break}
  case 'applyUserColorPreset':{applyUserColorPresetByIndex(+v);break}
  case 'delUserColorPreset':{const idx=+v;if(presets[idx]?.type==='color'){presets.splice(idx,1);if(AI_STYLE.active==='user:'+idx)AI_STYLE.active='';persist();panelUI();say('색감 프리셋을 삭제했습니다.')}break}
- case 'hslBand':{_hslSelBand=clamp(+v,0,7);panelUI();break}
+ case 'hslBand':{_hslSelBand=clamp(+v,0,7);panelUI();maybeShowFeatureTip('hsl');break}
  case 'hslResetBand':{const g=ensureColorToolsState();checkpoint('g.hsl');g.hsl.h[_hslSelBand]=0;g.hsl.s[_hslSelBand]=0;g.hsl.l[_hslSelBand]=0;markDirty(2);panelUI();paint(true);scheduleGradeHist();scheduleAutoSave();break}
  case 'hslResetAll':{const g=ensureColorToolsState();checkpoint('g.hsl');g.hsl=_defaultHsl();markDirty(2);panelUI();paint(true);scheduleGradeHist();scheduleAutoSave();say('HSL 전체를 초기화했습니다.');break}
  case 'curveChannel':{_curveCh=['rgb','r','g','b'].includes(v)?v:'rgb';syncCurveOverlay();panelUI();break}
- case 'curveOverlayToggle':{_curveOverlayOn=!_curveOverlayOn;if(_curveOverlayOn&&!photo()){_curveOverlayOn=false;say('먼저 사진을 선택해 주세요.');break}if(_curveOverlayOn&&typeof closeOnboardTour==='function'&&typeof _obIdx!=='undefined'&&_obIdx>=0)closeOnboardTour(true);if(_curveOverlayOn&&compare){compare=false;fileUI();}syncCurveOverlay();panelUI();paint();break}
+ case 'curveOverlayToggle':{_curveOverlayOn=!_curveOverlayOn;if(_curveOverlayOn&&!photo()){_curveOverlayOn=false;say('먼저 사진을 선택해 주세요.');break}if(_curveOverlayOn&&typeof closeOnboardTour==='function'&&typeof _obIdx!=='undefined'&&_obIdx>=0)closeOnboardTour(true);if(_curveOverlayOn&&compare){compare=false;fileUI();}syncCurveOverlay();panelUI();paint();if(_curveOverlayOn)maybeShowFeatureTip('curve');break}
  case 'curveResetCh':{const g=ensureColorToolsState();checkpoint('g.curve');g.curve[_curveCh]=[[0,0],[1,1]];if(_curveCh==='rgb'){g.curve.hl=0;g.curve.lt=0;g.curve.dk=0;}markDirty(2);syncCurveOverlay();panelUI();paint(true);scheduleGradeHist();scheduleAutoSave();break}
  case 'curveResetAll':{const g=ensureColorToolsState();checkpoint('g.curve');g.curve=_defaultCurve();markDirty(2);syncCurveOverlay();panelUI();paint(true);scheduleGradeHist();scheduleAutoSave();say('톤 곡선을 초기화했습니다.');break}
  case 'faceSelect':{const p=photo();if(p){const ni=parseInt(v,10);p.selectedFaceIdx=(Number.isFinite(ni)&&ni>=0&&p.cmLms?.[ni])?ni:-1;p._awMaskPack=null;p.pdMaskId=++_pdMaskSeq;gradeCache.clear();panelUI();paint(true);say(p.selectedFaceIdx>=0?('인물 '+(p.selectedFaceIdx+1)+' 개별 선택됨'):'전체 인물 선택됨',1800);}break}
@@ -8032,7 +8054,7 @@ async function action(k,v,el=null){
  case 'gradeReset':{checkpoint();const sc=S.g.gradeScope||'all';const tgt=gradeLayerObj(sc);Object.assign(tgt,emptyGradeLayer());if(sc==='all'){S.g.hsl=_defaultHsl();S.g.curve=_defaultCurve();S.lut=null;CM.active=false;AI_STYLE.active='';AI_STYLE.targetG=null;S.g.lutPreset='none'}markDirty(2);panelUI();paint(true);scheduleGradeHist();scheduleAutoSave();if(typeof syncCurveOverlay==='function')syncCurveOverlay();say((sc==='fg'?'인물만':sc==='bg'?'배경만':'전체')+' 레이어 보정을 초기화했습니다.');break}
  case 'detailReset':{checkpoint();const sc=S.g.gradeScope||'all';const tgt=gradeLayerObj(sc);Object.assign(tgt,{clarity:0,sharp:0,nrLum:0,nrCol:0,vig:0});if(sc==='all'){S.g.nrAiProtect=false;QKNR.applied=false}markDirty(2);panelUI();paint(true);scheduleAutoSave();say((sc==='fg'?'인물만':sc==='bg'?'배경만':'전체')+' 디테일·노이즈·비네팅을 초기화했습니다.');break}
  case 'gradeSub':{S.gradeSub=v||'tone';panelUI();break}
-  case 'replayTour':{try{localStorage.removeItem('aw_mode_tips_v1');localStorage.removeItem('aw_mob_gesture_tip_v1');}catch(_){}_mobTipShown=false;startOnboardTour(true);break}
+  case 'replayTour':{try{localStorage.removeItem('aw_mode_tips_v1');localStorage.removeItem('aw_mob_gesture_tip_v1');localStorage.removeItem('aw_feat_tips_v1');}catch(_){}_mobTipShown=false;startOnboardTour(true);break}
   case 'batchSyncAll':{
    const cur=photo();if(!cur||S.photos.length<2){say('복사할 다른 사진이 2장 이상 필요해요.',2200);break}
    const targets=S.photos.filter(x=>x!==cur&&(!x.sample||cur.sample));
@@ -8066,7 +8088,8 @@ async function action(k,v,el=null){
     await ensurePortraitRetouchAssets(p,true,false);
    }
    markDirty(3);panelUI();paint(true);scheduleAutoSave(true);
-   say(pr.subjectPop>0?'원클릭 인물 돋보이게 적용 (강도 '+pr.subjectPop+'%)':'인물 돋보이게 해제됨',2000);
+   if(!hasSeenFeatureTip('portraitRetouch'))maybeShowFeatureTip('portraitRetouch');
+   else say(pr.subjectPop>0?'원클릭 인물 돋보이게 적용 (강도 '+pr.subjectPop+'%)':'인물 돋보이게 해제됨',2000);
    break;
   }
   case 'prResetAll':{
@@ -8080,7 +8103,13 @@ async function action(k,v,el=null){
   }
   case 'eraserToggle':{
    eraserToolOn=!eraserToolOn;eraserDrag=null;
-   if(eraserToolOn){redEyePickMode=false;maskDrawMode=false;adjDrawMode=null;slToolMode=null;cancelPick();compare=false;fileUI();say(eraserMode==='lama'?'AI 지우개(LaMa) 칠하기 ON · 제거할 영역을 드래그하세요.':'스마트 힐링 칠하기 ON · 잡티·잔머리를 드래그하세요.',2400);}
+   if(eraserToolOn){
+    redEyePickMode=false;maskDrawMode=false;adjDrawMode=null;slToolMode=null;cancelPick();compare=false;fileUI();
+    if(!hasSeenFeatureTip('eraser'))maybeShowFeatureTip('eraser');
+    else say(eraserMode==='lama'?'AI 지우개(LaMa) 칠하기 ON · 제거할 영역을 드래그하세요.':'스마트 힐링 칠하기 ON · 잡티·잔머리를 드래그하세요.',2400);
+   }else{
+    say('지우개 브러시 OFF',1400);
+   }
    panelUI();paint();
    break;
   }
@@ -8154,6 +8183,7 @@ async function action(k,v,el=null){
  case 'in':setZoom(zoom*1.25);break;case 'out':setZoom(zoom/1.25);break;case 'fit':setZoom(1);if(_stageLost||failedPreviewReads.has(photo())||isPreviewCanvasBlank(preview))recoverStageAfterResume();break;
  case 'light':light(!document.body.classList.contains('light'));break;
  case 'help':help();break;
+ case 'openLicenses':openLicensesModal();break;
  case 'settings':openSettingsDialog();break;
  case 'licenses':{
   (async()=>{
@@ -8418,7 +8448,7 @@ document.addEventListener('keydown',e=>{
  }
  if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();if(!e.repeat&&!S.co){held=true;setOrigHold(true)}return}
  if(key==='enter'&&isCropEditing()){e.preventDefault();commitCropEdit();return}
- if(key==='escape'){if(isCropEditing()){e.preventDefault();cancelCropEdit();return}if(compare){action('compare');return}if(eraserToolOn&&S.tab==='grade'){action('eraserToggle');return}if(redEyePickMode&&S.tab==='grade'){action('aiRedEyePick');return}if(maskDrawMode&&S.tab==='grade'){action('maskToggle');return}if(adjDrawMode&&S.tab==='grade'){adjDrawMode=null;adjDrag=null;panelUI();paint();return}if(document.body.classList.contains('full'))action('expand');else if(compare)action('compare');else setZoom(1);return}
+ if(key==='escape'){if(typeof _obIdx!=='undefined'&&_obIdx>=0&&typeof closeOnboardTour==='function'){e.preventDefault();closeOnboardTour(true);return}if(isCropEditing()){e.preventDefault();cancelCropEdit();return}if(compare){action('compare');return}if(eraserToolOn&&S.tab==='grade'){action('eraserToggle');return}if(redEyePickMode&&S.tab==='grade'){action('aiRedEyePick');return}if(maskDrawMode&&S.tab==='grade'){action('maskToggle');return}if(adjDrawMode&&S.tab==='grade'){adjDrawMode=null;adjDrag=null;panelUI();paint();return}if(document.body.classList.contains('full'))action('expand');else if(compare)action('compare');else setZoom(1);return}
  if(key==='delete'){removeAt(S.i);return}
  const cmd=({arrowleft:'prev',arrowright:'next',f:'expand','?':'help','+':'in','=':'in','-':'out','0':'fit'})[key];
  if(cmd){e.preventDefault();action(cmd)}
@@ -8466,9 +8496,11 @@ async function runAppDiagnostics(){
  return out.join('\n');
 }
 const ONBOARD_STEPS=[
- {title:'내 사진 올리기',body:'사진은 서버로 전송되지 않고 기기 안에서만 무료로 처리돼요.',sel:()=>window.innerWidth<=820?($('mobSampleCta')?.offsetParent?$('mobSampleCta'):$('mobAdd')):document.querySelector('header [data-act="add"]')},
- {title:'왼쪽부터 순서대로 톡톡',body:'1 조명 → 2 그림자 → 3 피부결 → 4 색감 순으로 필요한 것만 눌러보세요.',sel:()=>window.innerWidth<=820?$('mobToolDock'):$('panel')},
- {title:'꾹 눌러 비교 & 바로 저장',body:'사진을 꾹 누르면 원본 비교(PC는 Space), 끝나면 우상단 저장을 누르면 끝!',sel:()=>window.innerWidth<=820?document.querySelector('#mobTopBar .mobExpBtn'):document.querySelector('header .tools [data-act="export"]')}
+ {title:'내 사진 올리기 · 100% 기기 로컬',body:'사진은 서버로 전송되지 않고 기기 안에서 무료 처리되며, 편집 중 자동 저장되어 새로고침 후에도 복구돼요.',sel:()=>window.innerWidth<=820?($('mobSampleCta')?.offsetParent?$('mobSampleCta'):$('mobAdd')):document.querySelector('header [data-act="add"]')},
+ {title:'빠른 보정 ①→⑦ 순서대로',body:'①조명 → ②그림자 → ③피부결(유분기·다크서클·치아·눈동자) → ④색감 → ⑤톤·곡선 → ⑥화질 → ⑦크롭 순으로 필요한 것만 눌러보세요.',sel:()=>window.innerWidth<=820?$('mobToolDock'):$('panel')},
+ {title:'보정 전용 화면 · EXIF 프레임 분리',body:'보정 중엔 사진에만 집중(톤 곡선도 사진 영역에 정렬)하고, 상단 「보정 전용 / 프레임 보기」로 저장 시 입혀질 프레임을 언제든 확인할 수 있어요.',sel:()=>window.innerWidth<=820?($('mobEditFrameBtn')?.offsetParent?$('mobEditFrameBtn'):$('mobTopBar')):($('editFrameBtn')?.offsetParent?$('editFrameBtn'):document.querySelector('header .mode'))},
+ {title:'AI 지우개 & 상세 보정',body:'「프레임/보정 > AI 보정」에서 스마트 힐링(0MB·즉시)으로 잡티·잔머리를, AI 지우개(R2 LaMa)로 큰 물체까지 화질 저하 없이 지울 수 있어요.',sel:()=>window.innerWidth<=820?$('mobModeBtn'):document.querySelector('header .mode')},
+ {title:'꾹 눌러 비교 & 바로 저장',body:'사진을 꾹 누르면 원본 비교(PC는 Space), 슬라이더 이름을 누르면 0 초기화! 끝나면 우상단 저장을 누르면 끝.',sel:()=>window.innerWidth<=820?document.querySelector('#mobTopBar .mobExpBtn'):document.querySelector('header .tools [data-act="export"]')}
 ];
 let _obIdx=-1,_obSpot=null;
 function clearTourSpot(){if(_obSpot){_obSpot.classList.remove('tourSpot');_obSpot=null;}}
@@ -8484,10 +8516,12 @@ function renderOnboardStep(i){
  if(i<0||i>=ONBOARD_STEPS.length){closeOnboardTour(true);return;}
  _obIdx=i;
  const st=ONBOARD_STEPS[i],isLast=i===ONBOARD_STEPS.length-1;
+ const pct=Math.round(((i+1)/ONBOARD_STEPS.length)*100);
  box.innerHTML=
   '<div class="obHead"><span class="obTitle">'+st.title+'</span><span class="obStep">'+(i+1)+' / '+ONBOARD_STEPS.length+'</span></div>'+
+  '<div class="obProg" aria-hidden="true"><i style="width:'+pct+'%"></i></div>'+
   '<p class="obBody">'+st.body+'</p>'+
-  '<div class="obActs"><button type="button" data-ob="skip">건너뛰기</button><button type="button" class="obNext" data-ob="next">'+(isLast?'시작하기':'다음')+'</button></div>';
+  '<div class="obActs">'+(i>0?'<button type="button" class="obPrev" data-ob="prev">이전</button>':'')+'<button type="button" data-ob="skip">건너뛰기</button><button type="button" class="obNext" data-ob="next">'+(isLast?'시작하기':'다음')+'</button></div>';
  box.hidden=false;
  const tgt=st.sel?.();
  if(tgt&&tgt.offsetParent!==null){_obSpot=tgt;_obSpot.classList.add('tourSpot');}
@@ -8499,15 +8533,18 @@ function startOnboardTour(force=false){
   box.dataset.wired='1';
   box.addEventListener('click',e=>{
    const b=e.target.closest('[data-ob]');if(!b)return;
-   if(b.dataset.ob==='skip')closeOnboardTour(true);
+   const act=b.dataset.ob;
+   if(act==='skip')closeOnboardTour(true);
+   else if(act==='prev')renderOnboardStep(Math.max(0,_obIdx-1));
    else renderOnboardStep(_obIdx+1);
   });
  }
  renderOnboardStep(0);
 }
 const MODE_TIPS={
+ quick:'💡 빠른 보정: ①조명→②그림자→③피부결→④색감→⑤톤·곡선→⑥화질→⑦크롭 순으로 필요한 단계만 골라 빠르게 보정하세요.',
  cull:'💡 선별: 폴더를 불러와 합격/제외로 빠르게 고르고, 합격 사진만 보정으로 바로 넘길 수 있어요.',
- single:'💡 프레임/보정: 아래 메뉴를 좌우로 밀어 프레임·색감·AI 보정을 고르고, ⌄ 버튼으로 돌아가요.',
+ single:'💡 프레임/보정: 프레임·색감·AI 보정(AI 지우개 포함)을 세밀하게 다듬고, 상단 「보정 전용/프레임 보기」로 프레임 적용 모습을 확인하세요.',
  collage:'💡 콜라주: 여러 장을 올려 레이아웃·여백·프레임을 골라 한 장으로 합칠 수 있어요.',
  convert:'💡 컨버트: 사진 여러 장을 한 번에 WebP·JPEG·PNG로 포맷·용량 변환해요.',
  gif:'💡 GIF: 영상이나 사진에서 원하는 구간·크롭을 골라 가볍게 GIF로 만들 수 있어요.',
@@ -8515,7 +8552,7 @@ const MODE_TIPS={
  pdf:'💡 PDF: 여러 장의 사진을 원하는 순서·여백으로 묶어 한 파일로 저장해요.'
 };
 function maybeShowModeTip(key){
- const msg=MODE_TIPS[key];if(!msg||!photo&&key==='single')return;
+ const msg=MODE_TIPS[key];if(!msg||!photo()&&key==='single')return;
  if(($('mobModeMenu')&&!$('mobModeMenu').hidden)||dialog)return;
  try{
   const raw=localStorage.getItem('aw_mode_tips_v1');
@@ -8524,13 +8561,40 @@ function maybeShowModeTip(key){
   seen[key]=1;
   localStorage.setItem('aw_mode_tips_v1',JSON.stringify(seen));
  }catch(_){return;}
- setTimeout(()=>{if((!$('mobModeMenu')||$('mobModeMenu').hidden)&&!dialog)say(msg,4200);},420);
+ setTimeout(()=>{if((!$('mobModeMenu')||$('mobModeMenu').hidden)&&!dialog)say(msg,4400,'tip');},420);
 }
 function maybeShowMobGestureTip(){
  if(_mobTipShown||window.innerWidth>820||!photo())return;
  _mobTipShown=true;
  try{if(localStorage.getItem('aw_mob_gesture_tip_v1'))return;localStorage.setItem('aw_mob_gesture_tip_v1','1');}catch(_){}
- setTimeout(()=>{if(photo()&&!compare&&!compareHold)say('💡 팁: 사진을 꾹 누르면 원본 비교 · 항목 이름 탭하면 초기화',3800);},700);
+ setTimeout(()=>{if(photo()&&!compare&&!compareHold)say('💡 팁: 사진을 꾹 누르면 원본 비교 · 항목 이름 탭하면 초기화',3800,'tip');},700);
+}
+const FEATURE_TIPS={
+ portraitRetouch:'💡 인물 디테일 팁: 0MB 로컬 AI가 눈·입술 윤곽을 보호해요. 유분기·다크서클은 30~60%가 가장 자연스러워요.',
+ eraser:'💡 지우개 팁: 잡티·잔머리는 스마트 힐링(0MB·즉시), 큰 물체·전선은 R2 LaMa 모드를 써보세요.',
+ curve:'💡 곡선 팁: 선을 드래그해 점을 추가/이동하고, 점을 더블클릭(탭)하면 삭제돼요. 보정 전용 화면에선 사진 영역에 딱 맞춰져요.',
+ hsl:'💡 HSL 팁: 피부 톤은 주황·빨강, 하늘은 파랑·청록, 무대조명 잔색은 보라·마젠타에서 미세 조절하세요.'
+};
+function hasSeenFeatureTip(key){
+ try{
+  const raw=localStorage.getItem('aw_feat_tips_v1');
+  const seen=raw?JSON.parse(raw):{};
+  return !!seen[key];
+ }catch(_){return true;}
+}
+function maybeShowFeatureTip(key){
+ const msg=FEATURE_TIPS[key];if(!msg)return false;
+ if(($('mobModeMenu')&&!$('mobModeMenu').hidden)||dialog)return false;
+ if(typeof _liveDrag!=='undefined'&&_liveDrag)return false;
+ try{
+  const raw=localStorage.getItem('aw_feat_tips_v1');
+  const seen=raw?JSON.parse(raw):{};
+  if(seen[key])return false;
+  seen[key]=1;
+  localStorage.setItem('aw_feat_tips_v1',JSON.stringify(seen));
+ }catch(_){return false;}
+ say(msg,4400,'tip');
+ return true;
 }
 function setOrigHold(on){
  const b=$('mobOrigHoldBadge');
@@ -14264,6 +14328,7 @@ function hslPanelHtml(){
   '<label class="slider"><span>색조 (H)</span><input type="range" id="hslHueIn" class="bipolar" data-track="hsl-h" min="-100" max="100" step="1" value="'+h+'" style="'+biSt(h,';--hsl-grad:linear-gradient(to right,'+hLo+','+b.color+','+hHi+')')+'"><span class="value"><span>'+h+'</span><em></em></span></label>'+
   '<label class="slider"><span>채도 (S)</span><input type="range" id="hslSatIn" class="bipolar" data-track="hsl-s" min="-100" max="100" step="1" value="'+s+'" style="'+biSt(s,';--hsl-c:'+b.color)+'"><span class="value"><span>'+s+'</span><em></em></span></label>'+
   '<label class="slider"><span>휘도 (L)</span><input type="range" id="hslLumIn" class="bipolar" data-track="hsl-l" min="-100" max="100" step="1" value="'+l+'" style="'+biSt(l,';--hsl-c:'+b.color)+'"><span class="value"><span>'+l+'</span><em></em></span></label>'+
+  infoHint('<b>피부 톤</b>은 주황·빨강, <b>하늘·바다</b>는 파랑·청록, <b>잔디·잎</b>은 노랑·초록, <b>무대 색조명</b> 잔색은 보라·마젠타 채널에서 조절하면 자연스럽습니다.','HSL 채널 팁')+
  '</div>';
 }
 function curvePanelHtml(){
@@ -14277,7 +14342,7 @@ function curvePanelHtml(){
   '<label class="slider"><span>밝은 영역</span><input type="range" id="curveHlIn" class="bipolar" min="-100" max="100" step="1" value="'+hl+'" style="'+biSt(hl)+'"><span class="value"><span>'+hl+'</span><em></em></span></label>'+
   '<label class="slider"><span>밝음</span><input type="range" id="curveLtIn" class="bipolar" min="-100" max="100" step="1" value="'+lt+'" style="'+biSt(lt)+'"><span class="value"><span>'+lt+'</span><em></em></span></label>'+
   '<label class="slider"><span>어두움</span><input type="range" id="curveDkIn" class="bipolar" min="-100" max="100" step="1" value="'+dk+'" style="'+biSt(dk)+'"><span class="value"><span>'+dk+'</span><em></em></span></label>'+
-  infoHint('<b>사진 위 곡선 열기</b>를 누르면 반투명 곡선이 사진 중앙에 뜹니다. 선을 터치·드래그해 점을 추가/이동하고 더블클릭하면 삭제됩니다.','곡선 사용법')+
+  infoHint('<b>사진 위 곡선 열기</b>를 누르면 반투명 곡선이 사진 영역 안에 맞춰 표시됩니다. 선을 터치·드래그해 점을 추가/이동하고 더블클릭하면 삭제됩니다. (저장 시 선택한 EXIF 프레임은 자동 합성)','곡선 사용법')+
  '</div>';
 }
 function getActiveFaceLandmarks(p){
@@ -17983,32 +18048,35 @@ async function runAutoStageLight(keepMode=false){
 function openTipsModal(){
  const isQk=!!S.quickMode;
  const qkHtml='<div class="tipsSec'+(isQk?' hl':'')+'">'+
-  '<h4>✨ 빠른 보정 추천 순서 (초보자용 ① → ⑥)'+(isQk?' <span style="font-size:11px;color:#60a5fa">(현재 모드)</span>':'')+'</h4>'+
+  '<h4>✨ 빠른 보정 추천 순서 (초보자용 ① → ⑦)'+(isQk?' <span style="font-size:11px;color:#60a5fa">(현재 모드)</span>':'')+'</h4>'+
   '<ol class="tipsSteps">'+
    '<li><span class="tipsNum">1</span><div><b>조명 제거 (색조명이 있을 때만)</b> — 마젠타·레드·블루 등 강한 무대조명이나 안개가 있으면 <b>가장 먼저</b> 실행하세요. 색피폭을 먼저 빼야 이후 그림자·피부결·색감 매칭이 틀어지지 않습니다.</div></li>'+
    '<li><span class="tipsNum">2</span><div><b>그림자 제거 (AI 얼굴 반사광)</b> — 역광이나 강한 탑라이트로 얼굴·목에 짙은 그늘이 졌으면 <b>원클릭 AI 그림자 제거</b>로 명암 균형을 먼저 맞춰 주세요. (눈·속눈썹 깊이 및 R 채널 하이라이트 보호 포함)</div></li>'+
-   '<li><span class="tipsNum">3</span><div><b>피부결 (AI 피부결 보정)</b> — 명암이 정돈된 상태에서 <b>원클릭 AI 피부결 보정</b>으로 눈·코·입·머리카락을 자동 보호하고 얼굴·목·팔 잔요철만 자연스럽게 정돈합니다.</div></li>'+
-   '<li><span class="tipsNum">4</span><div><b>색감 (빠른 보정)</b> — 원하는 분위기의 레퍼런스 사진을 올리고 <b>빠른 보정 실행</b>을 누르세요. 컬러 매칭 + 얼굴 기준 자동 WB·피부톤이 한 번에 적용됩니다.</div></li>'+
-   '<li><span class="tipsNum">5</span><div><b>화질 · 노이즈</b> — 고감도 노이즈나 흔들림·압축 뭉개짐이 보이면 <b>AI 노이즈 + HD 자동 복원</b>을 실행하세요. (<b>인물 디테일 보호</b> 체크 권장)</div></li>'+
-   '<li><span class="tipsNum">6</span><div><b>크롭 · 저장</b> — 구도를 정리한 뒤 상단 <b>저장</b> 버튼으로 내보내면 끝!</div></li>'+
+   '<li><span class="tipsNum">3</span><div><b>피부결 · 인물 디테일 보정</b> — 기존 <b>원클릭 AI 피부결 보정</b>에 더해 <b>0MB 로컬 F1~F6 인물 디테일 보정</b>(유분기·홍조·다크서클·팔자주름·치아·눈동자·흰자위·원클릭 인물 돋보이게)으로 눈·입술 윤곽을 보호하며 자연스럽게 정돈합니다.</div></li>'+
+   '<li><span class="tipsNum">4</span><div><b>색감 (AI 스타일 · 레퍼런스 매칭)</b> — 원클릭 <b>AI 스타일 프리셋</b>을 고르거나 레퍼런스 사진을 올려 <b>컬러 매칭 + 얼굴 기준 자동 WB·피부톤</b>을 한 번에 적용하세요.</div></li>'+
+   '<li><span class="tipsNum">5</span><div><b>톤 · 온도 · HSL · 톤 곡선</b> — 노출·하이라이트·섀도우·색온도와 <b>8색 HSL · 사진 위 톤 곡선(Curve)</b>으로 전체 대비와 분위기를 섬세하게 다듬습니다.</div></li>'+
+   '<li><span class="tipsNum">6</span><div><b>화질 · 노이즈 (AI 디노이즈 · HD)</b> — 고감도 노이즈나 흔들림·압축 손상이 보이면 <b>1× 원본 유지 / 2×·4× 초해상도</b> 및 <b>Natural · Portrait HD · Ultra HD</b> 프로파일로 복원하세요.</div></li>'+
+   '<li><span class="tipsNum">7</span><div><b>크롭 · 저장</b> — 구도를 정리한 뒤 상단 <b>저장</b> 버튼으로 내보내면 끝! (보정 전용 화면에서도 선택한 EXIF 프레임이 저장 시 자동 합성됩니다)</div></li>'+
   '</ol>'+
  '</div>';
  const detailHtml='<div class="tipsSec'+(!isQk?' hl':'')+'">'+
   '<h4>🎛️ 프레임/보정 (상세 모드) 추천 순서 (1 → 6)'+(!isQk?' <span style="font-size:11px;color:#60a5fa">(현재 모드)</span>':'')+'</h4>'+
   '<ol class="tipsSteps">'+
    '<li><span class="tipsNum">1</span><div><b>조명 제거</b> — 무대 색조명·안개를 가장 먼저 중화하고, 머리카락·옷에 남은 스팟만 <b>자동 주변색 브러시</b>로 1~2회 마무리합니다.</div></li>'+
-   '<li><span class="tipsNum">2</span><div><b>그림자 제거 · 피부결 · 적목</b> — 별도 분리된 <b>그림자 제거(AI 얼굴 반사광)</b>로 얼굴 그늘을 먼저 완화한 뒤, <b>AI 피부결 보정</b>과 적목·캐치라이트를 정리합니다.</div></li>'+
-   '<li><span class="tipsNum">3</span><div><b>색감 매칭 · 기본 색감 · LUT</b> — 레퍼런스 컬러 매칭 후 노출·대비·하이라이트·피부톤을 다듬습니다.</div></li>'+
-   '<li><span class="tipsNum">4</span><div><b>디테일 · AI 노이즈/HD</b> — 노이즈 제거와 HD 디테일 복원으로 질감을 살립니다.</div></li>'+
-   '<li><span class="tipsNum">5</span><div><b>부분 보정 · 배경 아웃포커싱</b> — 필요한 영역만 국부 밝기·배경 블러로 시선을 모읍니다.</div></li>'+
-   '<li><span class="tipsNum">6</span><div><b>크롭 · 프레임 · 워터마크</b> — 비율 크롭과 EXIF 프레임/워터마크를 얹어 최종 저장합니다.</div></li>'+
+   '<li><span class="tipsNum">2</span><div><b>그림자 제거 · 피부결 · 인물 디테일 보정(F1~F6)</b> — 얼굴 그늘을 완화한 뒤 <b>AI 피부결 보정</b>과 <b>0MB 로컬 인물 디테일 보정(유분기·다크서클·치아·눈동자)</b>, 적목·캐치라이트를 정리합니다.</div></li>'+
+   '<li><span class="tipsNum">3</span><div><b>AI 지우개 (프레임/보정 &gt; AI 보정 전용)</b> — 잡티·점·얇은 잔머리는 <b>스마트 힐링(0MB·즉시)</b>, 큰 물체·전선 등 배경 방해 요소는 <b>AI 지우개(R2 LaMa)</b>로 화질 저하 없이 제거합니다.</div></li>'+
+   '<li><span class="tipsNum">4</span><div><b>색감 매칭 · 기본 색감 · HSL · 톤 곡선 · LUT</b> — 레퍼런스 컬러 매칭 후 노출·대비·8색 HSL·사진 위 톤 곡선으로 색을 완성합니다.</div></li>'+
+   '<li><span class="tipsNum">5</span><div><b>디테일 · AI 노이즈/HD · 배경 아웃포커싱</b> — 노이즈 제거와 HD 디테일 복원으로 질감을 살리고 필요한 영역만 국부 보정·배경 블러로 시선을 모읍니다.</div></li>'+
+   '<li><span class="tipsNum">6</span><div><b>보정 전용 ↔ 프레임 보기 · 크롭 · 저장</b> — 상단 <b>보정 전용 / 프레임 보기</b>로 EXIF 프레임과 워터마크 적용 모습을 확인한 뒤 최종 저장합니다.</div></li>'+
   '</ol>'+
  '</div>';
  const proTips='<div class="tipsSec">'+
   '<h4>💡 알아두면 편한 실전 팁</h4>'+
   '<ul class="tipsSteps">'+
-   '<li><span class="tipsNum">•</span><div><b>0.1 단위 정밀 입력</b> — 슬라이더 옆 숫자 박스를 누르면 키보드로 소수점 0.1 단위까지 바로 입력할 수 있습니다.</div></li>'+
-   '<li><span class="tipsNum">•</span><div><b>즉시 원본 비교</b> — 작업 중 <b>비교</b> 버튼(또는 PC에서 <b>Space</b> 꾹 누르기)으로 원본과 바로 대조해 보세요.</div></li>'+
+   '<li><span class="tipsNum">•</span><div><b>0 초기화 · 0.1 단위 정밀 입력</b> — 슬라이더 <b>항목 이름</b>을 탭/클릭하면 즉시 0으로 초기화되고, 숫자 박스를 누르면 0.1 단위까지 키보드로 입력할 수 있습니다.</div></li>'+
+   '<li><span class="tipsNum">•</span><div><b>즉시 원본 비교</b> — 모바일은 사진을 <b>0.25초 꾹 누르기</b>, PC는 <b>Space</b> 꾹 누르기로 원본과 바로 대조해 보세요.</div></li>'+
+   '<li><span class="tipsNum">•</span><div><b>AI 지우개 선택 기준</b> — 잡티·점·잔머리는 <b>스마트 힐링(0MB·즉시)</b>, 큰 물체·전선은 <b>AI 지우개(R2 LaMa · Apache-2.0)</b>를 쓰면 가장 자연스럽습니다.</div></li>'+
+   '<li><span class="tipsNum">•</span><div><b>자동 저장 · 복구</b> — 보정값·AI 마스크·AI 지우개 패치가 브라우저 내부(IndexedDB)에 자동 저장되어 새로고침·재시작 후에도 그대로 복구할 수 있습니다.</div></li>'+
    '<li><span class="tipsNum">•</span><div><b>색조명 자연스럽게 빼기</b> — 전체 조명 중화 후에도 머리카락 끝이나 옷에 빨간 빛이 남으면, 스포이드 없이 <b>자동 주변색 브러시</b>로 살짝 문질러 보세요.</div></li>'+
   '</ul>'+
  '</div>';
@@ -21263,6 +21331,7 @@ function portraitRetouchCardHtml(p){
   sl('prTeethIn','치아 미백 (내부 입술 보호)',pr.teeth)+
   sl('prEyeClarityIn','눈동자 선명 · 입체감',pr.eyeClarity)+
   sl('prScleraIn','흰자위 맑게',pr.sclera)+
+  infoHint('<b>원클릭 인물 돋보이게(F6)</b>: 인물과 배경을 자동 분리해 입체감을 강조합니다.<br><b>유분기·홍조·다크서클·팔자(F1~F3)</b>: 피부 모공과 눈·입술 경계를 보호하며 <b>30~60%</b> 적용을 권장합니다.<br><b>치아·눈동자·흰자위(F4~F5)</b>: 478 랜드마크로 내부 영역만 정밀 보정합니다. (추가 다운로드 0MB · 100% 기기 로컬)','부위별 보정 팁')+
  '</div>';
 }
 // === Phase C: AI Eraser (프레임/보정 > AI 보정 전용 · 0MB Smart Healing + Optional R2 LaMa 512px ROI) ===
@@ -21279,7 +21348,7 @@ function aiEraserPanel(p){
   '<button type="button" class="btn erBtnMain'+(eraserToolOn?' primary active':'')+'" data-act="eraserToggle">'+ico('Eraser')+'<span>'+(eraserBusy?'제거 처리 중…':eraserToolOn?'지우개 칠하는 중 (드래그해 제거)':'지우개 브러시 켜기')+'</span></button>'+
   '<div class="field"><div class="row"><span>브러시 크기</span><b id="eraserBrushVal">'+eraserBrushSize.toFixed(1)+'%</b></div><input type="range" id="eraserBrushIn" min="0.8" max="12" step="0.2" value="'+eraserBrushSize+'" style="--fill:'+pctFill+'%"></div>'+
   (cnt?cols(btn('eraserUndo','최근 1회 되돌리기','Undo2','btn'),btn('eraserClear','모두 지우기','X','btn')):'')+
-  infoHint('<b>스마트 힐링(0MB)</b>: 주변 피부/질감 패치 탐색 + 푸아송/주파수 블렌딩으로 잡티·점·얇은 잔머리를 50ms 이내 제거합니다.<br><b>AI 지우개(R2 LaMa · Apache-2.0)</b>: 브러시 주변 512×512 ROI만 인페인팅해 큰 오브젝트를 화질 저하 없이 지웁니다.','사용 안내')+
+  infoHint('<b>스마트 힐링(0MB)</b>: 주변 피부/질감 패치 탐색 + 푸아송/주파수 블렌딩으로 잡티·점·얇은 잔머리를 50ms 이내 제거합니다.<br><b>AI 지우개(R2 LaMa · Apache-2.0)</b>: 브러시 주변 512×512 ROI만 인페인팅해 큰 오브젝트·전선 등을 화질 저하 없이 지웁니다.<br><b>모바일/저장 팁</b>: 지우개 ON 상태에서는 캔버스 이동·길게 눌러 비교가 자동 잠기며, 지운 패치는 새로고침 자동 저장에도 유지됩니다.','사용 안내')+
  '</div>';
 }
 async function applyEraserStroke(p,stroke){
@@ -24408,6 +24477,7 @@ window.__AW_TEST__={
  photo,markDirty,paint,applyAiStylePreset,clearAiStylePreset,ensureColorToolsState,previewFrameId,renderOutput,
  defaultPortraitRetouch,ensurePortraitRetouch,hasPortraitRetouch,ensurePortraitRetouchAssets,
  applyEraserStroke,get eraserToolOn(){return eraserToolOn},get eraserMode(){return eraserMode},
+ say,maybeShowFeatureTip,hasSeenFeatureTip,ONBOARD_STEPS,startOnboardTour,closeOnboardTour,
  saveSessionSnapshot,saveSessionMetaSync,loadSessionSnapshot,clearSessionSnapshot,restoreSessionSnapshot,
  nextSegId:()=>++_segIdSeq,nextPdMaskId:()=>++_pdMaskSeq
 };
