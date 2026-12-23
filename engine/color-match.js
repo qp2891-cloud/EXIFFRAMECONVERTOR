@@ -383,18 +383,227 @@
     return v0 * (1 - ty) + v1 * ty;
   }
 
-  // Smooth perceptual skin likelihood in OKLab (used as graceful fallback when no MediaPipe mask exists)
+  // Smooth perceptual skin likelihood in OKLab (supports fair/cool porcelain skin up to L=0.975)
   function oklabSkinLikelihood(L, a, b) {
-    if (L < 0.24 || L > 0.94 || a < 0.005 || b < 0.005) return 0;
+    if (L < 0.22 || L > 0.985 || a < 0.002 || b < -0.004) return 0;
     const C = Math.hypot(a, b);
-    if (C < 0.025 || C > 0.19) return 0;
-    const ang = Math.atan2(b, a) * (180 / Math.PI); // healthy skin ~28..64 deg in OKLab
-    const dh = Math.abs(ang - 46);
-    if (dh > 32) return 0;
-    const wAng = Math.exp(-(dh * dh) / (2 * 14 * 14));
-    const wC = smoothstep(0.025, 0.055, C) * smoothstep(0.19, 0.13, C);
-    const wL = smoothstep(0.24, 0.42, L) * smoothstep(0.94, 0.84, L);
+    if (C < 0.010 || C > 0.20) return 0;
+    const ang = Math.atan2(b, a) * (180 / Math.PI); // cool-pink porcelain ~16 deg to warm golden ~74 deg
+    const dh = Math.abs(ang - 42);
+    if (dh > 40) return 0;
+    const wAng = Math.exp(-(dh * dh) / (2 * 18 * 18));
+    const wC = smoothstep(0.010, 0.032, C) * smoothstep(0.20, 0.14, C);
+    const wL = smoothstep(0.22, 0.38, L) * smoothstep(0.985, 0.91, L);
     return clamp(wAng * wC * wL, 0, 1);
+  }
+
+  /**
+   * Strictly monotonic Skin-Anchored Tone Curve (0 -> 0, 1 -> 1) driven exclusively by
+   * source/reference skin luminance distributions (immune to dark background/clothes area!).
+   */
+  function buildSkinAnchoredToneCurve(srcSkin, refSkin, bins) {
+    const M = bins || 65;
+    const curve = new Float32Array(M);
+    if (!srcSkin || !refSkin) {
+      for (let i = 0; i < M; i++) curve[i] = i / (M - 1);
+      return curve;
+    }
+    const sL = clamp(srcSkin.mu[0], 0.22, 0.92);
+    const rL = clamp(refSkin.mu[0], 0.22, 0.93);
+    const sSd = Math.sqrt(Math.max(2e-4, srcSkin.cov[0]));
+    const rSd = Math.sqrt(Math.max(2e-4, refSkin.cov[0]));
+    // Exact power mapping sL -> rL anchored at 0 and 1 (smooth highlight roll-off, zero black lift!)
+    const gamma = clamp(Math.log(rL) / Math.log(sL), 0.42, 2.15);
+    const conRatio = clamp(rSd / Math.max(0.035, sSd), 0.76, 1.32);
+
+    const raw = new Float32Array(M);
+    raw[0] = 0;
+    raw[M - 1] = 1;
+    for (let i = 1; i < M - 1; i++) {
+      const u = i / (M - 1);
+      const gU = Math.pow(u, gamma);
+      const win = Math.exp(-Math.pow((gU - rL) / 0.28, 2));
+      const shaped = clamp(gU + (gU - rL) * (conRatio - 1) * 0.50 * win, 0, 1);
+      const endGuard = smoothstep(0.0, 0.055, u) * smoothstep(1.0, 0.96, u);
+      raw[i] = u + (shaped - u) * endGuard;
+    }
+
+    // One binomial smooth + strict monotonicity enforcement
+    curve[0] = 0;
+    curve[M - 1] = 1;
+    for (let i = 1; i < M - 1; i++) {
+      curve[i] = raw[i - 1] * 0.25 + raw[i] * 0.50 + raw[i + 1] * 0.25;
+    }
+    const step = 1 / (M - 1);
+    const minSlope = 0.25 * step;
+    const maxSlope = 2.75 * step;
+    for (let i = 1; i < M - 1; i++) {
+      const lo = curve[i - 1] + minSlope;
+      const hi = curve[i - 1] + maxSlope;
+      curve[i] = clamp(curve[i], lo, Math.min(1 - (M - 1 - i) * minSlope, hi));
+    }
+    for (let i = M - 2; i >= 1; i--) {
+      if (curve[i] > curve[i + 1] - minSlope) {
+        curve[i] = Math.max(0, curve[i + 1] - minSlope);
+      }
+    }
+    curve[0] = 0;
+    curve[M - 1] = 1;
+    return curve;
+  }
+
+  // --- O(N) Separable Box Filter & Edge-Aware Guided Filter (He et al. 2010) ---
+  function boxFilter1D(src, dst, tmp, w, h, r) {
+    const win = r * 2 + 1;
+    const invWin = 1 / win;
+    // Horizontal sliding sum
+    for (let y = 0; y < h; y++) {
+      const row = y * w;
+      let acc = 0;
+      for (let dx = -r; dx <= r; dx++) {
+        const cx = dx < 0 ? 0 : dx >= w ? w - 1 : dx;
+        acc += src[row + cx];
+      }
+      for (let x = 0; x < w; x++) {
+        tmp[row + x] = acc * invWin;
+        const addX = x + r + 1 < w ? x + r + 1 : w - 1;
+        const subX = x - r >= 0 ? x - r : 0;
+        acc += src[row + addX] - src[row + subX];
+      }
+    }
+    // Vertical sliding sum
+    for (let x = 0; x < w; x++) {
+      let acc = 0;
+      for (let dy = -r; dy <= r; dy++) {
+        const cy = dy < 0 ? 0 : dy >= h ? h - 1 : dy;
+        acc += tmp[cy * w + x];
+      }
+      for (let y = 0; y < h; y++) {
+        dst[y * w + x] = acc * invWin;
+        const addY = y + r + 1 < h ? y + r + 1 : h - 1;
+        const subY = y - r >= 0 ? y - r : 0;
+        acc += tmp[addY * w + x] - tmp[subY * w + x];
+      }
+    }
+  }
+
+  /**
+   * Refines low-resolution MediaPipe/SegFormer semantic masks (skin, hair, clothes) against the
+   * actual rendered image pixels using an O(N) Edge-Aware Guided Filter so masks snap crisply onto
+   * semi-profile face/jaw contours with zero gray halo bleed.
+   */
+  function refineSemanticMasksGuided(rgba, w, h, mc, opts) {
+    if (!rgba || !mc || !w || !h) return null;
+    const n = w * h;
+    const r = clamp(opts?.radius || Math.round(Math.min(w, h) * 0.0085), 3, 10);
+    const eps = opts?.eps ?? 0.0018;
+
+    const I = new Float32Array(n);
+    const II = new Float32Array(n);
+    const inv255 = 1 / 255;
+    for (let i = 0; i < n; i++) {
+      const p4 = i * 4;
+      const g = (rgba[p4] * 0.299 + rgba[p4 + 1] * 0.587 + rgba[p4 + 2] * 0.114) * inv255;
+      I[i] = g;
+      II[i] = g * g;
+    }
+
+    const tmp = new Float32Array(n);
+    const meanI = new Float32Array(n);
+    const meanII = new Float32Array(n);
+    boxFilter1D(I, meanI, tmp, w, h, r);
+    boxFilter1D(II, meanII, tmp, w, h, r);
+    const varI = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const v = meanII[i] - meanI[i] * meanI[i];
+      varI[i] = (v > 0 ? v : 0) + eps;
+    }
+
+    const pBuf = new Float32Array(n);
+    const ipBuf = new Float32Array(n);
+    const meanP = new Float32Array(n);
+    const meanIP = new Float32Array(n);
+    const aBuf = new Float32Array(n);
+    const bBuf = new Float32Array(n);
+    const meanA = new Float32Array(n);
+    const meanB = new Float32Array(n);
+
+    const refineOne = (srcArr) => {
+      if (!srcArr) return null;
+      const mw = mc.w, mh = mc.h;
+      for (let py = 0; py < h; py++) {
+        const row = py * w;
+        for (let px = 0; px < w; px++) {
+          const val = sampleMaskBilinear(srcArr, mw, mh, px, py, w, h);
+          const idx = row + px;
+          pBuf[idx] = val;
+          ipBuf[idx] = I[idx] * val;
+        }
+      }
+      boxFilter1D(pBuf, meanP, tmp, w, h, r);
+      boxFilter1D(ipBuf, meanIP, tmp, w, h, r);
+      for (let i = 0; i < n; i++) {
+        const cov = meanIP[i] - meanI[i] * meanP[i];
+        const a = cov / varI[i];
+        aBuf[i] = a;
+        bBuf[i] = meanP[i] - a * meanI[i];
+      }
+      boxFilter1D(aBuf, meanA, tmp, w, h, r);
+      boxFilter1D(bBuf, meanB, tmp, w, h, r);
+      const out = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        const q = meanA[i] * I[i] + meanB[i];
+        out[i] = q < 0 ? 0 : q > 1 ? 1 : q;
+      }
+      return out;
+    };
+
+    const skin = refineOne(mc.skin);
+    const hair = refineOne(mc.hair);
+    const clothes = refineOne(mc.clothes);
+    return { w, h, skin, hair, clothes, guided: true };
+  }
+
+  /**
+   * Fast per-pixel OKLab color/luminance affinity gate for contour transition pixels
+   * (0.002 < pSkin < 0.998). Prevents residual coarse mask spill across cheek edges
+   * without any hard threshold cutoff (continuous C1 transition).
+   */
+  const _affOk = new Float64Array(3);
+  function refineSemanticPixelWeights(r, g, b, pSkin, pHair, pCloth, srcDist, out) {
+    let sk = pSkin, hr = pHair, cl = pCloth;
+    const sSkin = srcDist?.skin;
+    const sBg = srcDist?.bg;
+    if (sSkin && sBg && sk > 0.002 && sk < 0.998) {
+      rgbToOklab(r, g, b, _affOk);
+      const L = _affOk[0], A = _affOk[1], B = _affOk[2];
+      const sp = oklabSkinLikelihood(L, A, B);
+      const dSk = (L - sSkin.mu[0]) * (L - sSkin.mu[0]) * 1.4
+        + (A - sSkin.mu[1]) * (A - sSkin.mu[1]) * 26.0
+        + (B - sSkin.mu[2]) * (B - sSkin.mu[2]) * 26.0;
+      const dBg = (L - sBg.mu[0]) * (L - sBg.mu[0]) * 1.4
+        + (A - sBg.mu[1]) * (A - sBg.mu[1]) * 26.0
+        + (B - sBg.mu[2]) * (B - sBg.mu[2]) * 26.0;
+      // Soft Bayesian affinity in [0, 1]: 1 = clearly skin, 0 = clearly non-skin background
+      const ratio = dBg / Math.max(1e-5, dSk + dBg);
+      const colorAff = clamp(ratio * 0.65 + sp * 0.55, 0, 1);
+      // Smoothly modulate boundary weight (no hard cutoff!)
+      const refinedSk = clamp(sk * (0.18 + 1.15 * colorAff), 0, 1);
+      // Push uncertain non-skin spill smoothly out of skin into background
+      sk = sk * (1 - 4 * sk * (1 - sk)) + refinedSk * (4 * sk * (1 - sk));
+      if (colorAff < 0.22 && sk < 0.65) {
+        sk *= smoothstep(0.06, 0.22, colorAff);
+      }
+    }
+    let hc = hr + cl;
+    const fgSum = sk + hc;
+    if (fgSum > 1) {
+      const invF = 1 / fgSum;
+      sk *= invF; hr *= invF; cl *= invF; hc = hr + cl;
+    }
+    const bg = Math.max(0, 1 - (sk + hc));
+    out[0] = bg; out[1] = sk; out[2] = hr; out[3] = cl;
+    return out;
   }
 
   /**
@@ -413,7 +622,9 @@
     const BINS = 65;
     const histL = new Float64Array(BINS);
     const histBgL = new Float64Array(BINS);
-    let histBgSum = 0;
+    const histSkinL = new Float64Array(BINS);
+    const histHcL = new Float64Array(BINS);
+    let histBgSum = 0, histSkinSum = 0, histHcSum = 0;
     const ok = new Float64Array(3);
 
     const fx0 = faceBox ? faceBox.x * w : -1;
@@ -443,15 +654,24 @@
         const sp = oklabSkinLikelihood(L, A, B);
         const inFace = !!(faceBox && px >= fx0 && px <= fx1 && py >= fy0 && py <= fy1);
 
+        // Trust MediaPipe/SegFormer skin mask directly (including bright porcelain highlights where C is small!)
         const wSkin = mc
-          ? (mcSkin * Math.max(0.35, sp) * (inFace ? 1.2 : 1))
-          : ((inFace ? Math.max(sp, L > 0.28 && L < 0.92 ? 0.55 : 0) : (faceBox ? sp * 0.25 : sp)) * (segD ? (0.25 + 0.75 * fgAlpha) : 1));
-        if (wSkin > 0.14) addDistSample(accSkin, L, A, B, wSkin);
+          ? (mcSkin * (0.62 + 0.38 * sp) * (inFace ? 1.25 : 1) * (L > 0.16 ? 1 : 0.15))
+          : ((inFace ? Math.max(sp, L > 0.28 && L < 0.96 ? 0.65 : 0) : (faceBox ? sp * 0.25 : sp)) * (segD ? (0.25 + 0.75 * fgAlpha) : 1));
+        if (wSkin > 0.14) {
+          addDistSample(accSkin, L, A, B, wSkin);
+          histSkinL[lb] += wSkin;
+          histSkinSum += wSkin;
+        }
 
         const wHC = mc
           ? clamp(mcHair + mcCloth, 0, 1) * (1 - mcSkin * 0.9)
           : (segD ? clamp(fgAlpha * (1 - wSkin * 0.9), 0, 1) : 0);
-        if (wHC > 0.18) addDistSample(accHairClothes, L, A, B, wHC);
+        if (wHC > 0.18) {
+          addDistSample(accHairClothes, L, A, B, wHC);
+          histHcL[lb] += wHC;
+          histHcSum += wHC;
+        }
 
         const wBg = mc
           ? clamp(mcBg * (1 - mcSkin * 0.95) * (1 - wHC * 0.85), 0, 1)
@@ -466,25 +686,37 @@
 
     const okCdf = new Float32Array(BINS);
     const okBgCdf = new Float32Array(BINS);
-    let accG = 0, accB = 0;
+    const okSkinCdf = new Float32Array(BINS);
+    const okHcCdf = new Float32Array(BINS);
+    let accG = 0, accB = 0, accS = 0, accH = 0;
     const invN = 1 / Math.max(1, n);
     const invBg = histBgSum > 10 ? (1 / histBgSum) : invN;
+    const invSk = histSkinSum > 8 ? (1 / histSkinSum) : invN;
+    const invHc = histHcSum > 10 ? (1 / histHcSum) : invN;
     for (let k = 0; k < BINS; k++) {
       accG += histL[k];
       okCdf[k] = accG * invN;
       accB += histBgSum > 10 ? histBgL[k] : histL[k];
       okBgCdf[k] = accB * invBg;
+      accS += histSkinSum > 8 ? histSkinL[k] : histL[k];
+      okSkinCdf[k] = accS * invSk;
+      accH += histHcSum > 10 ? histHcL[k] : histL[k];
+      okHcCdf[k] = accH * invHc;
     }
     okCdf[BINS - 1] = 1;
     okBgCdf[BINS - 1] = 1;
+    okSkinCdf[BINS - 1] = 1;
+    okHcCdf[BINS - 1] = 1;
 
     return {
       global: finalizeDist(accGlobal, 1),
       bg: finalizeDist(accBg, Math.max(14, n * 0.015)),
-      skin: finalizeDist(accSkin, Math.max(14, n * 0.006)),
+      skin: finalizeDist(accSkin, Math.max(12, n * 0.004)),
       hairClothes: finalizeDist(accHairClothes, Math.max(16, n * 0.012)),
       okCdf,
-      okBgCdf
+      okBgCdf,
+      okSkinCdf,
+      okHcCdf
     };
   }
 
@@ -500,8 +732,11 @@
     const ms0 = ot.muS[0], ms1 = ot.muS[1], ms2 = ot.muS[2];
     const mr0 = ot.muR[0], mr1 = ot.muR[1], mr2 = ot.muR[2];
     const skinOt = opts?.skinOt || null;
+    const skinCurve = opts?.skinCurve || null;
     const skinProt = clamp(opts?.skinProt ?? 0, 0, 1);
     const chromaCap = opts?.chromaCap ?? 1.0;
+    const otLWeight = clamp(opts?.otLWeight ?? 0.25, 0, 1);
+    const hiSoftCeil = opts?.hiSoftCeil ?? 0.96;
 
     let idx = 0;
     if (toneW <= 1e-6 && colorW <= 1e-6) {
@@ -540,8 +775,8 @@
           const L0 = okIn[0], A0 = okIn[1], B0 = okIn[2];
 
           // Smooth black-toe & specular-white anchor for chromatic shift (zero black fog!)
-          const blackToe = smoothstep(0.0, 0.11, L0);
-          const whiteRoll = smoothstep(1.0, 0.93, L0);
+          const blackToe = smoothstep(0.0, 0.10, L0);
+          const whiteRoll = smoothstep(1.0, 0.94, L0);
           const chromaGate = blackToe * whiteRoll;
 
           // 1. Primary 3D Monge-Kantorovich Optimal Transport in OKLab
@@ -550,32 +785,37 @@
           const otA = mr1 + T[3] * d0 + T[4] * d1 + T[5] * d2;
           const otB = mr2 + T[6] * d0 + T[7] * d1 + T[8] * d2;
 
-          // 2. Monotonic CDF + Parametric Tone Curve (strictly 0->0, 1->1, no inversion)
+          // 2. Monotonic Tone Curve + OT L coupling (strictly 0->0, 1->1, smooth porcelain highlight roll-off)
           const curveL = toneCurve ? sampleToneCurve(toneCurve, L0) : L0;
-          // Combine monotonic curve (75%) + subtle OT L coupling (25%, endpoint-anchored) for 3D contrast coherence
-          const endAnchor = smoothstep(0.0, 0.08, L0) * smoothstep(1.0, 0.93, L0);
-          const targetL = clamp(curveL * 0.78 + clamp(otL, 0, 1) * 0.22, 0, 1);
+          const endAnchor = smoothstep(0.0, 0.07, L0) * smoothstep(1.0, hiSoftCeil, L0);
+          const targetL = clamp(curveL * (1 - otLWeight) + clamp(otL, 0, 1) * otLWeight, 0, 1);
           let outL = clamp(L0 + (targetL - L0) * toneW * endAnchor, 0, 1);
 
           let outA = A0 + (otA - A0) * colorW * chromaGate * chromaCap;
           let outB = B0 + (otB - B0) * colorW * chromaGate * chromaCap;
 
-          // 3. Optional fallback skin-to-skin blend inside global LUT (when masks aren't available at runtime)
-          if (skinOt && skinOt.valid && skinProt > 0.01) {
+          // 3. Dedicated skin-to-skin blend inside global LUT (when masks aren't active at runtime)
+          // Always isolates skin from background hue/darkness and transfers reference skin L + nuance!
+          if (skinOt && skinOt.valid) {
             const skLik = oklabSkinLikelihood(L0, A0, B0);
-            if (skLik > 0.02) {
+            if (skLik > 0.015) {
               const sT = skinOt.T;
               const sd0 = L0 - skinOt.muS[0], sd1 = A0 - skinOt.muS[1], sd2 = B0 - skinOt.muS[2];
               const sL = skinOt.muR[0] + sT[0] * sd0 + sT[1] * sd1 + sT[2] * sd2;
               const sA = skinOt.muR[1] + sT[3] * sd0 + sT[4] * sd1 + sT[5] * sd2;
               const sB = skinOt.muR[2] + sT[6] * sd0 + sT[7] * sd1 + sT[8] * sd2;
-              const mixS = clamp(skLik * (0.45 + 0.55 * skinProt), 0, 1);
-              const skTargetL = clamp(L0 + (clamp(sL, 0, 1) - L0) * toneW * 0.85 * endAnchor, 0, 1);
-              const skTargetA = A0 + (sA - A0) * colorW * chromaGate * (1 - skinProt * 0.35);
-              const skTargetB = B0 + (sB - B0) * colorW * chromaGate * (1 - skinProt * 0.35);
-              outL = outL * (1 - mixS) + skTargetL * mixS;
-              outA = outA * (1 - mixS) + skTargetA * mixS;
-              outB = outB * (1 - mixS) + skTargetB * mixS;
+              const skCurveL = skinCurve ? sampleToneCurve(skinCurve, L0) : clamp(sL, 0, 1);
+              const skTargetLFull = clamp(skCurveL * 0.55 + clamp(sL, 0, 1) * 0.45, 0, 1);
+              // Strong skin isolation from BG even at moderate skinProt, while skinProt moderates shift intensity
+              const mixS = clamp(smoothstep(0.02, 0.50, skLik) * (0.72 + 0.28 * skinProt), 0, 1);
+              const skToneGain = 1 - skinProt * 0.20;
+              const skColGain = 1 - skinProt * 0.34;
+              const skOutL = clamp(L0 + (skTargetLFull - L0) * toneW * skToneGain * endAnchor, 0, 1);
+              const skOutA = A0 + (sA - A0) * colorW * chromaGate * skColGain;
+              const skOutB = B0 + (sB - B0) * colorW * chromaGate * skColGain;
+              outL = outL * (1 - mixS) + skOutL * mixS;
+              outA = outA * (1 - mixS) + skOutA * mixS;
+              outB = outB * (1 - mixS) + skOutB * mixS;
             }
           }
 
@@ -591,56 +831,156 @@
 
   /**
    * Builds the full Pro Color Match LUT pack:
+   *  - Skin-Anchored Portrait Mode when both source & reference contain skin (prevents dark
+   *    backgrounds / black clothes from dragging bright portrait skin & backgrounds down to gray!)
    *  - Primary 33x33x33 LUT (size 17 during fast live drag, 33 on apply/commit/export)
-   *  - Semantic regional LUTs (_bgLut, _skinLut, _hcLut) for zero-bleed mask-guided blending
+   *  - Semantic regional LUTs (_semantic: bg, skin, hc) for zero-bleed mask-guided blending
    */
   function buildColorMatchLutPack(srcStats, refStats, toneAmt, colorAmt, skinProtAmt, name, opts) {
     const N = opts?.fast ? 17 : (opts?.size || 33);
-    const regN = opts?.fast ? 17 : 25; // high-precision regional LUTs for semantic mask blend
-    const toneW = clamp((toneAmt ?? 68) / 100, 0, 1);
+    const regN = opts?.fast ? 17 : 25;
+    const toneW = clamp((toneAmt ?? 75) / 100, 0, 1);
     const colorW = clamp((colorAmt ?? 85) / 100, 0, 1);
     const skinProt = clamp((skinProtAmt ?? 60) / 100, 0, 1);
 
     const srcOk = srcStats?.okDist;
     const refOk = refStats?.okDist;
 
-    // Primary global/background distribution
     const sMain = srcOk?.bg || srcOk?.global || null;
     const rMain = refOk?.bg || refOk?.global || null;
     const otMain = computeMongeKantorovich3D(sMain, rMain, { maxScale: 2.05, minScale: 0.45 });
-    const toneCurveMain = buildMonotonicToneCurve(srcOk?.okCdf, refOk?.okCdf, 65);
 
-    // Dedicated Skin <-> Skin OKLab 3D OT (so skin picks up reference skin warmth/clarity, NOT background hue!)
     const hasSkinPair = !!(srcOk?.skin && refOk?.skin);
     const otSkin = hasSkinPair
-      ? computeMongeKantorovich3D(srcOk.skin, refOk.skin, { epsL: 2.5e-4, epsC: 8e-5, maxScale: 1.55, minScale: 0.62 })
+      ? computeMongeKantorovich3D(srcOk.skin, refOk.skin, { epsL: 2.2e-4, epsC: 6.5e-5, maxScale: 1.65, minScale: 0.60 })
       : null;
 
-    // Dedicated Hair/Clothes <-> Hair/Clothes OKLab 3D OT
     const hasHcPair = !!(srcOk?.hairClothes && refOk?.hairClothes);
     const otHc = hasHcPair
       ? computeMongeKantorovich3D(srcOk.hairClothes, refOk.hairClothes, { epsL: 2.2e-4, epsC: 7e-5, maxScale: 1.75, minScale: 0.55 })
       : null;
 
-    // 1. Primary LUT (used directly when no MediaPipe masks exist, and for .cube 33^3 export)
-    const mainData = buildSingleOkLabOtLut(N, otMain, toneCurveMain, toneW, colorW, {
+    // 1. Skin-Anchored Tone Curve (immune to dark backdrop/clothes!) vs Background/Global CDF
+    const toneCurveGlobal = buildMonotonicToneCurve(srcOk?.okCdf, refOk?.okCdf, 65);
+    const rawBgCurve = buildMonotonicToneCurve(srcOk?.okBgCdf || srcOk?.okCdf, refOk?.okBgCdf || refOk?.okCdf, 65);
+    const toneCurveSkin = hasSkinPair ? buildSkinAnchoredToneCurve(srcOk.skin, refOk.skin, 65) : toneCurveGlobal;
+
+    // 2. Dark-Backdrop / Albedo Mismatch Guard (for Portrait-to-Portrait matching)
+    // When ref has a dark backdrop/stage/outfit (rBgL << rSkinL) and source has a brighter scene,
+    // transfer the reference's color atmosphere & skin luminosity WITHOUT crushing bright backgrounds to dingy gray!
+    let bgLumaGuard = 0;
+    let otBg = otMain;
+    let toneCurveBg = rawBgCurve;
+    let toneCurvePrimary = toneCurveGlobal;
+
+    if (hasSkinPair) {
+      const sBgL = sMain?.mu?.[0] ?? 0.55;
+      const rBgL = rMain?.mu?.[0] ?? 0.55;
+      const sSkL = srcOk.skin.mu[0];
+      const rSkL = refOk.skin.mu[0];
+      const refDarkBackdrop = smoothstep(0.14, 0.36, rSkL - rBgL);
+      const bgDrop = smoothstep(0.08, 0.32, sBgL - rBgL);
+      bgLumaGuard = clamp(Math.max(refDarkBackdrop * bgDrop, (sBgL > 0.48 && rBgL < 0.38) ? 0.92 : 0), 0, 0.96);
+
+      if (bgLumaGuard > 0.01) {
+        // Anchor background target L gently to skin exposure delta so bright BG stays airy & halo-free
+        const safeBgMuL = clamp(sBgL + (rSkL - sSkL) * 0.65, 0.12, 0.95);
+        const guardedMuL = otMain.muR[0] * (1 - bgLumaGuard) + Math.max(otMain.muR[0], safeBgMuL) * bgLumaGuard;
+        const Tbg = new Float64Array(otMain.T);
+        // Keep chroma rotation/scale intact while moderating excessive L compression
+        Tbg[0] = otMain.T[0] * (1 - bgLumaGuard * 0.45) + 1.0 * (bgLumaGuard * 0.45);
+        otBg = {
+          T: Tbg,
+          muS: otMain.muS.slice(),
+          muR: [guardedMuL, otMain.muR[1], otMain.muR[2]],
+          valid: otMain.valid
+        };
+
+        toneCurveBg = new Float32Array(65);
+        for (let i = 0; i < 65; i++) {
+          const u = i / 64;
+          // Blend guarded BG curve toward Skin-Anchored curve & prevent darkening floor collapse
+          const floorL = Math.min(u, toneCurveSkin[i]);
+          const liftedBg = Math.max(rawBgCurve[i], floorL * 0.45 + toneCurveSkin[i] * 0.55);
+          toneCurveBg[i] = rawBgCurve[i] * (1 - bgLumaGuard) + liftedBg * bgLumaGuard;
+        }
+        toneCurveBg[0] = 0;
+        toneCurveBg[64] = 1;
+      }
+
+      // Primary 33^3 LUT uses Skin-Anchored portrait curve so even mask-off / .cube exports stay bright & crisp
+      toneCurvePrimary = new Float32Array(65);
+      const skW = 0.68 + 0.24 * bgLumaGuard;
+      for (let i = 0; i < 65; i++) {
+        toneCurvePrimary[i] = toneCurveSkin[i] * skW + toneCurveBg[i] * (1 - skW);
+      }
+      toneCurvePrimary[0] = 0;
+      toneCurvePrimary[64] = 1;
+    }
+
+    // 3. Guarded Hair/Clothes LUT (never let black reference clothes crush bright source clothes!)
+    let otHcSafe = otHc;
+    let toneCurveHc = toneCurveSkin;
+    if (hasHcPair) {
+      const rawHcCurve = buildMonotonicToneCurve(srcOk?.okHcCdf || srcOk?.okCdf, refOk?.okHcCdf || refOk?.okCdf, 65);
+      const sHcL = srcOk.hairClothes.mu[0];
+      const rHcL = refOk.hairClothes.mu[0];
+      const hcDarkGuard = clamp(smoothstep(0.14, 0.38, sHcL - rHcL) * (rHcL < 0.34 ? 1 : 0.45), 0, 0.92);
+      if (hcDarkGuard > 0.01) {
+        const safeHcL = clamp(sHcL + (hasSkinPair ? (refOk.skin.mu[0] - srcOk.skin.mu[0]) * 0.55 : 0), 0.12, 0.92);
+        otHcSafe = {
+          T: new Float64Array(otHc.T),
+          muS: otHc.muS.slice(),
+          muR: [otHc.muR[0] * (1 - hcDarkGuard) + Math.max(otHc.muR[0], safeHcL) * hcDarkGuard, otHc.muR[1], otHc.muR[2]],
+          valid: otHc.valid
+        };
+      }
+      toneCurveHc = new Float32Array(65);
+      for (let i = 0; i < 65; i++) {
+        toneCurveHc[i] = rawHcCurve[i] * (1 - hcDarkGuard) + toneCurveSkin[i] * hcDarkGuard;
+      }
+      toneCurveHc[0] = 0;
+      toneCurveHc[64] = 1;
+    }
+
+    // 4. Build Primary & Semantic LUTs
+    const mainData = buildSingleOkLabOtLut(N, otBg, toneCurvePrimary, toneW, colorW, {
       skinOt: otSkin,
-      skinProt
+      skinCurve: toneCurveSkin,
+      skinProt,
+      otLWeight: hasSkinPair ? 0.30 : 0.25,
+      hiSoftCeil: 0.96
     });
 
-    // 2. Semantic Background-only LUT (pure background <-> background without perceptual skin fallback)
+    // Semantic Background-only LUT (guarded against dark backdrop darkening, full 3D color transfer!)
     const bgData = (hasSkinPair || hasHcPair)
-      ? buildSingleOkLabOtLut(N, otMain, buildMonotonicToneCurve(srcOk?.okBgCdf || srcOk?.okCdf, refOk?.okBgCdf || refOk?.okCdf, 65), toneW, colorW, { skinProt: 0 })
+      ? buildSingleOkLabOtLut(N, otBg, toneCurveBg, toneW, colorW, {
+          skinProt: 0,
+          otLWeight: 0.28,
+          hiSoftCeil: 0.96
+        })
       : null;
 
-    // 3. Semantic Skin-only LUT (pure skin <-> skin, zero background tint contamination!)
+    // Semantic Skin-only LUT: PURE Skin <-> Skin brightness (L) + cool/warm nuance (a, b)
+    // Uses toneCurveSkin (100% immune to dark BG/clothes!) & achieves 70~85% tracking at normal sliders!
+    const skinToneEff = toneW * (1 - skinProt * 0.18);
+    const skinColorEff = colorW * (1 - skinProt * 0.34);
     const skinData = hasSkinPair
-      ? buildSingleOkLabOtLut(regN, otSkin, toneCurveMain, toneW * (1 - skinProt * 0.55), colorW * (1 - skinProt * 0.75), { skinProt: 0, chromaCap: 0.94 })
+      ? buildSingleOkLabOtLut(regN, otSkin, toneCurveSkin, skinToneEff, skinColorEff, {
+          skinProt: 0,
+          otLWeight: 0.45,
+          chromaCap: 0.96,
+          hiSoftCeil: 0.97
+        })
       : null;
 
-    // 4. Semantic Hair/Clothes-only LUT
+    // Semantic Hair/Clothes-only LUT
     const hcData = hasHcPair
-      ? buildSingleOkLabOtLut(regN, otHc, toneCurveMain, toneW * 0.9, colorW * 0.92, { skinProt: 0 })
+      ? buildSingleOkLabOtLut(regN, otHcSafe, toneCurveHc, toneW * 0.88, colorW * 0.92, {
+          skinProt: 0,
+          otLWeight: 0.30,
+          hiSoftCeil: 0.96
+        })
       : null;
 
     return {
@@ -653,10 +993,13 @@
       _semantic: (bgData || skinData || hcData) ? {
         bg: bgData ? { size: N, min: [0, 0, 0], max: [1, 1, 1], data: bgData } : null,
         skin: skinData ? { size: regN, min: [0, 0, 0], max: [1, 1, 1], data: skinData } : null,
-        hc: hcData ? { size: regN, min: [0, 0, 0], max: [1, 1, 1], data: hcData } : null
+        hc: hcData ? { size: regN, min: [0, 0, 0], max: [1, 1, 1], data: hcData } : null,
+        srcDist: { skin: srcOk?.skin || null, bg: srcOk?.bg || null, hc: srcOk?.hairClothes || null }
       } : null,
-      _toneCurve: toneCurveMain,
-      _otMain: otMain
+      _toneCurve: toneCurvePrimary,
+      _skinCurve: toneCurveSkin,
+      _bgLumaGuard: bgLumaGuard,
+      _otMain: otBg
     };
   }
 
@@ -751,8 +1094,11 @@
     mat3JacobiEigen,
     computeMongeKantorovich3D,
     buildMonotonicToneCurve,
+    buildSkinAnchoredToneCurve,
     sampleToneCurve,
     sampleMaskBilinear,
+    refineSemanticMasksGuided,
+    refineSemanticPixelWeights,
     oklabSkinLikelihood,
     analyzeOkLabDistributions,
     buildColorMatchLutPack,

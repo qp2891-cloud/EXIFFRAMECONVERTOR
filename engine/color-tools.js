@@ -460,7 +460,8 @@
       if (hasParam) {
         y += (hl / 100) * 0.22 * bell(u, 0.82, 0.28);
         y += (lt / 100) * 0.20 * bell(u, 0.62, 0.30);
-        y += (dk / 100) * 0.22 * bell(u, 0.26, 0.28);
+        // Radius 0.26 === center 0.26 -> exact C1 zero at u=0 (prevents black anchor lift when dk > 0)
+        y += (dk / 100) * 0.22 * bell(u, 0.26, 0.26);
       }
       lut[i] = clamp(Math.round(clamp(y, 0, 1) * 255), 0, 255);
     }
@@ -481,24 +482,58 @@
     };
   }
 
-  // Zero-alloc fused float32 [0..1] curve LUTs (combines rgb[ch[i]] / 255 into single lookup)
-  const _cRgbU8 = new Uint8Array(256);
-  const _cChU8 = new Uint8Array(256);
+  // Zero-alloc fused continuous float32 [0..1] curve LUTs (zero 8-bit mid-pass quantization!)
+  const _cRgbF = new Float32Array(256);
+  const _cChF = new Float32Array(256);
   const _cLutRF = new Float32Array(256);
   const _cLutGF = new Float32Array(256);
   const _cLutBF = new Float32Array(256);
   const _cLutFloatObj = { r: _cLutRF, g: _cLutGF, b: _cLutBF };
 
+  function buildChannelLutFloatInto(lutF, ptsRaw, param) {
+    const pts = sanitizePts(ptsRaw);
+    const idPts = isIdentityPts(pts);
+    const hl = param ? (param.hl || 0) : 0;
+    const lt = param ? (param.lt || 0) : 0;
+    const dk = param ? (param.dk || 0) : 0;
+    const hasParam = Math.abs(hl) > EPS || Math.abs(lt) > EPS || Math.abs(dk) > EPS;
+    if (idPts && !hasParam) {
+      for (let i = 0; i < 256; i++) lutF[i] = i / 255;
+      return lutF;
+    }
+    const m = idPts ? null : buildTangents(pts);
+    for (let i = 0; i < 256; i++) {
+      const u = i / 255;
+      let y = idPts ? u : evalMonotonicSpline(pts, u, m);
+      if (hasParam) {
+        y += (hl / 100) * 0.22 * bell(u, 0.82, 0.28);
+        y += (lt / 100) * 0.20 * bell(u, 0.62, 0.30);
+        y += (dk / 100) * 0.22 * bell(u, 0.26, 0.26);
+      }
+      lutF[i] = clamp(y, 0, 1);
+    }
+    return lutF;
+  }
+
+  function _sampleFloatLut256(lutF, u) {
+    if (u <= 0) return lutF[0];
+    if (u >= 1) return lutF[255];
+    const pos = u * 255;
+    const i0 = pos | 0;
+    const i1 = i0 < 255 ? i0 + 1 : 255;
+    const f = pos - i0;
+    return lutF[i0] + (lutF[i1] - lutF[i0]) * f;
+  }
+
   function buildCurveLutsFloat(curve) {
     const c = normalizeCurve(curve);
-    buildChannelLutInto(_cRgbU8, c.rgb, { hl: c.hl, lt: c.lt, dk: c.dk });
-    const inv255 = 1 / 255;
-    buildChannelLutInto(_cChU8, c.r, null);
-    for (let i = 0; i < 256; i++) _cLutRF[i] = _cRgbU8[_cChU8[i]] * inv255;
-    buildChannelLutInto(_cChU8, c.g, null);
-    for (let i = 0; i < 256; i++) _cLutGF[i] = _cRgbU8[_cChU8[i]] * inv255;
-    buildChannelLutInto(_cChU8, c.b, null);
-    for (let i = 0; i < 256; i++) _cLutBF[i] = _cRgbU8[_cChU8[i]] * inv255;
+    buildChannelLutFloatInto(_cRgbF, c.rgb, { hl: c.hl, lt: c.lt, dk: c.dk });
+    buildChannelLutFloatInto(_cChF, c.r, null);
+    for (let i = 0; i < 256; i++) _cLutRF[i] = _sampleFloatLut256(_cRgbF, _cChF[i]);
+    buildChannelLutFloatInto(_cChF, c.g, null);
+    for (let i = 0; i < 256; i++) _cLutGF[i] = _sampleFloatLut256(_cRgbF, _cChF[i]);
+    buildChannelLutFloatInto(_cChF, c.b, null);
+    for (let i = 0; i < 256; i++) _cLutBF[i] = _sampleFloatLut256(_cRgbF, _cChF[i]);
     return _cLutFloatObj;
   }
 
