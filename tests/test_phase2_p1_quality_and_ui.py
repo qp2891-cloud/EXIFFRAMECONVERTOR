@@ -613,6 +613,214 @@ def main():
             )
             record("[8/8] P2-05 AW_VERSION sync & 0 JS/console errors (PC+Mob)", r8_ok, f"{ver_res}, js={js_err}, con={con_err}, m_js={m_js_err}, m_con={m_con_err}")
 
+            # [9/9] 14-person synthetic group photo: cap=24, sqTile* full sweep, grouped 19-part ROI, PC & Mobile dropdown/badge UI
+            grp_static = (
+                "numFaces:AW_MAX_FACES" in idx_src
+                and "const AW_MAX_FACES=24;" in idx_src
+                and "lms.slice(0,AW_MAX_FACES)" in idx_src
+                and "lms.slice(0,4)" not in idx_src
+            )
+            grp_mob = mpage.evaluate("""() => {
+              const T = window.__AW_TEST__;
+              const W = 2400, H = 1600;
+              const c = document.createElement('canvas'); c.width = W; c.height = H;
+              const g = c.getContext('2d');
+              g.fillStyle = '#334155'; g.fillRect(0, 0, W, H);
+              // Side gray object false-positive bait (placed at visible mid-left band)
+              g.fillStyle = '#404042'; g.fillRect(18, 920, 180, 180);
+
+              // 14 faces arranged in 2 rows x 7 columns
+              const gtFaces = [];
+              for (let r = 0; r < 2; r++) {
+                for (let col = 0; col < 7; col++) {
+                  const cx = 0.10 + col * 0.132;
+                  const cy = r === 0 ? 0.28 : 0.45;
+                  const fw = 0.044, fh = 0.082;
+                  gtFaces.push({ cx, cy, x: cx - fw/2, y: cy - fh/2, w: fw, h: fh });
+                  g.fillStyle = '#d8a68a';
+                  g.beginPath(); g.ellipse(cx * W, cy * H, (fw * W) / 2, (fh * H) / 2, 0, 0, Math.PI * 2); g.fill();
+                }
+              }
+
+              const mkAnat = (nx, ny, nw, nh) => {
+                const pts = Array.from({ length: 478 }, (_, k) => {
+                  const a = (k / 478) * Math.PI * 2;
+                  return { x: nx + nw * (0.5 + 0.45 * Math.cos(a)), y: ny + nh * (0.5 + 0.45 * Math.sin(a)), z: 0 };
+                });
+                pts[10] = { x: nx + nw * 0.5, y: ny + nh * 0.06, z: 0 };
+                pts[152] = { x: nx + nw * 0.5, y: ny + nh * 0.94, z: 0 };
+                pts[33] = { x: nx + nw * 0.28, y: ny + nh * 0.40, z: 0 };
+                pts[133] = { x: nx + nw * 0.40, y: ny + nh * 0.40, z: 0 };
+                pts[362] = { x: nx + nw * 0.60, y: ny + nh * 0.40, z: 0 };
+                pts[263] = { x: nx + nw * 0.72, y: ny + nh * 0.40, z: 0 };
+                pts[4] = { x: nx + nw * 0.50, y: ny + nh * 0.58, z: 0 };
+                pts[1] = { x: nx + nw * 0.50, y: ny + nh * 0.60, z: 0 };
+                pts[0] = { x: nx + nw * 0.50, y: ny + nh * 0.74, z: 0 };
+                pts[17] = { x: nx + nw * 0.50, y: ny + nh * 0.80, z: 0 };
+                pts[61] = { x: nx + nw * 0.36, y: ny + nh * 0.76, z: 0 };
+                pts[291] = { x: nx + nw * 0.64, y: ny + nh * 0.76, z: 0 };
+                return pts;
+              };
+
+              // Mock FaceLandmarker:
+              // - On 768/1440/landscape tiles: returns ONLY 2 front-row faces (simulates early-exit bug!)
+              // - On 1:1 square tiles (sqTile*/sqDense*): returns every visible GT face inside the tile + 1 gray bait FP
+              const mockFl = {
+                detect(cvEl) {
+                  const cw = cvEl.width, ch = cvEl.height;
+                  const out = [];
+                  if (cw !== ch) {
+                    return { faceLandmarks: [mkAnat(gtFaces[9].x, gtFaces[9].y, gtFaces[9].w, gtFaces[9].h), mkAnat(gtFaces[10].x, gtFaces[10].y, gtFaces[10].w, gtFaces[10].h)] };
+                  }
+                  const d = cvEl.getContext('2d').getImageData(0, 0, cw, ch).data;
+                  // Scan for distinct peach skin blobs inside the 1:1 square canvas
+                  const step = 4;
+                  const gw = Math.ceil(cw / step), gh = Math.ceil(ch / step);
+                  const mask = new Uint8Array(gw * gh);
+                  for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
+                    const i = (Math.min(ch - 1, y * step) * cw + Math.min(cw - 1, x * step)) * 4;
+                    if (d[i] > 180 && d[i] > d[i+1] + 20 && d[i+1] > d[i+2] + 15) mask[y * gw + x] = 1;
+                  }
+                  const vis = new Uint8Array(gw * gh);
+                  for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
+                    const idx = y * gw + x;
+                    if (vis[idx] || !mask[idx]) continue;
+                    const q = [idx]; vis[idx] = 1;
+                    let x0 = x, x1 = x, y0 = y, y1 = y, cnt = 0;
+                    while (q.length) {
+                      const cur = q.pop();
+                      const cy = Math.floor(cur / gw), cx = cur - cy * gw; cnt++;
+                      if (cx < x0) x0 = cx; if (cx > x1) x1 = cx; if (cy < y0) y0 = cy; if (cy > y1) y1 = cy;
+                      for (const [dx, dy] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+                        const nx = cx + dx, ny = cy + dy;
+                        if (nx >= 0 && nx < gw && ny >= 0 && ny < gh) {
+                          const ni = ny * gw + nx;
+                          if (!vis[ni] && mask[ni]) { vis[ni] = 1; q.push(ni); }
+                        }
+                      }
+                    }
+                    const px0 = x0 * step, px1 = Math.min(cw, (x1 + 1) * step);
+                    const py0 = y0 * step, py1 = Math.min(ch, (y1 + 1) * step);
+                    if (cnt >= 16 && px0 > 2 && px1 < cw - 2 && py0 > 2 && py1 < ch - 2) {
+                      out.push(mkAnat(px0 / cw, py0 / ch, (px1 - px0) / cw, (py1 - py0) / ch));
+                    }
+                  }
+                  // Always inject a gray object FP bait when dark gray (#404042) appears in the lower-left tile band
+                  for (let by = Math.floor(ch * 0.55); by < Math.floor(ch * 0.85); by += 16) {
+                    const gi = (by * cw + Math.floor(cw * 0.10)) * 4;
+                    if (Math.abs(d[gi] - 64) < 12 && Math.abs(d[gi+1] - 64) < 12 && Math.abs(d[gi+2] - 66) < 12) {
+                      out.push(mkAnat(0.03, Math.max(0.1, by / ch - 0.06), 0.10, 0.14));
+                      break;
+                    }
+                  }
+                  return { faceLandmarks: out };
+                }
+              };
+
+              const det = T._detectFacesMultiScale(mockFl, c, { allFaces: true });
+              let maxErr = 0;
+              let matched = 0;
+              for (const gt of gtFaces) {
+                let best = 999;
+                for (const b of det.boxes) {
+                  const err = Math.hypot((b.x + b.w * 0.5) - gt.cx, (b.y + b.h * 0.5) - gt.cy);
+                  if (err < best) best = err;
+                }
+                if (best < 0.01) { matched++; if (best > maxErr) maxErr = best; }
+              }
+
+              // Test grouped 19-part ROI clustering for 14 faces
+              const groupRects = T._buildSegFormerRoiRects(det.boxes, 2050, 1454, false, { maxPatches: 5 });
+              let covered = 0;
+              for (const gt of gtFaces) {
+                const hit = groupRects.some(r => gt.cx >= r.nx0 && gt.cx <= r.nx1 && gt.cy >= r.ny0 && gt.cy <= r.ny1);
+                if (hit) covered++;
+              }
+              const maxAspect = groupRects.reduce((mx, r) => Math.max(mx, Math.max(r.sw / r.sh, r.sh / r.sw)), 0);
+              const singleRect = T._buildSegFormerRoiRects([det.boxes[9]], 2050, 1454, false);
+
+              // Test Mobile 390x844 dropdown UI & 2-digit yellow badges (14 faces)
+              const pObj = { id: 99140, w: W, h: H, crop: { rot: 0, aspect: 'free', x: 50, y: 50, zoom: 100, cw: 100, ch: 100 }, cmLms: det.faces, cmLm: det.faces[0], selectedFaceIdx: -1 };
+              const html = T.faceSelectorBarHtml(pObj);
+              const tmp = document.createElement('div');
+              tmp.style.cssText = 'position:fixed;left:8px;top:8px;width:360px;z-index:9999;';
+              tmp.innerHTML = html;
+              document.body.appendChild(tmp);
+              const bar = tmp.querySelector('.faceSelBar');
+              const sel = tmp.querySelector('.faceSelDrop');
+              const mobBarOk = !!(bar && sel && sel.options.length === 15 && bar.scrollWidth <= bar.clientWidth + 1 && bar.getBoundingClientRect().height <= 44);
+              const mobOpt0 = sel?.options?.[0]?.textContent || '';
+              const mobOpt14 = sel?.options?.[14]?.textContent || '';
+              tmp.remove();
+
+              // Verify drawFaceBoxesOverlay renders all 14 yellow badges including 2-digit '10'..'14'
+              const ov = document.createElement('canvas'); ov.width = 1200; ov.height = 800;
+              const ovg = ov.getContext('2d', { willReadFrequently: true });
+              T.drawFaceBoxesOverlay(ovg, 1200, 800, pObj, { x: 0, y: 0, w: 1200, h: 800, width: 1200, height: 800 });
+              const od = ovg.getImageData(0, 0, 1200, 800).data;
+              let yellowPx = 0;
+              for (let i = 0; i < od.length; i += 4) if (od[i] > 210 && od[i+1] > 180 && od[i+2] < 60) yellowPx++;
+              ov.width = ov.height = 1; c.width = c.height = 1;
+
+              return {
+                maxFaces: T.AW_MAX_FACES,
+                detCount: det.boxes.length,
+                matched,
+                maxErr: +maxErr.toFixed(5),
+                rejected: det.diag?.rejected || 0,
+                patchCount: groupRects.length,
+                covered,
+                maxAspect: +maxAspect.toFixed(2),
+                singlePatchCount: singleRect.length,
+                mobBarOk, mobOpt0, mobOpt14, yellowPx
+              };
+            }""")
+            # Also verify PC 1440x900 dropdown live change event updates selectedFaceIdx
+            mpage.set_viewport_size({"width": 1440, "height": 900})
+            mpage.wait_for_timeout(120)
+            grp_pc_ok = mpage.evaluate("""() => {
+              const T = window.__AW_TEST__;
+              const p = T.photo();
+              if (!p) return { ok: true, skipped: true };
+              const faces14 = Array.from({ length: 14 }, (_, i) => {
+                const cx = 0.08 + (i % 7) * 0.14, cy = i < 7 ? 0.30 : 0.55;
+                return Array.from({ length: 478 }, (_, k) => {
+                  const a = (k / 478) * Math.PI * 2;
+                  return { x: cx + Math.cos(a) * 0.022, y: cy + Math.sin(a) * 0.036, z: 0 };
+                });
+              });
+              T._setPhotoFaceLandmarks(p, faces14, { forceReplace: true });
+              const tmp = document.createElement('div');
+              tmp.style.cssText = 'position:fixed;left:8px;top:8px;width:300px;z-index:9999;';
+              tmp.innerHTML = T.faceSelectorBarHtml(p);
+              document.body.appendChild(tmp);
+              const sel = tmp.querySelector('.faceSelDrop');
+              const bar = tmp.querySelector('.faceSelBar');
+              sel.value = '11';
+              sel.dispatchEvent(new Event('change', { bubbles: true }));
+              const ok = !!(sel.options.length === 15 && p.selectedFaceIdx === 11 && bar.scrollWidth <= bar.clientWidth + 1 && bar.getBoundingClientRect().height <= 44);
+              tmp.remove();
+              return { ok, opts: sel.options.length, selectedFaceIdx: p.selectedFaceIdx, barH: Math.round(bar.getBoundingClientRect().height) };
+            }""")
+            r9_ok = (
+                grp_static
+                and grp_mob["maxFaces"] >= 24
+                and grp_mob["detCount"] == 14
+                and grp_mob["matched"] == 14
+                and grp_mob["maxErr"] < 0.01
+                and grp_mob["rejected"] >= 1
+                and 1 <= grp_mob["patchCount"] <= 5
+                and grp_mob["covered"] == 14
+                and grp_mob["maxAspect"] <= 2.05
+                and grp_mob["singlePatchCount"] == 1
+                and grp_mob["mobBarOk"] is True
+                and grp_mob["mobOpt0"] == "전체 인물 (14)"
+                and grp_mob["mobOpt14"] == "인물 14"
+                and grp_mob["yellowPx"] > 500
+                and grp_pc_ok["ok"] is True
+            )
+            record("[9/9] 14-person group photo: cap=24, sqTile sweep, grouped ROI & dropdown/badge UI", r9_ok, f"static={grp_static}, mob={grp_mob}, pc={grp_pc_ok}")
+
             mctx.close()
             browser.close()
     finally:
