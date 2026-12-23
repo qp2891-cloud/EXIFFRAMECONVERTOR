@@ -66,14 +66,41 @@
     return await prom;
   }
 
+  function normalizeFaceList(raw) {
+    if (!Array.isArray(raw) || !raw.length) return null;
+    if (Array.isArray(raw[0])) {
+      const list = raw
+        .filter(f => Array.isArray(f) && f.length > 0 && typeof f[0]?.x === 'number' && typeof f[0]?.y === 'number')
+        .slice(0, 24);
+      return list.length ? list : null;
+    }
+    if (typeof raw[0]?.x === 'number' && typeof raw[0]?.y === 'number') {
+      return [raw];
+    }
+    return null;
+  }
+
   async function getLandmarks(p, computeFn) {
     return _getOrCompute(
       p?.id,
       'lm',
-      () => !!(p && Array.isArray(p.cmLm) && p.cmLm.length),
-      () => p.cmLm,
-      computeFn,
-      res => { if (p && !p.cmLm && Array.isArray(res) && res.length) p.cmLm = res; }
+      () => !!(p && (normalizeFaceList(p.cmLms) || normalizeFaceList(p.cmLm))),
+      () => {
+        const norm = normalizeFaceList(p?.cmLms) || normalizeFaceList(p?.cmLm);
+        if (p && norm) {
+          p.cmLms = norm;
+          p.cmLm = norm[0];
+        }
+        return norm;
+      },
+      async () => normalizeFaceList(await computeFn()),
+      res => {
+        const norm = normalizeFaceList(res);
+        if (p && norm) {
+          p.cmLms = norm;
+          p.cmLm = norm[0];
+        }
+      }
     );
   }
 
@@ -126,6 +153,7 @@
   }
 
   AW.PhotoAnalysisCache = {
+    normalizeFaceList,
     getLandmarks,
     getMultiClass,
     getPersonAlpha,

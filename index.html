@@ -1052,6 +1052,12 @@ body.convmode .tools .add,body.convmode .tools [data-act="export"]{display:none}
 body.light #mobTrayCtxPill,body.light #mobTrayCmpFab{background:rgba(255,255,255,.88);border-color:rgba(20,32,53,.18);color:#142035}
 body.light #mobTrayCtxPill.active,body.light #mobTrayCmpFab.active{background:var(--accent);border-color:var(--accent);color:#fff}
 #mobOrigHoldBadge{position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:12;pointer-events:none;padding:4px 12px;border-radius:999px;background:rgba(15,18,26,.82);border:1px solid rgba(255,255,255,.22);color:#fff;font-size:12px;font-weight:700;letter-spacing:.02em;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 4px 14px rgba(0,0,0,.35)}
+#awRenderBusy{position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:13;pointer-events:none;display:inline-flex;align-items:center;gap:7px;padding:5px 13px;border-radius:999px;background:rgba(15,18,26,.84);border:1px solid rgba(255,255,255,.22);color:#fff;font-size:12px;font-weight:700;letter-spacing:.01em;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 4px 14px rgba(0,0,0,.35);white-space:nowrap}
+#awRenderBusy[hidden]{display:none!important}
+body.light #awRenderBusy{background:rgba(255,255,255,.92);color:#142035;border-color:rgba(20,32,53,.18)}
+.awSpin{width:13px;height:13px;border-radius:50%;border:2px solid rgba(255,255,255,.28);border-top-color:var(--accent);animation:awSpin .65s linear infinite;flex:none}
+body.light .awSpin{border-color:rgba(20,32,53,.18);border-top-color:var(--accent)}
+@keyframes awSpin{to{transform:rotate(360deg)}}
 body.mob-tray-open:not(.mob-crop-active) #mobTrayCmpFab{display:inline-flex}
 body.mob-tray-open:not(.mob-crop-active) #mobTrayCtxPill.has-ctx{display:inline-flex}
 label.slider>span:first-child{cursor:pointer;transition:color .12s}
@@ -2161,6 +2167,7 @@ body.light .hslChip.on{border-color:#111827}
     <span id="mobRawBadge" hidden></span>
     <button type="button" id="mobEditFrameBtn" data-act="toggleEditFrame" hidden aria-label="보정 화면 프레임 표시 전환">보정 전용</button>
     <span id="mobOrigHoldBadge" hidden>원본</span>
+    <div id="awRenderBusy" hidden role="status" aria-live="polite"><span class="awSpin" aria-hidden="true"></span><span id="awRenderBusyTxt">고화질 반영 중…</span></div>
     <div id="mobHistOverlay" hidden aria-label="실시간 히스토그램">
      <div class="mobHistHead">
       <button type="button" id="mobHistMode" title="RGB / 휘도 전환">RGB</button>
@@ -6373,9 +6380,9 @@ async function restoreSessionSnapshot(snap){
      if(eps.length){p.eraserPatches=eps;p.eraserSeq=it.eraserSeq||eps.length;}
     }
     if(it.prLmKey&&Array.isArray(blobMap[it.prLmKey])&&blobMap[it.prLmKey].length){
-     const lms=blobMap[it.prLmKey].map(arr=>arr.map(([x,y])=>({x,y})));
-     p.cmLms=lms;p.cmLm=lms[0];
-     p.pdMaskId=++_pdMaskSeq;
+     const rawLms=blobMap[it.prLmKey].map(arr=>Array.isArray(arr)?arr.map(pt=>Array.isArray(pt)?{x:pt[0],y:pt[1]}:pt):arr);
+     const lms=normalizeFaceList(rawLms);
+     if(lms){p.cmLms=lms;p.cmLm=lms[0];p.pdMaskId=++_pdMaskSeq;}
     }
     if(it.prSkinKey&&blobMap[it.prSkinKey]){
      const sc=await _blobToCanvas(blobMap[it.prSkinKey]);
@@ -6868,6 +6875,7 @@ function paintNow(){
  if(_stageLost||canvasUnavailable(preview)){waitForPreviewContext();return}
  const p=photo(),out=$('preview');if(!p){$('dimensions').textContent='';out.width=out.height=1;return}
  const img=previewFor(p,true);
+ const _paintT0=performance.now();
  try{
  const baseL=S.co?layout(S.c):null;
  const coFake=S.co&&S.c.frameOn?collageAsPhoto(baseL,page()):null;
@@ -6952,8 +6960,18 @@ function paintNow(){
  $('preview').classList.toggle('mask-drawing',!S.co&&!compare&&((maskDrawMode||redEyePickMode||!!adjDrawMode||eraserToolOn)&&S.tab==='grade'));
  $('preview').classList.toggle('compare-drag',!S.co&&compare);
  out.dataset.width=W;$('dimensions').textContent=(compare?'분할 비교  ':'')+W+' × '+H+' px';fit();
+ if(_measureCommitPaint&&!_fastDrag&&!compare&&!compareHold&&!isCropEditing()){
+  _measureCommitPaint=false;
+  const _pdt=performance.now()-_paintT0;
+  _lastFullPaintMs=_lastFullPaintMs?(_lastFullPaintMs*0.55+_pdt*0.45):_pdt;
+ }
  if(typeof syncCurveOverlay==='function')syncCurveOverlay();
- }catch(e){out.width=out.height=1;$('dimensions').textContent=e.message}
+ }catch(e){
+  console.error('paintNow error:',e);
+  try{_awErrLog.push(new Date().toTimeString().slice(0,8)+' paintNow: '+(e?.message||String(e)));if(_awErrLog.length>5)_awErrLog.shift();}catch{}
+  if(!(out.width>1&&out.height>1))out.width=out.height=1;
+  $('dimensions').textContent='렌더 오류: '+(e?.message||'다시 시도해 주세요');
+ }
 }
 function paintMinis(){
  const p=photo()||demo;if(!p)return;
@@ -8033,7 +8051,7 @@ async function action(k,v,el=null){
  case 'faceSelect':{const p=photo();if(p){const ni=parseInt(v,10);p.selectedFaceIdx=(Number.isFinite(ni)&&ni>=0&&p.cmLms?.[ni])?ni:-1;p._awMaskPack=null;p.pdMaskId=++_pdMaskSeq;gradeCache.clear();panelUI();paint(true);say(p.selectedFaceIdx>=0?('인물 '+(p.selectedFaceIdx+1)+' 개별 선택됨'):'전체 인물 선택됨',1800);}break}
  case 'faceSelectCycle':{const p=photo();if(p?.cmLms?.length){const n=p.cmLms.length;const cur=typeof p.selectedFaceIdx==='number'?p.selectedFaceIdx:-1;p.selectedFaceIdx=cur+1>=n?-1:cur+1;p._awMaskPack=null;p.pdMaskId=++_pdMaskSeq;gradeCache.clear();panelUI();paint(true);say(p.selectedFaceIdx>=0?('인물 '+(p.selectedFaceIdx+1)+' 선택됨'):('전체 인물 ('+n+'명)'),1600);}break}
  case 'faceBoxToggle':{_showFaceBoxes=!_showFaceBoxes;panelUI();paint();break}
- case 'detectFacesNow':{const p=photo();if(!p){say('먼저 사진을 선택해 주세요.');break}const srcImg=p.img||cache.get(p.id)||previewFor(p,true);if(!srcImg)break;say('인물 얼굴을 감지하는 중…',1600);const lms=await detectFaceLandmarksSafe(srcImg,true).catch(()=>null);if(lms?.length){p.cmLms=lms;p.cmLm=lms[0];p.selectedFaceIdx=-1;p._awMaskPack=null;p.pdMaskId=++_pdMaskSeq;gradeCache.clear();panelUI();paint(true);say('인물 '+lms.length+'명 감지됨 · 박스를 눌러 개별 선택할 수 있어요.',2600);}else{say('인물 얼굴을 찾지 못했습니다.',2200);}break}
+ case 'detectFacesNow':{const p=photo();if(!p){say('먼저 사진을 선택해 주세요.');break}const srcImg=p.img||cache.get(p.id)||previewFor(p,true);if(!srcImg)break;say('인물 얼굴을 감지하는 중…',1600);const rawLms=await detectFaceLandmarksSafe(srcImg,true).catch(()=>null);const lms=normalizeFaceList(rawLms);if(lms?.length){p.cmLms=lms;p.cmLm=lms[0];p.selectedFaceIdx=-1;window.AWEngine?.PhotoAnalysisCache?.invalidate?.(p.id,'lm');p._awMaskPack=null;p.pdMaskId=++_pdMaskSeq;gradeCache.clear();panelUI();paint(true);say('인물 '+lms.length+'명 감지됨 · 박스를 눌러 개별 선택할 수 있어요.',2600);}else{say('인물 얼굴을 찾지 못했습니다.',2200);}break}
 
  case 'aiNrPickFile':{$('aiNrFileInput')?.click();break}
  case 'aiNrConfig':{openAiNrConfigModal();break}
@@ -14370,11 +14388,25 @@ function curvePanelHtml(){
   infoHint('<b>사진 위 곡선 열기</b>를 누르면 반투명 곡선이 사진 영역 안에 맞춰 표시됩니다. 선을 터치·드래그해 점을 추가/이동하고 더블클릭하면 삭제됩니다. (저장 시 선택한 EXIF 프레임은 자동 합성)','곡선 사용법')+
  '</div>';
 }
+function normalizeFaceList(raw){
+ const fn=window.AWEngine?.PhotoAnalysisCache?.normalizeFaceList;
+ if(typeof fn==='function')return fn(raw);
+ if(!Array.isArray(raw)||!raw.length)return null;
+ if(Array.isArray(raw[0])){
+  const list=raw.filter(f=>Array.isArray(f)&&f.length>0&&typeof f[0]?.x==='number'&&typeof f[0]?.y==='number').slice(0,24);
+  return list.length?list:null;
+ }
+ if(typeof raw[0]?.x==='number'&&typeof raw[0]?.y==='number')return [raw];
+ return null;
+}
 function getActiveFaceLandmarks(p){
  if(!p)return null;
- if(typeof p.selectedFaceIdx==='number'&&p.selectedFaceIdx>=0&&p.cmLms?.[p.selectedFaceIdx])return [p.cmLms[p.selectedFaceIdx]];
- if(p.cmLms?.length)return p.cmLms;
- return p.cmLm?[p.cmLm]:null;
+ const norm=normalizeFaceList(p.cmLms)||normalizeFaceList(p.cmLm);
+ if(!norm)return null;
+ if(p.cmLms!==norm){p.cmLms=norm;p.cmLm=norm[0];}
+ if(typeof p.selectedFaceIdx==='number'&&p.selectedFaceIdx>=norm.length)p.selectedFaceIdx=-1;
+ if(typeof p.selectedFaceIdx==='number'&&p.selectedFaceIdx>=0&&norm[p.selectedFaceIdx])return [norm[p.selectedFaceIdx]];
+ return norm;
 }
 function faceBoxFromLandmarks(lm){
  if(!lm||!lm.length)return null;
@@ -14393,13 +14425,16 @@ function shouldShowFaceOverlay(p){
 }
 function drawFaceBoxesOverlay(ctx,outW,outH,p,l){
  _faceBoxHits=[];
- if(!ctx||!p?.cmLms?.length)return;
+ const norm=normalizeFaceList(p?.cmLms)||normalizeFaceList(p?.cmLm);
+ if(!ctx||!norm?.length)return;
+ if(p.cmLms!==norm){p.cmLms=norm;p.cmLm=norm[0];}
  const sX=outW/Math.max(1,l?.width||outW),sY=outH/Math.max(1,l?.height||outH);
  const phX=(l?.x??0)*sX,phY=(l?.y??0)*sY,phW=(l?.w??(l?.width||outW))*sX,phH=(l?.h??(l?.height||outH))*sY;
- const sel=typeof p.selectedFaceIdx==='number'?p.selectedFaceIdx:-1;
+ let sel=typeof p.selectedFaceIdx==='number'?p.selectedFaceIdx:-1;
+ if(sel>=norm.length){sel=-1;p.selectedFaceIdx=-1;}
  ctx.save();ctx.setTransform(1,0,0,1,0,0);
- for(let i=0;i<p.cmLms.length;i++){
-  const fb=faceBoxFromLandmarks(p.cmLms[i]);if(!fb)continue;
+ for(let i=0;i<norm.length;i++){
+  const fb=faceBoxFromLandmarks(norm[i]);if(!fb)continue;
   const bx=phX+fb.x0*phW,by=phY+fb.y0*phH,bw=(fb.x1-fb.x0)*phW,bh=(fb.y1-fb.y0)*phH;
   _faceBoxHits.push({idx:i,x0:bx/outW,y0:by/outH,x1:(bx+bw)/outW,y1:(by+bh)/outH});
   const active=(sel===-1||sel===i);
@@ -14422,9 +14457,12 @@ function drawFaceBoxesOverlay(ctx,outW,outH,p,l){
  ctx.restore();
 }
 function faceSelectorBarHtml(p){
- const n=p?.cmLms?.length||0;
+ const norm=normalizeFaceList(p?.cmLms)||normalizeFaceList(p?.cmLm);
+ if(p&&norm&&p.cmLms!==norm){p.cmLms=norm;p.cmLm=norm[0];}
+ const n=norm?.length||0;
  if(!n)return '<div class="faceSelBar"><span class="faceSelLbl">인물 대상</span><button type="button" class="faceSelPill" data-act="detectFacesNow">인물 자동 감지</button></div>';
- const sel=typeof p.selectedFaceIdx==='number'?p.selectedFaceIdx:-1;
+ let sel=typeof p.selectedFaceIdx==='number'?p.selectedFaceIdx:-1;
+ if(sel>=n){sel=-1;p.selectedFaceIdx=-1;}
  const pills=['<button type="button" class="faceSelPill'+(sel===-1?' on':'')+'" data-act="faceSelect" data-v="-1">전체 ('+n+')</button>'];
  for(let i=0;i<n;i++)pills.push('<button type="button" class="faceSelPill'+(sel===i?' on':'')+'" data-act="faceSelect" data-v="'+i+'">인물 '+(i+1)+'</button>');
  pills.push('<button type="button" class="faceSelPill" data-act="faceBoxToggle" style="margin-left:auto">'+(_showFaceBoxes?'박스 ON':'박스 OFF')+'</button>');
@@ -15600,8 +15638,8 @@ function ensurePortraitDetailMasks(p,silent=true){
 async function analyzePortraitMasks(p,silent=true){
  if(!p)return false;
  const epoch=parseEpoch;
- if(p.cmMc&&!!p.cmMc.pro!==AI_PARSE.enabled)p.cmMc=null;
- if(p.cmMc&&p.cmLm)return true;
+ if(p.cmMc&&!!p.cmMc.pro!==AI_PARSE.enabled){p.cmMc=null;window.AWEngine?.PhotoAnalysisCache?.invalidate?.(p.id,'mc');}
+ if(p.cmMc&&normalizeFaceList(p.cmLms)&&p.cmLm)return true;
  const srcImg=p.img||cache.get(p.id)||previewFor(p,true);
  if(!srcImg)return false;
  try{
@@ -15612,11 +15650,12 @@ async function analyzePortraitMasks(p,silent=true){
     :(p.cmMc?Promise.resolve(p.cmMc):computeMulticlassMasks(srcImg).catch(()=>null)),
    window.AWEngine?.PhotoAnalysisCache
     ?window.AWEngine.PhotoAnalysisCache.getLandmarks(p,()=>detectFaceLandmarksSafe(srcImg,true).catch(()=>null))
-    :((p.cmLms?.length||p.cmLm)?Promise.resolve(p.cmLms||(p.cmLm?[p.cmLm]:null)):detectFaceLandmarksSafe(srcImg,true).catch(()=>null))
+    :(normalizeFaceList(p.cmLms)||normalizeFaceList(p.cmLm)?Promise.resolve(normalizeFaceList(p.cmLms)||normalizeFaceList(p.cmLm)):detectFaceLandmarksSafe(srcImg,true).catch(()=>null))
   ]);
   if(epoch!==parseEpoch)return false;
   if(mc)p.cmMc=mc;
-  if(lms?.length){p.cmLms=lms;p.cmLm=lms[0];}
+  const normLms=normalizeFaceList(lms);
+  if(normLms?.length){p.cmLms=normLms;p.cmLm=normLms[0];}
   p.pdMaskId=++_pdMaskSeq;
   p._awMaskPack=null;
   return !!(p.cmMc||p.cmLm);
@@ -15993,6 +16032,7 @@ function setParseMode(on){
   AI_PARSE.enabled=!!on;parseEpoch++;AI_PARSE.fallback=false;
   for(const p of S.photos){
    p.cmMc=null;p.pdMaskId=++_pdMaskSeq;
+   window.AWEngine?.PhotoAnalysisCache?.invalidate?.(p.id,'mc');
    maskWork.delete(p);
   }
   CM.srcStats=null;CM.srcId=null;
@@ -17039,14 +17079,55 @@ function scheduleGradeHist(){
  }
  clearTimeout(_histTimer);_histTimer=0;_histLastTs=performance.now();drawGradeHist();
 }
+let _lastFullPaintMs=0,_measureCommitPaint=false,_commitRaf=0,_commitTimer=0;
+function showRenderBusy(txt='고화질 반영 중…'){
+ const el=$('awRenderBusy'),t=$('awRenderBusyTxt');
+ if(t)t.textContent=txt;
+ if(el)el.hidden=false;
+}
+function hideRenderBusy(){
+ const el=$('awRenderBusy');
+ if(el)el.hidden=true;
+}
+function cancelPendingCommitBusy(){
+ if(_commitRaf){cancelAnimationFrame(_commitRaf);_commitRaf=0;}
+ if(_commitTimer){clearTimeout(_commitTimer);_commitTimer=0;}
+ hideRenderBusy();
+}
+function isSlowCommitLikely(sliderId){
+ if(_lastFullPaintMs>=110)return true;
+ const sid=String(sliderId||'');
+ if(_STAGE1_BLEND_SLIDERS[sid])return true;
+ if(/^(faceLight|srAmt|srRad|srThr|srEdge|slStr|slRim|slBlk|slSkin|aiPd|aiGen)/.test(sid))return true;
+ const p=photo();
+ if((AI_HD.enabled||AI_NR.enabled)&&(((p?.w||0)*(p?.h||0)>=4000000)||window.innerWidth<=820))return true;
+ if(hasPortraitRetouch(p)&&window.innerWidth<=820)return true;
+ return false;
+}
+function commitPaintWithBusy(sliderId,txt='고화질 반영 중…'){
+ cancelPendingCommitBusy();
+ if(!isSlowCommitLikely(sliderId)){_measureCommitPaint=true;paint(true);scheduleGradeHist();return false;}
+ if(queued){cancelAnimationFrame(queued);queued=0;}
+ showRenderBusy(txt);
+ _commitRaf=requestAnimationFrame(()=>{
+  _commitRaf=0;
+  _commitTimer=setTimeout(()=>{
+   _commitTimer=0;
+   try{_measureCommitPaint=true;paintNow();scheduleGradeHist();paintMinis();}
+   finally{hideRenderBusy();}
+  },0);
+ });
+ return true;
+}
 const _endFastDrag=()=>{
  if(_fastDrag){
+  const prevId=_fastDragId;
   const wasGenPart=_fastDragId.startsWith('aiGenPart_')||_aiGenNeedsFinalCommit;
   _fastDrag=false;_fastDragId='';clearTimeout(_histTimer);_histTimer=0;
   window.AWEngine?.RenderPipeline?.clearBlendSnapshot?.();
   window.AWEngine?.BufferPool?.endDragTracking?.();
   if(wasGenPart&&AI_GEN_HYBRID.enabled&&AI_GEN_HYBRID.cache?.rawFaces){_aiGenNeedsFinalCommit=false;refuseAiGenHybrid(false);}
-  paint(true);
+  commitPaintWithBusy(prevId);
   scheduleAutoSave();
  }
 };
@@ -17054,6 +17135,7 @@ if(window.AWEngine?.LiveSlider){
  const LS=window.AWEngine.LiveSlider;
  LS.configure({
   enterDrag:(id)=>{
+   cancelPendingCommitBusy();
    _fastDrag=true;_fastDragId=id||'';
    const p=photo();const srcImg=p&&!S.co?previewFor(p,true):null;
    if(srcImg)getDragProxy(srcImg);
@@ -17072,7 +17154,7 @@ if(window.AWEngine?.LiveSlider){
    else if(stage>=2)window.AWEngine?.RenderPipeline?.markDirty?.(stage,{tier:'proxy',keepBlendSnap:true});
   },
   paintDrag:()=>{const _t0=performance.now();if(queued){cancelAnimationFrame(queued);queued=0;}paintNow();window.__AW_LAST_DRAG_MS=+(performance.now()-_t0).toFixed(2);scheduleGradeHist();},
-  paintCommit:()=>{paint(true);scheduleGradeHist();},
+  paintCommit:(id)=>{commitPaintWithBusy(id);},
   onCommitDone:()=>{scheduleAutoSave();}
  });
  // 1. Global data-bind range sliders (Stage 2 tone/color/detail by default; rAF-coalesced during drag!)
@@ -24504,6 +24586,8 @@ window.__AW_TEST__={
  applyEraserStroke,get eraserToolOn(){return eraserToolOn},get eraserMode(){return eraserMode},
  say,maybeShowFeatureTip,hasSeenFeatureTip,ONBOARD_STEPS,startOnboardTour,closeOnboardTour,
  _awIsNoTrack,_awShouldBlockTrack,awTrack,paintAdminStatsData,
+ normalizeFaceList,getActiveFaceLandmarks,faceSelectorBarHtml,analyzePortraitMasks,setParseMode,
+ showRenderBusy,hideRenderBusy,isSlowCommitLikely,commitPaintWithBusy,setLastFullPaintMs:v=>{_lastFullPaintMs=Number(v)||0;},
  saveSessionSnapshot,saveSessionMetaSync,loadSessionSnapshot,clearSessionSnapshot,restoreSessionSnapshot,
  nextSegId:()=>++_segIdSeq,nextPdMaskId:()=>++_pdMaskSeq
 };
