@@ -1040,10 +1040,22 @@
       (pr.sclera || 0) > 0.05;
 
     if (hasFaceOps) {
-      const lms = opts?.activeLandmarks ||
-        (photo?.selectedFaceIdx >= 0 && photo?.cmLms?.[photo.selectedFaceIdx]
-          ? [photo.cmLms[photo.selectedFaceIdx]]
-          : (photo?.cmLms?.length ? photo.cmLms : (photo?.cmLm ? [photo.cmLm] : null)));
+      const normFn = AW.PhotoAnalysisCache?.normalizeFaceList || (raw => {
+        if (!Array.isArray(raw) || !raw.length) return null;
+        if (Array.isArray(raw[0])) {
+          const list = raw.filter(f => Array.isArray(f) && f.length > 0 && typeof f[0]?.x === 'number' && typeof f[0]?.y === 'number').slice(0, 24);
+          return list.length ? list : null;
+        }
+        if (typeof raw[0]?.x === 'number' && typeof raw[0]?.y === 'number') return [raw];
+        return null;
+      });
+      const baseLms = opts?.activeLandmarks
+        ? normFn(opts.activeLandmarks)
+        : (normFn(photo?.cmLms) || normFn(photo?.cmLm));
+      const sel = typeof photo?.selectedFaceIdx === 'number' ? photo.selectedFaceIdx : -1;
+      const lms = opts?.activeLandmarks
+        ? baseLms
+        : (baseLms && sel >= 0 && sel < baseLms.length ? [baseLms[sel]] : baseLms);
       if (lms && lms.length) {
         const entry = _getFacePackEntry(photo, lms, iw, ih, fastDrag);
         for (let f = 0; f < entry.faces.length; f++) {

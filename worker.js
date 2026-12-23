@@ -176,8 +176,16 @@ export default {
       // 'credentialless' allows MediaPipe/CDN assets to load without CORP headers.
       headers.set('Cross-Origin-Opener-Policy', 'same-origin');
       headers.set('Cross-Origin-Embedder-Policy', 'credentialless');
+      const ct = (resp.headers.get('Content-Type') || '').toLowerCase();
+      if (url.pathname === '/' || url.pathname.endsWith('.html') || ct.includes('text/html')) {
+        headers.set('Cache-Control', 'no-cache, no-store, must-revalidate');
+        headers.set('Pragma', 'no-cache');
+      }
       if (url.pathname.startsWith('/ai-models/') || url.pathname.startsWith('/engine/')) {
         headers.set('Cross-Origin-Resource-Policy', 'same-origin');
+        if (url.pathname.startsWith('/engine/')) {
+          headers.set('Cache-Control', 'no-cache, must-revalidate');
+        }
       }
       return new Response(resp.body, {
         status: resp.status,

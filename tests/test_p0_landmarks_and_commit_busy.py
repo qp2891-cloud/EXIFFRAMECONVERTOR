@@ -110,7 +110,7 @@ def main():
                 and r1["pillMatches"] <= 3
                 and not r1["has478Label"]
             )
-            record("[1/5] 478-landmark p.cmLm never turns into 478 faces", ok1, str(r1))
+            record("[1/6] 478-landmark p.cmLm never turns into 478 faces", ok1, str(r1))
 
             # [2] Auto-heal corrupted p.cmLms (1D 478 points) + out-of-bounds selectedFaceIdx
             r2 = page.evaluate("""() => {
@@ -143,7 +143,7 @@ def main():
                 and not r2["has478"]
                 and r2["has1"]
             )
-            record("[2/5] Corrupted 1D p.cmLms auto-heals & resets selectedFaceIdx", ok2, str(r2))
+            record("[2/6] Corrupted 1D p.cmLms auto-heals & resets selectedFaceIdx", ok2, str(r2))
 
             # [3] Stale mc cache invalidation on setParseMode(true/false)
             r3 = page.evaluate("""async () => {
@@ -162,7 +162,7 @@ def main():
               return { c1, c2 };
             }""")
             ok3 = r3["c1"] == 1 and r3["c2"] == 2
-            record("[3/5] setParseMode invalidates PhotoAnalysisCache 'mc' entry", ok3, str(r3))
+            record("[3/6] setParseMode invalidates PhotoAnalysisCache 'mc' entry", ok3, str(r3))
 
             # [4] Adaptive #awRenderBusy loading UI (fast vs slow commits)
             r4 = page.evaluate("""async () => {
@@ -195,7 +195,7 @@ def main():
                 and "반영 중" in (r4["txtDuring"] or "")
                 and r4["hiddenAfter"] is True
             )
-            record("[4/5] Adaptive #awRenderBusy pill skips fast, shows/hides on slow commit", ok4, str(r4))
+            record("[4/6] Adaptive #awRenderBusy pill skips fast, shows/hides on slow commit", ok4, str(r4))
             ctx.close()
 
             # [5] Mobile 390x844 check + zero JS/console errors
@@ -220,10 +220,49 @@ def main():
                 and m_info["left"] >= 0
                 and m_info["right"] <= m_info["vw"]
                 and m_info["hiddenAfter"] is True
+            )
+            record("[5/6] Mobile 390x844 #awRenderBusy fits viewport", ok5, str(m_info))
+
+            # [6] Exact user screenshot repro on Mobile 390x844: Pro AI ON + Ultra HD + 478pt cmLm + stale selectedFaceIdx=49
+            m_ultra = mp.evaluate("""async () => {
+              const T = window.__AW_TEST__;
+              const PAC = window.AWEngine.PhotoAnalysisCache;
+              const p = T.photo();
+              const face478 = Array.from({ length: 478 }, (_, i) => ({ x: 0.45 + (i % 10) * 0.01, y: 0.35 + Math.floor(i / 50) * 0.01, z: 0 }));
+              p.cmLm = face478;
+              p.cmLms = face478; // simulate pre-patch corrupted state
+              p.selectedFaceIdx = 49; // simulate "인물 50"
+              T.setParseMode(true);
+              // Seed synthetic pro multi-class mask so offline static server doesn't 404 on /r2-models/model_quantized.onnx
+              await PAC.getMultiClass(p, async () => ({ w: 4, h: 4, pro: true, skin: new Float32Array(16) }));
+              p.cmMc = null; // force analyzePortraitMasks() to run via PhotoAnalysisCache!
+              // Open mobile '화질' tray
+              document.querySelector('[data-mob-card="qk-nr"]')?.click();
+              await T.setAiHdMode('ultra');
+              const ctxPill = document.getElementById('mobTrayCtxPill')?.textContent?.trim() || '';
+              const barHtml = T.faceSelectorBarHtml(p);
+              const pills = document.querySelectorAll('.faceSelPill').length;
+              T.setParseMode(false);
+              return {
+                cmLmsLen: p.cmLms?.length,
+                selIdx: p.selectedFaceIdx,
+                ctxPill,
+                pills,
+                has478: barHtml.includes('(478)') || ctxPill.includes('478'),
+                has50: ctxPill.includes('50'),
+                has1: barHtml.includes('전체 (1)')
+              };
+            }""")
+            ok6 = (
+                m_ultra["cmLmsLen"] == 1
+                and m_ultra["selIdx"] == -1
+                and not m_ultra["has478"]
+                and not m_ultra["has50"]
+                and m_ultra["has1"]
                 and len(js_err) == 0 and len(con_err) == 0
                 and len(m_js) == 0 and len(m_con) == 0
             )
-            record("[5/5] Mobile 390x844 #awRenderBusy fits & zero JS/console errors", ok5, f"{m_info} pcErr={len(js_err)}/{len(con_err)} mobErr={len(m_js)}/{len(m_con)}")
+            record("[6/6] Mobile Pro AI + Ultra HD repro (no 478 / no 인물 50) & 0 errors", ok6, f"{m_ultra} pcErr={len(js_err)}/{len(con_err)} mobErr={len(m_js)}/{len(m_con)} m_con={m_con}")
             mctx.close()
             browser.close()
     finally:
