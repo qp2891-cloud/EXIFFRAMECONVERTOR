@@ -4,7 +4,8 @@
 const ALLOWED_R2_MODELS = new Set([
   'model_quantized.onnx',
   'photo-x4.onnx',
-  'realesrgan_x4plus.onnx'
+  'realesrgan_x4plus.onnx',
+  'lama_fp16.onnx'
 ]);
 
 function getKstDay() {

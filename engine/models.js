@@ -171,6 +171,27 @@
       defaultBundled: false,
       optionalDownload: true,
       desc: '선택 고품질 1× 노이즈 제거 (WebGPU FP16 아티팩트 회피로 WASM 강제: 5.5s/타일, 32.97 dB)'
+    },
+    'lama-inpaint': {
+      id: 'lama-inpaint',
+      label: 'AI 지우개 (LaMa · 선택)',
+      role: 'inpaint',
+      scale: 1,
+      url: '/r2-models/lama_fp16.onnx',
+      sizeMB: 102,
+      license: 'Apache-2.0',
+      author: 'Roman Suvorov et al. (Samsung AI / SAIC-MDAL)',
+      commercialSafe: true,
+      attributionRequired: true,
+      inputRange: [0, 1],
+      dynamicHW: false,
+      fixedHW: 512,
+      alignTo: 8,
+      heavy: true,
+      forceProvider: null,
+      defaultBundled: false,
+      optionalDownload: true,
+      desc: '512×512 ROI 인페인팅으로 잡티·잔머리·큰 오브젝트를 자연스럽게 제거 (R2 선택 다운로드)'
     }
   };
 

@@ -185,9 +185,51 @@
     });
   }
 
+  function runInpaint(params, onProgress) {
+    const w = ensureWorker();
+    if (!w) return Promise.reject(new Error('WORKER_UNAVAILABLE'));
+    const jobId = ++_seq;
+    const imgCopy = params.imageRGBA instanceof Uint8ClampedArray
+      ? params.imageRGBA.buffer.slice(params.imageRGBA.byteOffset, params.imageRGBA.byteOffset + params.imageRGBA.byteLength)
+      : params.imageRGBA;
+    const maskCopy = params.maskAlpha instanceof Uint8Array
+      ? params.maskAlpha.buffer.slice(params.maskAlpha.byteOffset, params.maskAlpha.byteOffset + params.maskAlpha.byteLength)
+      : params.maskAlpha;
+    const absModelUrl = /^https?:\/\//i.test(params.modelUrl)
+      ? params.modelUrl
+      : new URL(params.modelUrl, location.href).href;
+
+    const payload = {
+      type: 'inpaint',
+      jobId,
+      modelKey: params.modelKey || 'lama-inpaint',
+      modelUrl: absModelUrl,
+      baseHref: new URL('./engine/ai-worker.js', location.href).href,
+      size: params.size || 512,
+      imageRGBA: imgCopy,
+      maskAlpha: maskCopy,
+      forceProvider: params.forceProvider || null,
+      preferWasm: !!params.preferWasm,
+      wasmThreads: params.wasmThreads || 0,
+      idleReleaseMs: params.idleReleaseMs || 0,
+      maxSessions: params.maxSessions || 2
+    };
+    return new Promise((resolve, reject) => {
+      _jobs.set(jobId, { resolve, reject, onProgress });
+      if (params.onJobId) params.onJobId(jobId);
+      try {
+        w.postMessage(payload, [imgCopy, maskCopy]);
+      } catch (e) {
+        _jobs.delete(jobId);
+        reject(e);
+      }
+    });
+  }
+
   AW.AiClient = {
     canUseWorker,
     runTiled,
+    runInpaint,
     cancel,
     release,
     configure,

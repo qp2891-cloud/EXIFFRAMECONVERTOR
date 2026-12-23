@@ -604,6 +604,151 @@ async function runTiledInference(msg) {
   }
 }
 
+function _f32ToF16Arr(f32) {
+  const out = new Uint16Array(f32.length);
+  const fView = new Float32Array(1);
+  const uView = new Uint32Array(fView.buffer);
+  for (let i = 0; i < f32.length; i++) {
+    fView[0] = f32[i];
+    const x = uView[0];
+    const sign = (x >>> 16) & 0x8000;
+    let exp = ((x >>> 23) & 0xff) - 112;
+    let mant = x & 0x7fffff;
+    if (exp <= 0) {
+      out[i] = exp < -10 ? sign : (sign | (((mant | 0x800000) >>> (1 - exp)) >>> 13));
+    } else if (exp >= 31) {
+      out[i] = sign | 0x7c00;
+    } else {
+      out[i] = sign | (exp << 10) | (mant >>> 13);
+    }
+  }
+  return out;
+}
+
+async function runInpaintInference(msg) {
+  const {
+    jobId, modelKey, modelUrl, baseHref, size,
+    imageRGBA, maskAlpha, forceProvider, preferWasm,
+    wasmThreads, idleReleaseMs, maxSessions
+  } = msg;
+  const sz = size || 512;
+  const plane = sz * sz;
+  if (maxSessions) _maxSessions = Math.max(1, maxSessions);
+  if (wasmThreads) { _wasmThreads = Math.max(1, Math.min(4, wasmThreads)); applyWasmThreadLimit(); }
+  if (typeof idleReleaseMs === 'number' && idleReleaseMs > 0) _idleReleaseMs = idleReleaseMs;
+
+  clearIdleTimer();
+  _activeJobs++;
+  const t0 = performance.now();
+  let currentStage = 'session_init';
+  let currentProvider = '';
+  let imgTensor = null, maskTensor = null, outMap = null;
+  try {
+    const rec = await ensureSession(modelKey || 'lama-inpaint', modelUrl, baseHref, forceProvider || null, jobId, null, !!preferWasm);
+    if (_cancelledTokens.has(jobId)) {
+      _cancelledTokens.delete(jobId);
+      self.postMessage({ type: 'cancelled', jobId });
+      return;
+    }
+    const { session, provider } = rec;
+    currentProvider = provider;
+    currentStage = 'inpaint_infer';
+    const ort = _ort;
+
+    const names = session.inputNames || [];
+    const imgName = names.find(k => /img|image/i.test(k)) || names[0] || 'image';
+    const maskName = names.find(k => /mask/i.test(k)) || names[1] || 'mask';
+    const outName = session.outputNames?.[0] || 'output';
+
+    const metaFor = (name) => {
+      try {
+        const md = session.inputMetadata;
+        if (Array.isArray(md)) return md.find(m => m && m.name === name) || null;
+        if (md && typeof md === 'object') return md[name] || null;
+      } catch {}
+      return null;
+    };
+    const isFp16 = (name) => {
+      const m = metaFor(name);
+      const t = String(m?.type || '').toLowerCase();
+      return t.includes('float16') || t === 'fp16';
+    };
+
+    const rgba = new Uint8ClampedArray(imageRGBA);
+    const mask = new Uint8Array(maskAlpha);
+    const imgF32 = new Float32Array(3 * plane);
+    const maskF32 = new Float32Array(plane);
+
+    for (let i = 0; i < plane; i++) {
+      const m = mask[i] > 127 ? 1 : 0;
+      maskF32[i] = m;
+      const si = i * 4;
+      if (m) {
+        imgF32[i] = 0;
+        imgF32[plane + i] = 0;
+        imgF32[2 * plane + i] = 0;
+      } else {
+        imgF32[i] = rgba[si] / 255;
+        imgF32[plane + i] = rgba[si + 1] / 255;
+        imgF32[2 * plane + i] = rgba[si + 2] / 255;
+      }
+    }
+
+    imgTensor = isFp16(imgName)
+      ? new ort.Tensor('float16', _f32ToF16Arr(imgF32), [1, 3, sz, sz])
+      : new ort.Tensor('float32', imgF32, [1, 3, sz, sz]);
+    maskTensor = isFp16(maskName)
+      ? new ort.Tensor('float16', _f32ToF16Arr(maskF32), [1, 1, sz, sz])
+      : new ort.Tensor('float32', maskF32, [1, 1, sz, sz]);
+
+    self.postMessage({ type: 'progress', jobId, stage: 'infer', done: 0, total: 1, pct: 35, provider });
+    outMap = await session.run({ [imgName]: imgTensor, [maskName]: maskTensor });
+    const outTensor = outMap[outName] || outMap[Object.keys(outMap)[0]];
+    const oData = outTensor?.data;
+    if (!oData || oData.length < 3 * plane) {
+      throw new Error('인페인팅 출력 텐서 형식이 올바르지 않습니다.');
+    }
+
+    let maxVal = 0;
+    const step = Math.max(1, Math.floor(plane / 512));
+    for (let i = 0; i < plane; i += step) {
+      const v = Number(oData[i]);
+      if (Number.isFinite(v) && v > maxVal) maxVal = v;
+    }
+    const scaleOut = maxVal > 2.0 ? 1 : 255;
+    const outRGBA = new Uint8ClampedArray(plane * 4);
+    for (let i = 0; i < plane; i++) {
+      const di = i * 4;
+      const r = Number(oData[i]) * scaleOut;
+      const g = Number(oData[plane + i]) * scaleOut;
+      const b = Number(oData[2 * plane + i]) * scaleOut;
+      outRGBA[di] = Number.isFinite(r) ? clamp(Math.round(r), 0, 255) : rgba[di];
+      outRGBA[di + 1] = Number.isFinite(g) ? clamp(Math.round(g), 0, 255) : rgba[di + 1];
+      outRGBA[di + 2] = Number.isFinite(b) ? clamp(Math.round(b), 0, 255) : rgba[di + 2];
+      outRGBA[di + 3] = 255;
+    }
+    const ms = +(performance.now() - t0).toFixed(1);
+    self.postMessage(
+      { type: 'done', jobId, outW: sz, outH: sz, outRGBA: outRGBA.buffer, provider, ms },
+      [outRGBA.buffer]
+    );
+  } catch (err) {
+    err.awStage = currentStage;
+    err.awModelKey = modelKey || 'lama-inpaint';
+    err.awProvider = currentProvider;
+    throw err;
+  } finally {
+    try { imgTensor?.dispose?.(); } catch {}
+    try { maskTensor?.dispose?.(); } catch {}
+    if (outMap) {
+      try { for (const k of Object.keys(outMap)) outMap[k]?.dispose?.(); } catch {}
+    }
+    _cancelledTokens.delete(jobId);
+    _activeJobs = Math.max(0, _activeJobs - 1);
+    scheduleIdleRelease();
+  }
+}
+
 self.onmessage = async function (ev) {
   const msg = ev.data || {};
   if (msg.type === 'cancel') {
@@ -639,6 +784,21 @@ self.onmessage = async function (ev) {
       }
     }
     self.postMessage({ type: 'released', jobId: msg.jobId });
+    return;
+  }
+  if (msg.type === 'inpaint') {
+    try {
+      await runInpaintInference(msg);
+    } catch (err) {
+      self.postMessage({
+        type: 'error',
+        jobId: msg.jobId,
+        error: err?.message || String(err),
+        stage: err?.awStage || 'inpaint',
+        modelKey: err?.awModelKey || msg.modelKey || 'lama-inpaint',
+        provider: err?.awProvider || ''
+      });
+    }
     return;
   }
   if (msg.type === 'run') {
