@@ -37,6 +37,7 @@
   uniform float uChromaBoost;
   uniform float uGlassesProt;
   uniform float uIsLowRes;
+  uniform float uMode;
 
   vec3 toYCbCr(vec3 c) {
     float y  = 0.299 * c.r + 0.587 * c.g + 0.114 * c.b;
@@ -78,19 +79,24 @@
       effD = mix(effD, effD * dCap, wBrow);
       effH = mix(effH, effH * hCap, wBrow);
     } else if (wLip > 0.1 && uIsLowRes > 0.5) {
-      effD *= 0.35; effH *= 0.28;
+      effD = mix(effD, effD * 0.35, wLip);
+      effH = mix(effH, effH * 0.28, wLip);
     } else if (uHasMask > 0.5) {
       if (uIsLowRes > 0.5) {
         effD = clamp(effD * (1.0 - wHair * 0.62 + wBg * 0.12), 0.0, 1.0);
         effH = clamp(effH * (1.0 - wHair * 0.72 - wSkin * 0.35 - wBg * 0.20), 0.0, 1.0);
-      } else {
+      } else if (uMode < 0.5) {
         effH = clamp(effH * (1.0 + wHair * 0.18 - wBg * 0.22 - wSkin * 0.18), 0.0, 1.0);
         effD = clamp(effD * (1.0 - wHair * 0.28 + wBg * 0.12), 0.0, 1.0);
+      } else if (uMode < 1.5) {
+        effH = clamp(effH * (1.0 + wHair * 0.22 - wBg * 0.12 - wSkin * 0.08), 0.0, 1.0);
+      } else {
+        effH = clamp(effH * (0.78 - wBg * 0.25 - wSkin * 0.20), 0.0, 1.0);
       }
     }
 
-    if (wAcc > 0.2) {
-      float damp = 1.0 - clamp((wAcc - 0.2) / 0.55, 0.0, 1.0) * uGlassesProt * 0.65;
+    if (wAcc > 0.22) {
+      float damp = 1.0 - clamp((wAcc - 0.22) / 0.52, 0.0, 1.0) * uGlassesProt * 0.65;
       effH *= damp;
       effD *= max(0.35, damp);
     }
@@ -365,7 +371,8 @@
 
       const o = opts || {};
       const bgD = Math.max(0, Math.min(1, (o.nrStrength ?? 80) / 100));
-      const fgD = Math.max(0, Math.min(1, bgD * ((o.fgRatio ?? 45) / 100)));
+      const fgD = Math.max(0, Math.min(1, bgD * ((o.fgRatio ?? 50) / 100)));
+      const modeNum = o.mode === 'ultra' ? 1.0 : (o.mode === 'natural' ? 2.0 : 0.0);
       gl.uniform1f(gl.getUniformLocation(fuseProg, 'uHasNr'), nrCanvas ? 1.0 : 0.0);
       gl.uniform1f(gl.getUniformLocation(fuseProg, 'uHasHd'), hdCanvas ? 1.0 : 0.0);
       gl.uniform1f(gl.getUniformLocation(fuseProg, 'uHasMask'), maskPack ? 1.0 : 0.0);
@@ -375,6 +382,7 @@
       gl.uniform1f(gl.getUniformLocation(fuseProg, 'uChromaBoost'), o.chromaNrBoost ?? 1.25);
       gl.uniform1f(gl.getUniformLocation(fuseProg, 'uGlassesProt'), (o.glassesProtect ?? 85) / 100);
       gl.uniform1f(gl.getUniformLocation(fuseProg, 'uIsLowRes'), o.isLowResAi ? 1.0 : 0.0);
+      gl.uniform1f(gl.getUniformLocation(fuseProg, 'uMode'), modeNum);
 
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       targetCtx.drawImage(canvas, 0, 0, w, h);

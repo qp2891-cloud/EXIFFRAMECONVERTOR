@@ -121,13 +121,14 @@
     const PM = AW.PortraitMasks;
     const bgD = clamp((o.nrStrength ?? 80) / 100, 0, 1);
     const aH = clamp((o.hdStrength ?? 70) / 100, 0, 1);
-    const fgD = clamp(bgD * ((o.fgRatio ?? 45) / 100), 0, 1);
+    const fgD = clamp(bgD * ((o.fgRatio ?? 50) / 100), 0, 1);
     const chromaNrBoost = clamp(o.chromaNrBoost ?? 1.25, 1.0, 1.6);
     const isLowResAi = !!o.isLowResAi;
     const mode = o.mode || 'portrait';
     const mc = o.mc || null;
     const segAlpha = o.segAlpha || null; // optional Uint8ClampedArray RGBA (alpha channel = fg)
     const glassesProt = clamp((o.glassesProtect ?? 85) / 100, 0, 1);
+    const gStep = Math.max(1, Math.round(w / Math.max(1, o.nrW || w)));
     const facesGeo = PM ? PM.buildFacesGeometry(o.landmarks || null, w, h, 4) : [];
 
     for (let y = 0; y < h; y++) {
@@ -139,13 +140,13 @@
         const oCb = -0.168736 * or - 0.331264 * og + 0.5 * ob + 128;
         const oCr = 0.5 * or - 0.418688 * og - 0.081312 * ob + 128;
 
-        const fg = segAlpha ? (segAlpha[i + 3] / 255) : 0;
-        let effD = segAlpha ? (bgD + (fgD - bgD) * fg) : bgD;
+        const wBg = (mc && PM) ? PM.sampleBilinear(mc.bg, mc.w, mc.h, x, y, w, h) : 0;
+        const fg = segAlpha ? (segAlpha[i + 3] / 255) : (mc ? clamp(1 - wBg, 0, 1) : 0);
+        let effD = (segAlpha || mc) ? (bgD + (fgD - bgD) * fg) : bgD;
         let effH = aH;
 
         const wHair = (mc && PM) ? PM.sampleBilinear(mc.hair, mc.w, mc.h, x, y, w, h) : 0;
         const wSkin = (mc && PM) ? PM.sampleBilinear(mc.skin, mc.w, mc.h, x, y, w, h) : 0;
-        const wBg = (mc && PM) ? PM.sampleBilinear(mc.bg, mc.w, mc.h, x, y, w, h) : 0;
         const wAcc = (mc && PM && (mc.others || mc.glasses))
           ? Math.max(
               mc.others ? PM.sampleBilinear(mc.others, mc.w, mc.h, x, y, w, h) : 0,
@@ -196,8 +197,8 @@
         }
 
         // Glasses / accessories guard (reduces warping & oversharpening halos on rims/jewelry)
-        if (wAcc > 0.25 && glassesProt > 0.01) {
-          const accDamp = 1 - clamp((wAcc - 0.25) / 0.5, 0, 1) * glassesProt * 0.65;
+        if (wAcc > 0.22 && glassesProt > 0.01) {
+          const accDamp = 1 - clamp((wAcc - 0.22) / 0.52, 0, 1) * glassesProt * 0.65;
           effH *= accDamp;
           effD *= Math.max(0.35, accDamp);
         }
@@ -218,11 +219,13 @@
         // Keeps 100% denoised chroma while preserving crisp eyelashes/iris/hair edges (92-100% HF retention)!
         let effDenY = effD;
         let ew = 0;
-        if (nrRGBA && o.edgeAdaptiveDenoise !== false && effD > 0.15 && x > 0 && x < w - 1 && y > 0 && y < h - 1) {
-          const ym1 = 0.299 * nrRGBA[(i - 4)] + 0.587 * nrRGBA[(i - 3)] + 0.114 * nrRGBA[(i - 2)];
-          const yp1 = 0.299 * nrRGBA[(i + 4)] + 0.587 * nrRGBA[(i + 5)] + 0.114 * nrRGBA[(i + 6)];
-          const yu1 = 0.299 * nrRGBA[(i - w * 4)] + 0.587 * nrRGBA[(i - w * 4 + 1)] + 0.114 * nrRGBA[(i - w * 4 + 2)];
-          const yd1 = 0.299 * nrRGBA[(i + w * 4)] + 0.587 * nrRGBA[(i + w * 4 + 1)] + 0.114 * nrRGBA[(i + w * 4 + 2)];
+        if (nrRGBA && o.edgeAdaptiveDenoise !== false && effD > 0.15 && x >= gStep && x < w - gStep && y >= gStep && y < h - gStep) {
+          const sx4 = gStep * 4;
+          const sy4 = gStep * w * 4;
+          const ym1 = 0.299 * nrRGBA[(i - sx4)] + 0.587 * nrRGBA[(i - sx4 + 1)] + 0.114 * nrRGBA[(i - sx4 + 2)];
+          const yp1 = 0.299 * nrRGBA[(i + sx4)] + 0.587 * nrRGBA[(i + sx4 + 1)] + 0.114 * nrRGBA[(i + sx4 + 2)];
+          const yu1 = 0.299 * nrRGBA[(i - sy4)] + 0.587 * nrRGBA[(i - sy4 + 1)] + 0.114 * nrRGBA[(i - sy4 + 2)];
+          const yd1 = 0.299 * nrRGBA[(i + sy4)] + 0.587 * nrRGBA[(i + sy4 + 1)] + 0.114 * nrRGBA[(i + sy4 + 2)];
           const gmag = Math.hypot(yp1 - ym1, yd1 - yu1) * 2.0; // Sobel-scaled approx
           ew = clamp((gmag - 24.0) / 48.0, 0, 1);
           effDenY = effD * (1.0 - ew * 0.52); // 1.00 flat -> 0.48 sharp edges
@@ -237,9 +240,10 @@
         const chromaEdgeDamp = ew > 0 ? (isLowResAi ? (1.0 - ew * 0.88) : (1.0 - ew * 0.50)) : 1.0;
         const effC = ((nrRGBA && o.edgeAdaptiveDenoise !== false && bgD > 0.15) ? clamp(Math.max(effD * chromaNrBoost, 0.92), 0, 1) : clamp(effD * chromaNrBoost, 0, 1)) * chromaEdgeDamp;
         let chDCb = dCb - oCb, chDCr = dCr - oCr;
-        if (chromaEdgeDamp < 0.82) {
-          chDCb = clamp(chDCb, -12, 12);
-          chDCr = clamp(chDCr, -12, 12);
+        if (ew > 0.25) {
+          const maxChrD = (0.18 + (0.035 - 0.18) * ew) * 255.0;
+          chDCb = clamp(chDCb, -maxChrD, maxChrD);
+          chDCr = clamp(chDCr, -maxChrD, maxChrD);
         }
         const outCb = oCb + effC * chDCb;
         const outCr = oCr + effC * chDCr;
