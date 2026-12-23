@@ -97,8 +97,14 @@
       res => {
         const norm = normalizeFaceList(res);
         if (p && norm) {
-          p.cmLms = norm;
-          p.cmLm = norm[0];
+          const cur = normalizeFaceList(p.cmLms);
+          if (cur && cur.length > norm.length) {
+            p.cmLms = cur;
+            p.cmLm = cur[0];
+          } else {
+            p.cmLms = norm;
+            p.cmLm = norm[0];
+          }
         }
       }
     );

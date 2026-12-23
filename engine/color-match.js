@@ -735,8 +735,13 @@
     const skinCurve = opts?.skinCurve || null;
     const skinProt = clamp(opts?.skinProt ?? 0, 0, 1);
     const chromaCap = opts?.chromaCap ?? 1.0;
+    const regionalActive = !!opts?.regionalActive;
     const otLWeight = clamp(opts?.otLWeight ?? 0.25, 0, 1);
     const hiSoftCeil = opts?.hiSoftCeil ?? 0.96;
+    const neutralRollOff = !!opts?.neutralRollOff;
+    const neutralLo = opts?.neutralLo ?? 0.008;
+    const neutralHi = opts?.neutralHi ?? 0.055;
+    const neutralFloor = clamp(opts?.neutralFloor ?? 0.10, 0, 1);
 
     let idx = 0;
     if (toneW <= 1e-6 && colorW <= 1e-6) {
@@ -774,10 +779,21 @@
           rgbToOklab(r, g, b, okIn);
           const L0 = okIn[0], A0 = okIn[1], B0 = okIn[2];
 
-          // Smooth black-toe & specular-white anchor for chromatic shift (zero black fog!)
-          const blackToe = smoothstep(0.0, 0.10, L0);
-          const whiteRoll = smoothstep(1.0, 0.94, L0);
-          const chromaGate = blackToe * whiteRoll;
+          // Neutral & Extremes Chroma Roll-off:
+          //  - Dark shadows (L0 < 0.20) & bright highlights (L0 > 0.88): smoothly attenuate chroma cast to 0
+          //  - Low-chroma neutral surfaces (white car, gray wall, black clothing): attenuate global (dA, dB)
+          const blackToe = smoothstep(0.05, 0.22, L0);
+          const whiteRoll = smoothstep(0.95, 0.86, L0);
+          const extremesGate = blackToe * whiteRoll;
+          let neutralGate = 1.0;
+          if (neutralRollOff) {
+            const C0 = Math.hypot(A0, B0);
+            const cRamp = smoothstep(neutralLo, neutralHi, C0);
+            const midBand = smoothstep(0.16, 0.28, L0) * smoothstep(0.90, 0.78, L0);
+            const effFloor = neutralFloor * midBand;
+            neutralGate = effFloor + (1 - effFloor) * cRamp;
+          }
+          const chromaGate = extremesGate * neutralGate;
 
           // 1. Primary 3D Monge-Kantorovich Optimal Transport in OKLab
           const d0 = L0 - ms0, d1 = A0 - ms1, d2 = B0 - ms2;
@@ -785,10 +801,12 @@
           const otA = mr1 + T[3] * d0 + T[4] * d1 + T[5] * d2;
           const otB = mr2 + T[6] * d0 + T[7] * d1 + T[8] * d2;
 
-          // 2. Monotonic Tone Curve + OT L coupling (strictly 0->0, 1->1, smooth porcelain highlight roll-off)
+          // 2. Monotonic Tone Curve + OT L coupling (strictly 0->0, 1->1, deep black anchor + porcelain highlight roll-off)
           const curveL = toneCurve ? sampleToneCurve(toneCurve, L0) : L0;
-          const endAnchor = smoothstep(0.0, 0.07, L0) * smoothstep(1.0, hiSoftCeil, L0);
+          const darkLAnchor = smoothstep(0.0, 0.09, L0);
+          const hiLAnchor = smoothstep(1.0, hiSoftCeil, L0);
           const targetL = clamp(curveL * (1 - otLWeight) + clamp(otL, 0, 1) * otLWeight, 0, 1);
+          const endAnchor = (targetL > L0 ? darkLAnchor * darkLAnchor : darkLAnchor) * hiLAnchor;
           let outL = clamp(L0 + (targetL - L0) * toneW * endAnchor, 0, 1);
 
           let outA = A0 + (otA - A0) * colorW * chromaGate * chromaCap;
@@ -810,9 +828,11 @@
               const mixS = clamp(smoothstep(0.02, 0.50, skLik) * (0.72 + 0.28 * skinProt), 0, 1);
               const skToneGain = 1 - skinProt * 0.20;
               const skColGain = 1 - skinProt * 0.34;
-              const skOutL = clamp(L0 + (skTargetLFull - L0) * toneW * skToneGain * endAnchor, 0, 1);
-              const skOutA = A0 + (sA - A0) * colorW * chromaGate * skColGain;
-              const skOutB = B0 + (sB - B0) * colorW * chromaGate * skColGain;
+              const skChromaCap = regionalActive ? chromaCap : 1.0;
+              const skEndAnchor = (skTargetLFull > L0 ? darkLAnchor * darkLAnchor : darkLAnchor) * hiLAnchor;
+              const skOutL = clamp(L0 + (skTargetLFull - L0) * toneW * skToneGain * skEndAnchor, 0, 1);
+              const skOutA = A0 + (sA - A0) * colorW * extremesGate * skColGain * skChromaCap;
+              const skOutB = B0 + (sB - B0) * colorW * extremesGate * skColGain * skChromaCap;
               outL = outL * (1 - mixS) + skOutL * mixS;
               outA = outA * (1 - mixS) + skOutA * mixS;
               outB = outB * (1 - mixS) + skOutB * mixS;
@@ -943,19 +963,43 @@
       toneCurveHc[64] = 1;
     }
 
-    // 4. Build Primary & Semantic LUTs
+    // 4. Build Primary & Semantic LUTs with Neutral/Extremes Roll-off & 6-Region Global Chroma Cap
+    const gSrc = srcOk?.global || sMain;
+    const srcChromaSpan = gSrc
+      ? Math.hypot(gSrc.mu?.[1] || 0, gSrc.mu?.[2] || 0) + Math.sqrt(Math.max(0, (gSrc.cov?.[4] || 0) + (gSrc.cov?.[8] || 0)))
+      : 0;
+    const srcHasColor = opts?.forceNeutralRollOff === true
+      ? true
+      : (opts?.neutralRollOff === false ? false : srcChromaSpan > 0.012);
+    const regionalActive = !!opts?.regionalActive;
+    // When 6-region precision color match is ON, suppress global LUT (dA, dB) shift to <= 35% (0.28)
+    // so per-region matching leads cleanly without cellophane double-coating!
+    const globalChromaCap = regionalActive
+      ? clamp(opts?.globalChromaCap ?? 0.28, 0, 0.35)
+      : clamp(opts?.globalChromaCap ?? 1.0, 0, 1.0);
+
     const mainData = buildSingleOkLabOtLut(N, otBg, toneCurvePrimary, toneW, colorW, {
       skinOt: otSkin,
       skinCurve: toneCurveSkin,
       skinProt,
+      chromaCap: globalChromaCap,
+      regionalActive,
+      neutralRollOff: srcHasColor,
+      neutralLo: 0.008,
+      neutralHi: 0.055,
+      neutralFloor: 0.10,
       otLWeight: hasSkinPair ? 0.30 : 0.25,
       hiSoftCeil: 0.96
     });
 
-    // Semantic Background-only LUT (guarded against dark backdrop darkening, full 3D color transfer!)
+    // Semantic Background-only LUT (guarded against dark backdrop darkening + neutral/extremes roll-off)
     const bgData = (hasSkinPair || hasHcPair)
       ? buildSingleOkLabOtLut(N, otBg, toneCurveBg, toneW, colorW, {
           skinProt: 0,
+          neutralRollOff: srcHasColor,
+          neutralLo: 0.003,
+          neutralHi: 0.024,
+          neutralFloor: 0.12,
           otLWeight: 0.28,
           hiSoftCeil: 0.96
         })
@@ -968,16 +1012,21 @@
     const skinData = hasSkinPair
       ? buildSingleOkLabOtLut(regN, otSkin, toneCurveSkin, skinToneEff, skinColorEff, {
           skinProt: 0,
+          neutralRollOff: false,
           otLWeight: 0.45,
           chromaCap: 0.96,
           hiSoftCeil: 0.97
         })
       : null;
 
-    // Semantic Hair/Clothes-only LUT
+    // Semantic Hair/Clothes-only LUT (with neutral/extremes roll-off to keep black/white clothes clean)
     const hcData = hasHcPair
       ? buildSingleOkLabOtLut(regN, otHcSafe, toneCurveHc, toneW * 0.88, colorW * 0.92, {
           skinProt: 0,
+          neutralRollOff: srcHasColor,
+          neutralLo: 0.008,
+          neutralHi: 0.055,
+          neutralFloor: 0.10,
           otLWeight: 0.30,
           hiSoftCeil: 0.96
         })
@@ -999,6 +1048,9 @@
       _toneCurve: toneCurvePrimary,
       _skinCurve: toneCurveSkin,
       _bgLumaGuard: bgLumaGuard,
+      _regionalActive: regionalActive,
+      _globalChromaCap: globalChromaCap,
+      _neutralRollOff: srcHasColor,
       _otMain: otBg
     };
   }
