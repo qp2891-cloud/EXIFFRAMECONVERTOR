@@ -8,6 +8,14 @@ const ALLOWED_R2_MODELS = new Set([
   'lama_fp16.onnx'
 ]);
 
+const TRACK_BOT_UA_RE = /(HeadlessChrome|Playwright|Puppeteer|Selenium|PhantomJS|WebDriver|\bbot\b|bot\/|crawler|spider|slurp|curl|wget|python|aiohttp|httpx|axios|node-fetch|undici|postman|insomnia|lighthouse|pagespeed|gtmetrix|pingdom|uptimerobot)/i;
+
+function isFilteredTrackRequest(request) {
+  const ua = (request.headers.get('User-Agent') || '').trim();
+  if (!ua) return true;
+  return TRACK_BOT_UA_RE.test(ua);
+}
+
 function getKstDay() {
   return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
 }
@@ -41,6 +49,9 @@ export default {
 
     // 2. Anonymous usage event collection
     if (url.pathname === '/api/track' && request.method === 'POST') {
+      if (isFilteredTrackRequest(request)) {
+        return new Response(null, { status: 204 });
+      }
       try {
         const body = await request.json();
         const ev = String(body?.ev || '').slice(0, 40);
