@@ -1284,7 +1284,8 @@ async function runSegFormerInference(msg) {
   let currentProvider = '';
   let tIn = null, outMap = null;
   try {
-    let rec = await ensureSession('segformer-19', modelUrl, baseHref, forceProvider || null, jobId, null, !!preferWasm);
+    const segProvider = forceProvider || 'wasm';
+    let rec = await ensureSession('segformer-19', modelUrl, baseHref, segProvider, jobId, null, true);
     if (isJobCancelled(jobId)) {
       self.postMessage({ type: 'cancelled', jobId });
       return;
@@ -1341,7 +1342,7 @@ async function runSegFormerInference(msg) {
     if (!data || data.length !== C * olen) throw new Error('마스크 출력 길이 오류');
     const bg = new Float32Array(olen), hair = new Float32Array(olen), skin = new Float32Array(olen), clothes = new Float32Array(olen);
     const glasses = new Float32Array(olen), eyes = new Float32Array(olen), eyebrows = new Float32Array(olen), lips = new Float32Array(olen);
-    let skinHits = 0;
+    let skinHits = 0, faceSkinHits = 0, neckHits = 0, noseHits = 0, eyeHits = 0, browHits = 0, lipHits = 0;
     for (let i = 0; i < olen; i++) {
       let bestC = 0, bestV = -1e9;
       for (let k = 0; k < C; k++) {
@@ -1351,20 +1352,26 @@ async function runSegFormerInference(msg) {
       }
       if (bestC === 0) bg[i] = 1;
       else if (bestC === 13) hair[i] = 1;
-      else if (bestC === 1 || bestC === 2 || bestC === 8 || bestC === 9 || bestC === 17) { skin[i] = 1; skinHits++; }
+      else if (bestC === 1) { skin[i] = 1; skinHits++; faceSkinHits++; }
+      else if (bestC === 2) { skin[i] = 1; skinHits++; faceSkinHits++; noseHits++; }
+      else if (bestC === 8 || bestC === 9) { skin[i] = 1; skinHits++; }
+      else if (bestC === 17) { skin[i] = 1; skinHits++; neckHits++; }
       else if (bestC === 14 || bestC === 18) clothes[i] = 1;
       else if (bestC === 3) glasses[i] = 1;
-      else if (bestC === 4 || bestC === 5) eyes[i] = 1;
-      else if (bestC === 6 || bestC === 7) eyebrows[i] = 1;
-      else if (bestC === 10 || bestC === 11 || bestC === 12) lips[i] = 1;
+      else if (bestC === 4 || bestC === 5) { eyes[i] = 1; eyeHits++; }
+      else if (bestC === 6 || bestC === 7) { eyebrows[i] = 1; browHits++; }
+      else if (bestC === 10 || bestC === 11 || bestC === 12) { lips[i] = 1; lipHits++; }
     }
+    const corePartHits = noseHits + eyeHits + browHits + lipHits;
+    const eyeLipHits = eyeHits + lipHits;
     const ms = +(performance.now() - t0).toFixed(1);
     self.postMessage(
       {
         type: 'done', jobId, w: ow, h: oh,
         bg: bg.buffer, hair: hair.buffer, skin: skin.buffer, clothes: clothes.buffer,
         glasses: glasses.buffer, eyes: eyes.buffer, eyebrows: eyebrows.buffer, lips: lips.buffer,
-        skinHits, provider, ms
+        skinHits, faceSkinHits, neckHits, noseHits, eyeHits, browHits, lipHits, corePartHits, eyeLipHits,
+        provider, ms
       },
       [bg.buffer, hair.buffer, skin.buffer, clothes.buffer, glasses.buffer, eyes.buffer, eyebrows.buffer, lips.buffer]
     );

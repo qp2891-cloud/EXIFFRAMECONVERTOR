@@ -148,6 +148,40 @@ def main():
               const mcAgain = await T.ensureSharedMulticlassMasks(pObj, img, null);
               const cachedSame = (mcAgain === mc);
 
+              // Sub-case B: hand/arm-only skin (skin>2000, eyes=0, brows=2, lips=0, nose=0, no face box) -> must fallback with segformer_no_face_parts
+              T.AI_PARSE.fallback = false;
+              T.AI_PARSE.session = {
+                inputNames: ['pixel_values'],
+                outputNames: ['logits'],
+                async run() {
+                  const ow = 128, oh = 128, olen = ow * oh;
+                  const logits = new Float32Array(19 * olen);
+                  for (let i = 0; i < olen; i++) logits[i] = 5;
+                  for (let i = 0; i < 4000; i++) { logits[i] = -2; logits[1 * olen + i] = 8; }
+                  for (let i = 0; i < 2; i++) { logits[i] = -2; logits[6 * olen + i] = 8; }
+                  return { logits: { dims: [1, 19, oh, ow], data: logits } };
+                }
+              };
+              const mcHandOnly = await T.computeMulticlassMasks(img, null);
+
+              // Sub-case C: skin strictly OUTSIDE detected face box -> must fallback with segformer_skin_outside_face
+              T.AI_PARSE.fallback = false;
+              T.AI_PARSE.session = {
+                inputNames: ['pixel_values'],
+                outputNames: ['logits'],
+                async run() {
+                  const ow = 128, oh = 128, olen = ow * oh;
+                  const logits = new Float32Array(19 * olen);
+                  for (let i = 0; i < olen; i++) logits[i] = 5;
+                  for (let y = 96; y < 126; y++) for (let x = 2; x < 34; x++) {
+                    const idx = y * ow + x;
+                    logits[idx] = -2; logits[1 * olen + idx] = 8;
+                  }
+                  return { logits: { dims: [1, 19, oh, ow], data: logits } };
+                }
+              };
+              const mcOutside = await T.computeMulticlassMasks(img, { faceBox: fb });
+
               T.AI_PARSE.session = null;
               T.AI_PARSE.enabled = false;
               T.AI_PARSE.fallback = false;
@@ -156,9 +190,18 @@ def main():
                 roiW: roi?.sw || 0, roiH: roi?.sh || 0,
                 roiRatioW: roi ? +(roi.sw / (fb.w * W)).toFixed(2) : 0,
                 pro: mc?.pro, proFallback: !!mc?.proFallback, reason: mc?.fallbackReason || '',
-                skinCnt, fallbackFlag, cachedSame
+                skinCnt, fallbackFlag, cachedSame,
+                handFallback: !!(mcHandOnly && !mcHandOnly.pro && mcHandOnly.proFallback),
+                handReason: mcHandOnly?.fallbackReason || '',
+                outsideFallback: !!(mcOutside && !mcOutside.pro && mcOutside.proFallback),
+                outsideReason: mcOutside?.fallbackReason || '',
               };
             }""")
+            worker_src = (APP_DIR / "engine" / "ai-worker.js").read_text(encoding="utf-8")
+            static_seg_wasm = (
+                "const segProvider = forceProvider || 'wasm';" in worker_src
+                and "const order=['wasm'];" in idx_src
+            )
             r1_ok = (
                 2.0 <= r1["roiRatioW"] <= 3.2
                 and r1["pro"] is False
@@ -167,8 +210,13 @@ def main():
                 and r1["skinCnt"] > 50
                 and r1["fallbackFlag"] is True
                 and r1["cachedSame"] is True
+                and r1["handFallback"] is True
+                and r1["handReason"] == "segformer_no_face_parts"
+                and r1["outsideFallback"] is True
+                and r1["outsideReason"] == "segformer_skin_outside_face"
+                and static_seg_wasm
             )
-            record("[1/8] 19-part mid-range ROI & auto 6-class fallback", r1_ok, str(r1))
+            record("[1/8] 19-part mid-range ROI & auto 6-class fallback", r1_ok, f"{r1}, staticSegWasm={static_seg_wasm}")
 
             # [2/8] Low-light gamma lift (+gamma) & fullFlip horizontal mirror face detection
             r2 = page.evaluate("""async () => {
@@ -230,6 +278,46 @@ def main():
               const flipCx = flipLm ? (flipLm[4].x) : -1;
               const flipErrCx = flipCx >= 0 ? Math.abs(flipCx - 0.18) : 999;
 
+              // Case C: 1:1 pixel-square zoom grid (sqTile*) detects 6% central face when landscape tiles fail, while rejecting left car grille
+              const sqCanvas = document.createElement('canvas'); sqCanvas.width = 2000; sqCanvas.height = 1334;
+              const sqg = sqCanvas.getContext('2d');
+              sqg.fillStyle = '#c4c4c2'; sqg.fillRect(0, 0, 2000, 1334);
+              sqg.fillStyle = '#2c2c2e'; sqg.fillRect(100, 560, 480, 420); // left gray car grille
+              const gtCx = 0.53, gtCy = 0.52, gtW = 0.06, gtH = 0.11;
+              sqg.fillStyle = '#d49e84';
+              sqg.beginPath(); sqg.ellipse(gtCx * 2000, gtCy * 1334, (gtW * 2000) / 2, (gtH * 1334) / 2, 0, 0, Math.PI * 2); sqg.fill();
+              const sqRes = T._detectFacesMultiScale({
+                detect(cvEl) {
+                  // Only succeed on 1:1 square zoom canvas (512x512)
+                  if (cvEl.width !== cvEl.height) return { faceLandmarks: [] };
+                  const w = cvEl.width, h = cvEl.height;
+                  const d = cvEl.getContext('2d').getImageData(0, 0, w, h).data;
+                  let x0 = w, y0 = h, x1 = -1, y1 = -1, cnt = 0;
+                  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+                    const i = (y * w + x) * 4;
+                    if (d[i] > 160 && d[i] > d[i+1] + 20 && d[i+1] > d[i+2] + 10) {
+                      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; cnt++;
+                    }
+                  }
+                  const faces = [];
+                  // Emit fake car-grille face ONLY when the dark gray grille is visible in the upper-left area of the tile
+                  const gpx = d[(Math.floor(h * 0.52) * w + Math.floor(w * 0.20)) * 4];
+                  const gpy = d[(Math.floor(h * 0.52) * w + Math.floor(w * 0.20)) * 4 + 1];
+                  const gpz = d[(Math.floor(h * 0.52) * w + Math.floor(w * 0.20)) * 4 + 2];
+                  if (gpx < 80 && Math.abs(gpx - gpy) < 8 && Math.abs(gpy - gpz) < 8) {
+                    faces.push(mkFace(0.08, 0.35, 0.24, 0.34));
+                  }
+                  if (cnt > 40 && x0 > 6 && x1 < w - 7 && y0 > 6 && y1 < h - 7) {
+                    faces.push(mkFace(x0 / w, y0 / h, (x1 - x0 + 1) / w, (y1 - y0 + 1) / h));
+                  }
+                  return { faceLandmarks: faces };
+                }
+              }, sqCanvas, { allFaces: true });
+              const sqBox = sqRes.boxes[0] || null;
+              const sqErrCx = sqBox ? Math.abs((sqBox.x + sqBox.w * 0.5) - gtCx) : 999;
+              const sqErrCy = sqBox ? Math.abs((sqBox.y + sqBox.h * 0.5) - gtCy) : 999;
+              sqCanvas.width = sqCanvas.height = 1;
+
               dark.width = dark.height = 1; off.width = off.height = 1;
               return {
                 gammaUsed: !!gammaDiag?.gammaUsed,
@@ -238,6 +326,11 @@ def main():
                 flipHit: flipDiag?.hitPass || '',
                 flipCx: +flipCx.toFixed(4),
                 flipErrCx: +flipErrCx.toFixed(4),
+                sqCount: sqRes.boxes.length,
+                sqHit: sqRes.diag?.hitPass || '',
+                sqErrCx: +sqErrCx.toFixed(4),
+                sqErrCy: +sqErrCy.toFixed(4),
+                sqRejected: sqRes.diag?.rejected || 0,
               };
             }""")
             r2_ok = (
@@ -246,6 +339,11 @@ def main():
                 and r2["gammaFound"] is True
                 and r2["flipHit"].startswith("fullFlip")
                 and r2["flipErrCx"] < 0.02
+                and r2["sqCount"] == 1
+                and r2["sqHit"].startswith("sqTile")
+                and r2["sqErrCx"] < 0.01
+                and r2["sqErrCy"] < 0.01
+                and r2["sqRejected"] >= 1
             )
             record("[2/8] Low-light +gamma & fullFlip mirror face assist", r2_ok, str(r2))
 
