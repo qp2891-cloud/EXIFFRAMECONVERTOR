@@ -280,13 +280,24 @@ def main() -> int:
             r3 = page.evaluate("""() => {
               const T = window.__AW_TEST__;
               const mkLm = (x, y, w, h, clipLeft=false, count=478, vis=0.98) => {
+                const clamp01 = v => Math.max(0, Math.min(1, v));
+                const mkPt = (u, v) => {
+                  let px = x + u * w, py = y + v * h;
+                  if (clipLeft && u < 0.45) px = 0.0;
+                  return { x: clamp01(px), y: clamp01(py), z: 0, presence: vis };
+                };
                 const arr = [];
                 for (let i = 0; i < count; i++) {
                   const u = (i % 22) / 21, v = Math.floor(i / 22) / Math.max(1, Math.floor(count / 22));
-                  let px = x + u * w;
-                  let py = y + v * h;
-                  if (clipLeft && u < 0.45) px = 0.0;
-                  arr.push({ x: Math.max(0, Math.min(1, px)), y: Math.max(0, Math.min(1, py)), z: 0, presence: vis });
+                  arr.push(mkPt(u, v));
+                }
+                if (count >= 468) {
+                  arr[10] = mkPt(0.50, 0.04); arr[152] = mkPt(0.50, 0.96);
+                  arr[33] = mkPt(0.24, 0.42); arr[133] = mkPt(0.38, 0.42);
+                  arr[362] = mkPt(0.62, 0.42); arr[263] = mkPt(0.76, 0.42);
+                  arr[4] = mkPt(0.50, 0.58); arr[1] = mkPt(0.50, 0.60);
+                  arr[0] = mkPt(0.50, 0.73); arr[17] = mkPt(0.50, 0.79);
+                  arr[61] = mkPt(0.36, 0.76); arr[291] = mkPt(0.64, 0.76);
                 }
                 return arr;
               };
@@ -310,6 +321,10 @@ def main() -> int:
               // End-to-end check on _detectFacesMultiScale & analyzeFaceWithMediaPipe with mock FaceLandmarker
               const mockImg = document.createElement('canvas'); mockImg.width = 640; mockImg.height = 480;
               const mg = mockImg.getContext('2d'); mg.fillStyle = '#405060'; mg.fillRect(0, 0, 640, 480);
+              mg.fillStyle = '#d4a288';
+              mg.fillRect(0, 154, 122, 115);      // Face A skin
+              mg.fillRect(275, 154, 90, 86);      // Face B skin
+              mg.fillRect(499, 163, 128, 115);    // Face C skin
               const mockFl = {
                 detect: () => ({
                   faceLandmarks: [lmEdgeClipped, lmRightEdge, lmCenterMain],

@@ -606,6 +606,18 @@ def run():
                     const a = (k / 478) * Math.PI * 2;
                     return { x: nx + nw * (0.5 + 0.48 * Math.cos(a)), y: ny + nh * (0.5 + 0.48 * Math.sin(a)), z: 0 };
                   });
+                  pts[10] = { x: nx + nw * 0.50, y: ny + nh * 0.04, z: 0 };
+                  pts[152] = { x: nx + nw * 0.50, y: ny + nh * 0.96, z: 0 };
+                  pts[33] = { x: nx + nw * 0.24, y: ny + nh * 0.42, z: 0 };
+                  pts[133] = { x: nx + nw * 0.38, y: ny + nh * 0.42, z: 0 };
+                  pts[362] = { x: nx + nw * 0.62, y: ny + nh * 0.42, z: 0 };
+                  pts[263] = { x: nx + nw * 0.76, y: ny + nh * 0.42, z: 0 };
+                  pts[4] = { x: nx + nw * 0.50, y: ny + nh * 0.58, z: 0 };
+                  pts[1] = { x: nx + nw * 0.50, y: ny + nh * 0.60, z: 0 };
+                  pts[0] = { x: nx + nw * 0.50, y: ny + nh * 0.73, z: 0 };
+                  pts[17] = { x: nx + nw * 0.50, y: ny + nh * 0.79, z: 0 };
+                  pts[61] = { x: nx + nw * 0.36, y: ny + nh * 0.76, z: 0 };
+                  pts[291] = { x: nx + nw * 0.64, y: ny + nh * 0.76, z: 0 };
                   return { faceLandmarks: [pts] };
                 }
               });
