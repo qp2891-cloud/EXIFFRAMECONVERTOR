@@ -79,10 +79,19 @@
     return Math.exp(-0.5 * (dx * dx + dy * dy));
   }
 
-  function blurFloatPlane(src, w, h, radius, tmpBuf) {
+  function _poolAcquireF32(len) {
+    return AW.BufferPool?.acquireFloat32 ? AW.BufferPool.acquireFloat32(len) : new Float32Array(len);
+  }
+  function _poolRelease(arr) {
+    if (arr && AW.BufferPool?.releaseTyped) AW.BufferPool.releaseTyped(arr);
+  }
+
+  function blurFloatPlane(src, w, h, radius, tmpBuf, dstBuf) {
     const r = Math.max(1, Math.round(radius));
-    const tmp = (tmpBuf && tmpBuf.length === w * h) ? tmpBuf : new Float32Array(w * h);
-    const dst = new Float32Array(w * h);
+    const n = w * h;
+    const tmp = (tmpBuf && tmpBuf.length === n) ? tmpBuf : _poolAcquireF32(n);
+    const ownedTmp = tmp !== tmpBuf;
+    const dst = (dstBuf && dstBuf.length === n) ? dstBuf : new Float32Array(n);
     const win = r * 2 + 1;
     for (let y = 0; y < h; y++) {
       const row = y * w;
@@ -101,19 +110,20 @@
         acc += tmp[clamp(y + r + 1, 0, h - 1) * w + x] - tmp[clamp(y - r, 0, h - 1) * w + x];
       }
     }
+    if (ownedTmp) _poolRelease(tmp);
     return dst;
   }
 
-  // Bounded static mask cache per ROI resolution (these 9 masks depend strictly on x, y, W)
+  // Bounded quantized static mask cache per ROI resolution (Uint8Array 0..255 -> 4x smaller than Float32!)
   const _staticMaskCache = new Map();
   function getStaticMasks(W) {
     const hit = _staticMaskCache.get(W);
     if (hit) return hit;
     const H = W, N = W * H, sc = W / 512;
-    const mIris = new Float32Array(N), mPupilCore = new Float32Array(N);
-    const mLash = new Float32Array(N), mBrow = new Float32Array(N), mLips = new Float32Array(N);
-    const mBeard = new Float32Array(N), mHair = new Float32Array(N), mSkin = new Float32Array(N);
-    const oval = new Float32Array(N);
+    const mIris = new Uint8Array(N), mPupilCore = new Uint8Array(N);
+    const mLash = new Uint8Array(N), mBrow = new Uint8Array(N), mLips = new Uint8Array(N);
+    const mBeard = new Uint8Array(N), mHair = new Uint8Array(N), mSkin = new Uint8Array(N);
+    const oval = new Uint8Array(N);
     const c = 256 * sc;
     const lx = 193 * sc, rx = 319 * sc, ey = 240 * sc;
     const by = 200 * sc, ntx = 257 * sc, ly = 371 * sc;
@@ -141,15 +151,15 @@
         const hr = clamp(Math.max((180 * sc - y) / (58 * sc), (Math.abs(x - c) - 138 * sc) / (56 * sc)), 0, 1) * ov;
         const featU = Math.max(ir, ls, br, lp, hr);
 
-        mIris[i] = ir;
-        mPupilCore[i] = pc;
-        mLash[i] = ls;
-        mBrow[i] = br;
-        mLips[i] = lp;
-        mBeard[i] = bd;
-        mHair[i] = hr;
-        oval[i] = ov;
-        mSkin[i] = clamp((1 - featU) * ov, 0, 1);
+        mIris[i] = (ir * 255 + 0.5) | 0;
+        mPupilCore[i] = (pc * 255 + 0.5) | 0;
+        mLash[i] = (ls * 255 + 0.5) | 0;
+        mBrow[i] = (br * 255 + 0.5) | 0;
+        mLips[i] = (lp * 255 + 0.5) | 0;
+        mBeard[i] = (bd * 255 + 0.5) | 0;
+        mHair[i] = (hr * 255 + 0.5) | 0;
+        oval[i] = (ov * 255 + 0.5) | 0;
+        mSkin[i] = (clamp((1 - featU) * ov, 0, 1) * 255 + 0.5) | 0;
       }
     }
     const entry = { mIris, mPupilCore, mLash, mBrow, mLips, mBeard, mHair, oval, mSkin };
@@ -335,14 +345,16 @@
       throw new Error('PortraitHdFusion: 입력 RGBA 버퍼 크기가 올바르지 않습니다.');
     }
 
-    const bY = new Float32Array(N), bCb = new Float32Array(N), bCr = new Float32Array(N);
-    const gY = new Float32Array(N), gCb = new Float32Array(N), gCr = new Float32Array(N);
+    const bY = _poolAcquireF32(N), bCb = new Uint8Array(N), bCr = new Uint8Array(N);
+    const gY = _poolAcquireF32(N), gCb = _poolAcquireF32(N), gCr = _poolAcquireF32(N);
     for (let i = 0; i < N; i++) {
       const z = i * 4;
       const br = baseRGBA[z], bg = baseRGBA[z + 1], bb = baseRGBA[z + 2];
       bY[i] = 0.299 * br + 0.587 * bg + 0.114 * bb;
-      bCb[i] = -0.168736 * br - 0.331264 * bg + 0.5 * bb;
-      bCr[i] = 0.5 * br - 0.418688 * bg - 0.081312 * bb;
+      const cb = -0.168736 * br - 0.331264 * bg + 0.5 * bb;
+      const cr = 0.5 * br - 0.418688 * bg - 0.081312 * bb;
+      bCb[i] = clamp(Math.round(cb + 128), 0, 255);
+      bCr[i] = clamp(Math.round(cr + 128), 0, 255);
 
       const gr = genRGBA[z], gg = genRGBA[z + 1], gb = genRGBA[z + 2];
       gY[i] = 0.299 * gr + 0.587 * gg + 0.114 * gb;
@@ -352,27 +364,37 @@
 
     const r1 = Math.max(1, Math.round(1.6 * sc));
     const r2 = Math.max(3, Math.round(5.5 * sc));
-    const blurTmp = new Float32Array(N);
+    const blurTmp = _poolAcquireF32(N);
     const bS1 = blurFloatPlane(bY, W, H, r1, blurTmp);
-    const gS1 = blurFloatPlane(gY, W, H, r1, blurTmp);
-    const bS2 = blurFloatPlane(bY, W, H, r2, blurTmp);
-    const gS2 = blurFloatPlane(gY, W, H, r2, blurTmp);
+    const gS1 = blurFloatPlane(gY, W, H, r1, blurTmp, _poolAcquireF32(N));
+    const bS2 = blurFloatPlane(bY, W, H, r2, blurTmp, _poolAcquireF32(N));
+    const gS2 = blurFloatPlane(gY, W, H, r2, blurTmp, _poolAcquireF32(N));
+    _poolRelease(blurTmp);
 
-    const bHi = new Float32Array(N), gHi = new Float32Array(N);
-    const bMid = new Float32Array(N), gMid = new Float32Array(N);
-    const dCbClamped = new Float32Array(N), dCrClamped = new Float32Array(N);
+    // Quantized planes (Int8/Uint8 -> ~4x memory reduction: ~120MB -> ~32MB for 1024px face!)
+    const bHi = new Int8Array(N), gHi = new Int8Array(N);
+    const bMid = new Int8Array(N), gMid = new Int8Array(N);
+    const bS1Q = new Uint8Array(N), bS2Q = new Uint8Array(N), gS2Q = new Uint8Array(N);
+    const bYQ = new Uint8Array(N);
+    const dCbQ = new Int8Array(N), dCrQ = new Int8Array(N);
     for (let i = 0; i < N; i++) {
-      bHi[i] = bY[i] - bS1[i];
-      gHi[i] = gY[i] - gS1[i];
-      bMid[i] = bS1[i] - bS2[i];
-      gMid[i] = gS1[i] - gS2[i];
-      dCbClamped[i] = clamp(gCb[i] - bCb[i], -14, 14);
-      dCrClamped[i] = clamp(gCr[i] - bCr[i], -14, 14);
+      bYQ[i] = clamp(Math.round(bY[i]), 0, 255);
+      bS1Q[i] = clamp(Math.round(bS1[i]), 0, 255);
+      bS2Q[i] = clamp(Math.round(bS2[i]), 0, 255);
+      gS2Q[i] = clamp(Math.round(gS2[i]), 0, 255);
+      bHi[i] = clamp(Math.round((bY[i] - bS1[i]) * 2), -127, 127);
+      gHi[i] = clamp(Math.round((gY[i] - gS1[i]) * 2), -127, 127);
+      bMid[i] = clamp(Math.round((bS1[i] - bS2[i]) * 2), -127, 127);
+      gMid[i] = clamp(Math.round((gS1[i] - gS2[i]) * 2), -127, 127);
+      const bcb = bCb[i] - 128, bcr = bCr[i] - 128;
+      dCbQ[i] = clamp(Math.round(clamp(gCb[i] - bcb, -14, 14) * 8), -127, 127);
+      dCrQ[i] = clamp(Math.round(clamp(gCr[i] - bcr, -14, 14) * 8), -127, 127);
     }
+    _poolRelease(gS1); _poolRelease(bS1); _poolRelease(gCb); _poolRelease(gCr);
 
     const { mIris, mPupilCore, mLash, mBrow, mLips, mBeard, mHair, oval, mSkin } = getStaticMasks(W);
-    const mCatch = new Float32Array(N);
-    const bGradArr = new Float32Array(N), gGradArr = new Float32Array(N);
+    const mCatch = new Uint8Array(N);
+    const bGradArr = new Uint8Array(N), gGradArr = new Uint8Array(N);
 
     for (let y = 0; y < H; y++) {
       const innerY = y > 0 && y < H - 1;
@@ -381,13 +403,14 @@
         const i = row + x;
         const byv = bY[i];
         const isBrightSpec = byv > 185 ? 1 : clamp((byv - 145) / 40, 0, 1);
-        mCatch[i] = mPupilCore[i] * isBrightSpec;
+        mCatch[i] = (mPupilCore[i] * isBrightSpec + 0.5) | 0;
         if (innerY && x > 0 && x < W - 1) {
-          bGradArr[i] = Math.hypot(bY[i + 1] - bY[i - 1], bY[i + W] - bY[i - W]);
-          gGradArr[i] = Math.hypot(gY[i + 1] - gY[i - 1], gY[i + W] - gY[i - W]);
+          bGradArr[i] = clamp(Math.round(Math.hypot(bY[i + 1] - bY[i - 1], bY[i + W] - bY[i - W])), 0, 255);
+          gGradArr[i] = clamp(Math.round(Math.hypot(gY[i + 1] - gY[i - 1], gY[i + W] - gY[i - W])), 0, 255);
         }
       }
     }
+    _poolRelease(bY); _poolRelease(gY);
 
     // P0-4 severe motion-blur hallucination gate: mid-freq DoG NCC + resolution-normalized gradient inflation
     let bM = 0, gM = 0, sCnt = 0;
@@ -397,7 +420,7 @@
     for (let y = fcY0; y < fcY1; y += st) {
       for (let x = fcX0; x < fcX1; x += st) {
         const i = y * W + x;
-        bM += bMid[i]; gM += gMid[i]; sCnt++;
+        bM += bMid[i] * 0.5; gM += gMid[i] * 0.5; sCnt++;
       }
     }
     bM /= Math.max(1, sCnt); gM /= Math.max(1, sCnt);
@@ -405,7 +428,7 @@
     for (let y = fcY0; y < fcY1; y += st) {
       for (let x = fcX0; x < fcX1; x += st) {
         const i = y * W + x;
-        const bv = bMid[i] - bM, gv = gMid[i] - gM;
+        const bv = bMid[i] * 0.5 - bM, gv = gMid[i] * 0.5 - gM;
         num += bv * gv; bV += bv * bv; gV += gv * gv;
         bEdgeSum += bGradArr[i];
         gEdgeSum += gGradArr[i];
@@ -421,7 +444,6 @@
       : 1.0;
 
     // P0-4 eyeglass frame & lens interior mottling guard:
-    // under-eye low-saturation rim density + eye-box low-freq luminance divergence
     let mGlasses = null;
     let rimCount = 0, rimTotal = 0;
     const rx0 = Math.round(140 * sc), rx1 = Math.round(372 * sc);
@@ -453,7 +475,7 @@
     const meanEyeLowDiff = eyeLowSum / Math.max(1, eyeLowCnt);
     const glassesDetected = (rimFrac > 0.018 && meanEyeLowDiff > 11.0) || (meanEyeLowDiff > 18.0);
     if (glassesDetected) {
-      mGlasses = new Float32Array(N);
+      mGlasses = new Uint8Array(N);
       const gx0 = Math.round(96 * sc), gx1 = Math.round(416 * sc);
       const gy0 = Math.round(170 * sc), gy1 = Math.round(355 * sc);
       for (let y = gy0; y < gy1; y++) {
@@ -461,15 +483,17 @@
           const i = y * W + x;
           const lowDiv = clamp((Math.abs(gS2[i] - bS2[i]) - 5) / 14, 0, 1);
           const nearRim = (bGradArr[i] * sc > 34) ? 1.0 : 0.70;
-          const notCleanIris = clamp(1.0 - mIris[i] * (1.0 - lowDiv) * 0.75, 0.25, 1.0);
-          mGlasses[i] = clamp(Math.max(nearRim, lowDiv) * notCleanIris, 0, 1);
+          const notCleanIris = clamp(1.0 - (mIris[i] / 255) * (1.0 - lowDiv) * 0.75, 0.25, 1.0);
+          mGlasses[i] = (clamp(Math.max(nearRim, lowDiv) * notCleanIris, 0, 1) * 255 + 0.5) | 0;
         }
       }
     }
+    _poolRelease(bS2); _poolRelease(gS2);
 
     const yawRatio = estimateYawRatio(kps5Orig);
     return {
       size: W,
+      quantized: true,
       yawRatio,
       structNcc: +midNcc.toFixed(3),
       normBaseGrad: +normBaseGrad.toFixed(2),
@@ -480,7 +504,7 @@
       rimFrac: +rimFrac.toFixed(4),
       meanEyeLowDiff: +meanEyeLowDiff.toFixed(2),
       realignMeta: realignMeta || { applied: false },
-      bY, bCb, bCr, bS1, bS2, gS2, bHi, gHi, bMid, gMid, dCbClamped, dCrClamped,
+      bY: bYQ, bCb, bCr, bS1: bS1Q, bS2: bS2Q, gS2: gS2Q, bHi, gHi, bMid, gMid, dCbQ, dCrQ,
       mIris, mPupilCore, mCatch, mLash, mBrow, mLips, mBeard, mHair, mSkin, mGlasses, oval,
       bGrad: bGradArr, gGrad: gGradArr,
       outBuf: new Uint8ClampedArray(N * 4)
@@ -540,8 +564,9 @@
     const poseGate = p.ignorePoseGate ? 1.0 : clamp(1.0 - Math.max(0, cc.yawRatio - 0.28) / 0.24, 0.28, 1.0);
     const motionGate = p.ignoreMotionGate ? 1.0 : (cc.motionGate ?? 1.0);
 
-    const { bY, bCb, bCr, bS1, bS2, gS2, bHi, gHi, bMid, gMid, dCbClamped, dCrClamped,
+    const { bY, bCb, bCr, bS1, bS2, gS2, bHi, gHi, bMid, gMid, dCbQ, dCrQ,
       mIris, mPupilCore, mCatch, mLash, mBrow, mLips, mBeard, mHair, mSkin, mGlasses, oval, bGrad, gGrad, outBuf } = cc;
+    const INV255 = 1 / 255;
 
     const skinLeakBaseHi = 0.20 + (1 - skinPoreKeep) * 0.30 + skinSmooth * 0.20;
     const skinLeakBaseMid = 0.14 + skinSmooth * 0.48;
@@ -549,19 +574,20 @@
     const leakDampFac = skinSmooth > 0.05 ? 0.55 : 0.90;
 
     for (let i = 0; i < N; i++) {
-      const ov = oval[i];
+      const ov = oval[i] * INV255;
       if (ov <= 0.002) {
         outBuf[i * 4 + 3] = 0;
         continue;
       }
       const bg = bGrad[i], gg = gGrad[i];
       let guard = 1.0;
+      const mbd = mBeard[i] * INV255;
       if (bg > 30 && gg < bg * 0.65) {
         const drop = clamp((bg - gg) / 60, 0, 0.75);
-        guard = 1.0 - drop * (0.6 + 0.4 * mBeard[i] * beardProt);
+        guard = 1.0 - drop * (0.6 + 0.4 * mbd * beardProt);
       }
 
-      const sk = mSkin[i];
+      const sk = mSkin[i] * INV255;
       const flatSkinLock = (sk > 0.25 && bg < 18) ? clamp((18 - bg) / 12, 0, 1) * sk : 0;
       const skinLeakDamp = 1.0 - flatSkinLock * leakDampFac;
 
@@ -569,14 +595,13 @@
       let wMid = skinLeakBaseMid * skinLeakDamp;
       let wLow = skinLeakBaseLow * (1.0 - flatSkinLock * 0.65);
 
-      const mh = mHair[i], ml = mLips[i], mb = mBrow[i], ms = mLash[i], mi = mIris[i];
+      const mh = mHair[i] * INV255, ml = mLips[i] * INV255, mb = mBrow[i] * INV255, ms = mLash[i] * INV255, mi = mIris[i] * INV255;
       if (mh > 0.02) { const t = mh * wHair; if (t > wHi) wHi = t; const tm = t * 0.85; if (tm > wMid) wMid = tm; const tl = t * lowMax * 0.55; if (tl > wLow) wLow = tl; }
       if (ml > 0.02) { const t = ml * wLips; if (t > wHi) wHi = t; const tm = t * 0.78; if (tm > wMid) wMid = tm; const tl = t * lowMax * 0.50; if (tl > wLow) wLow = tl; }
       if (mb > 0.02) { const t = mb * wBrow; if (t > wHi) wHi = t; const tm = t * 0.88; if (tm > wMid) wMid = tm; const tl = t * lowMax * 0.65; if (tl > wLow) wLow = tl; }
       if (ms > 0.02) { const t = ms * wLash; if (t > wHi) wHi = t; const tm = t * 0.94; if (tm > wMid) wMid = tm; const tl = t * lowMax * 0.88; if (tl > wLow) wLow = tl; }
       if (mi > 0.02) { const t = mi * wIris; if (t > wHi) wHi = t; const tm = t * 0.96; if (tm > wMid) wMid = tm; const tl = t * lowMax * 0.92; if (tl > wLow) wLow = tl; }
 
-      const mbd = mBeard[i];
       if (mbd > 0.1 && bg > 18) {
         const bKeep = mbd * beardProt * clamp((bg - 16) / 36, 0, 0.82);
         wHi *= (1 - bKeep * 0.75);
@@ -584,7 +609,7 @@
         wLow *= (1 - bKeep * 0.90);
       }
 
-      const mp = mPupilCore[i];
+      const mp = mPupilCore[i] * INV255;
       if (mp > 0.15) {
         const pc = mp * (1 - wCatch * 0.4);
         wLow *= (1 - pc * 0.82);
@@ -592,7 +617,7 @@
       }
 
       // P0-4 eyeglass lens/frame fake mottling guard: damp mid/low & prevent dark pseudo-pore blotches behind lenses!
-      const mgl = mGlasses ? mGlasses[i] : 0;
+      const mgl = mGlasses ? (mGlasses[i] * INV255) : 0;
       if (mgl > 0.05) {
         wHi *= (1.0 - mgl * 0.85);
         wMid *= (1.0 - mgl * 0.94);
@@ -610,28 +635,30 @@
       wMid = clamp(wMid * scaleAll, 0, 0.96);
       wLow = clamp(wLow * scaleAll, 0, lowMax);
 
+      const bHiV = bHi[i] * 0.5, gHiV = gHi[i] * 0.5;
+      const bMidV = bMid[i] * 0.5, gMidV = gMid[i] * 0.5;
       let oY = (bS2[i] * (1 - wLow) + gS2[i] * wLow)
-        + (bMid[i] * (1 - wMid) + gMid[i] * wMid)
-        + (bHi[i] * (1 - wHi) + gHi[i] * wHi);
+        + (bMidV * (1 - wMid) + gMidV * wMid)
+        + (bHiV * (1 - wHi) + gHiV * wHi);
       if (mgl > 0.20) {
         oY = clamp(oY, bY[i] - 4.5, bY[i] + 6.5);
       }
 
-      const mc = mCatch[i];
+      const mc = mCatch[i] * INV255;
       if (cBoost > 0) {
         const detBoostMask = clamp(Math.max(mi * wIris, ms * wLash, mb * wBrow * 0.65, mc * wCatch), 0, 1) * scaleAll;
         if (detBoostMask > 0.02) {
           oY += (oY - bS1[i]) * (cBoost * 0.9 * detBoostMask);
         }
       }
-      if (mc > 0.1 && wCatch > 0.05 && bHi[i] > 0) {
-        oY += bHi[i] * (0.35 * wCatch * mc * ov);
+      if (mc > 0.1 && wCatch > 0.05 && bHiV > 0) {
+        oY += bHiV * (0.35 * wCatch * mc * ov);
       }
 
       let wChr = clamp(Math.max(ml * 0.16, sk * skinSmooth * 0.25) * scaleAll, 0, chrMax);
       if (mgl > 0.05) wChr *= (1.0 - mgl * 0.90);
-      const oCb = bCb[i] + dCbClamped[i] * wChr;
-      const oCr = bCr[i] + dCrClamped[i] * wChr;
+      const oCb = (bCb[i] - 128) + (dCbQ[i] * 0.125) * wChr;
+      const oCr = (bCr[i] - 128) + (dCrQ[i] * 0.125) * wChr;
 
       const z = i * 4;
       const r = oY + 1.402 * oCr;
@@ -685,10 +712,94 @@
     return fuseSingleCache(cc, profileKey, overrides);
   }
 
+  // --- Off-Main-Thread Worker Bridge for prepareFaceCacheAsync (Phase A) ---
+  let _fusionWorker = null;
+  let _fusionWorkerSeq = 0;
+  const _fusionPending = new Map();
+  let _workerFailed = false;
+
+  function _getFusionWorker() {
+    if (_workerFailed || typeof Worker !== 'function') return null;
+    if (typeof location !== 'undefined' && location.protocol === 'file:') return null;
+    if (_fusionWorker) return _fusionWorker;
+    try {
+      const w = new Worker('./engine/fusion-worker.js');
+      w.onmessage = ev => {
+        const msg = ev.data || {};
+        const p = _fusionPending.get(msg.id);
+        if (!p) return;
+        _fusionPending.delete(msg.id);
+        if (msg.ok) p.resolve(msg);
+        else p.reject(new Error(msg.error || 'Fusion worker error'));
+      };
+      w.onerror = () => {
+        _workerFailed = true;
+        for (const [, p] of _fusionPending) p.reject(new Error('Fusion worker crashed'));
+        _fusionPending.clear();
+        try { w.terminate(); } catch {}
+        _fusionWorker = null;
+      };
+      _fusionWorker = w;
+      return w;
+    } catch {
+      _workerFailed = true;
+      return null;
+    }
+  }
+
+  async function prepareFaceCacheAsync(baseRGBA, genRGBA, size, kps5Orig, previewSizeOverride) {
+    const sz = size || 512;
+    const reqPv = previewSizeOverride && previewSizeOverride >= 128 ? Math.round(previewSizeOverride) : 256;
+    const w = _getFusionWorker();
+    if (!w) {
+      return prepareFaceCache(baseRGBA, genRGBA, sz, kps5Orig, reqPv);
+    }
+    const baseCopy = new Uint8ClampedArray(baseRGBA);
+    const genCopy = new Uint8ClampedArray(genRGBA);
+    const id = ++_fusionWorkerSeq;
+    const needStaticSizes = [];
+    if (!_staticMaskCache.has(sz)) needStaticSizes.push(sz);
+    if (reqPv < sz && !_staticMaskCache.has(reqPv)) needStaticSizes.push(reqPv);
+    try {
+      const res = await new Promise((resolve, reject) => {
+        _fusionPending.set(id, { resolve, reject });
+        w.postMessage({
+          id,
+          type: 'prepare',
+          size: sz,
+          previewSize: reqPv,
+          kps5Orig: kps5Orig || null,
+          returnBuffers: true,
+          needStaticSizes,
+          baseBuf: baseCopy.buffer,
+          genBuf: genCopy.buffer
+        }, [baseCopy.buffer, genCopy.buffer]);
+      });
+      if (res.staticMasks) {
+        for (const k of Object.keys(res.staticMasks)) {
+          const sk = +k;
+          if (sk > 0 && !_staticMaskCache.has(sk)) {
+            if (_staticMaskCache.size >= 4) _staticMaskCache.delete(_staticMaskCache.keys().next().value);
+            _staticMaskCache.set(sk, res.staticMasks[k]);
+          }
+        }
+      }
+      if (res.cache.full) Object.assign(res.cache.full, _staticMaskCache.get(res.cache.full.size) || getStaticMasks(res.cache.full.size));
+      if (res.cache.preview && res.cache.preview !== res.cache.full) {
+        Object.assign(res.cache.preview, _staticMaskCache.get(res.cache.preview.size) || getStaticMasks(res.cache.preview.size));
+      }
+      res.cache.fromWorker = true;
+      return res.cache;
+    } catch {
+      return prepareFaceCache(baseRGBA, genRGBA, sz, kps5Orig, reqPv);
+    }
+  }
+
   AW.PortraitHdFusion = {
     PROFILES,
     estimateYawRatio,
     prepareFaceCache,
+    prepareFaceCacheAsync,
     fuseFromCache,
     disposeFaceCache,
     fuseAnatomical

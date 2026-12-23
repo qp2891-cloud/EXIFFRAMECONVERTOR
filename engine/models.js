@@ -31,27 +31,6 @@
       defaultBundled: true,
       desc: '초경량 2× 초해상도 + JPEG/압축/미세블러 복합 복원 (사전 축소 없이 원해상도 디테일 보존)'
     },
-    'dejpeg-realplksr': {
-      id: 'dejpeg-realplksr',
-      label: '1× DeJPG (RealPLKSR-OTF · Legacy)',
-      role: 'dejpeg',
-      scale: 1,
-      url: './ai-models/1x-dejpg-realplksr-fp16.onnx',
-      sizeMB: 14.20,
-      license: 'CC-BY-4.0 (weights) / Apache-2.0 (RealPLKSR code)',
-      author: 'Philip Hofmann (Helaman / Phips)',
-      commercialSafe: true,
-      attributionRequired: true,
-      inputRange: [0, 1],
-      dynamicHW: false,
-      fixedHW: 256,
-      alignTo: 16,
-      heavy: true,
-      defaultBundled: true,
-      autoRoute: false,
-      legacy: true,
-      desc: '레거시 1× DeJPG (v2 감사 -0.85 dB/헤일로 회귀 확인 — 자동 라우팅 비활성, 수동 선택 전용)'
-    },
     'realesr-general-x4v3': {
       id: 'realesr-general-x4v3',
       label: '4× Real-ESRGAN (general-x4v3)',

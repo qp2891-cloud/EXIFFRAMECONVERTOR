@@ -18,13 +18,20 @@
     return v < lo ? lo : v > hi ? hi : v;
   }
 
+  function _acqF32(n) {
+    return AW.BufferPool?.acquireFloat32 ? AW.BufferPool.acquireFloat32(n) : new Float32Array(n);
+  }
+  function _relF32(a) {
+    if (a && AW.BufferPool?.releaseTyped) AW.BufferPool.releaseTyped(a);
+  }
+
   /**
    * Fast O(N) separable box mean for guided filter low-frequency base.
    */
-  function boxMean(src, w, h, rad) {
+  function boxMean(src, w, h, rad, outBuf) {
     const n = w * h;
-    const tmp = new Float32Array(n);
-    const out = new Float32Array(n);
+    const tmp = _acqF32(n);
+    const out = (outBuf && outBuf.length === n) ? outBuf : _acqF32(n);
     const inv = 1 / (2 * rad + 1);
 
     for (let y = 0; y < h; y++) {
@@ -48,6 +55,7 @@
         sum += tmp[clamp(y + rad + 1, 0, h - 1) * w + x] - tmp[clamp(y - rad, 0, h - 1) * w + x];
       }
     }
+    _relF32(tmp);
     return out;
   }
 
@@ -57,24 +65,28 @@
    */
   function guidedLumaBase(Y, w, h, rad, eps) {
     const n = w * h;
-    const YY = new Float32Array(n);
+    const YY = _acqF32(n);
     for (let i = 0; i < n; i++) YY[i] = Y[i] * Y[i];
     const mI = boxMean(Y, w, h, rad);
     const mII = boxMean(YY, w, h, rad);
-    const A = new Float32Array(n);
-    const B = new Float32Array(n);
+    _relF32(YY);
+    const A = _acqF32(n);
+    const B = _acqF32(n);
     for (let i = 0; i < n; i++) {
       const varI = Math.max(0, mII[i] - mI[i] * mI[i]);
       const a = varI / (varI + eps);
       A[i] = a;
       B[i] = mI[i] * (1 - a);
     }
+    _relF32(mI); _relF32(mII);
     const mA = boxMean(A, w, h, rad);
     const mB = boxMean(B, w, h, rad);
-    const out = new Float32Array(n);
+    _relF32(A); _relF32(B);
+    const out = _acqF32(n);
     for (let i = 0; i < n; i++) {
       out[i] = mA[i] * Y[i] + mB[i];
     }
+    _relF32(mA); _relF32(mB);
     return out;
   }
 
@@ -271,7 +283,9 @@
 
     const faces = PM ? PM.buildFacesGeometry(landmarks, w, h, 4) : [];
     const n = w * h;
-    const Y = new Float32Array(n);
+    const Y = _acqF32(n);
+    let skinLowY = null;
+    try {
     for (let i = 0, z = 0; i < n; i++, z += 4) {
       Y[i] = 0.299 * rgba[z] + 0.587 * rgba[z + 1] + 0.114 * rgba[z + 2];
     }
@@ -284,7 +298,6 @@
     if (w <= 2 * pad || h <= 2 * pad) return;
 
     // Optional HLF skin low-frequency base (computed only when skin protection is active)
-    let skinLowY = null;
     if (skinProt > 0.05 && mc) {
       const hlfRad = clamp(Math.round(minDim / 190), 3, 12);
       skinLowY = guidedLumaBase(Y, w, h, hlfRad, 0.0022 * 255 * 255);
@@ -506,6 +519,10 @@
           }
         }
       }
+    }
+    } finally {
+      _relF32(Y);
+      if (skinLowY) _relF32(skinLowY);
     }
   }
 

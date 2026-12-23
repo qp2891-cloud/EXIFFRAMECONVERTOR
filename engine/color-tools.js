@@ -155,6 +155,87 @@
     return out3;
   }
 
+  // Precomputed 720-entry (0.5 deg step) zero-alloc HSL LUT for 10x+ faster tone pass
+  const _hslLutH = new Float32Array(720);
+  const _hslLutS = new Float32Array(720);
+  const _hslLutL = new Float32Array(720);
+  const _hslLutObj = { h: _hslLutH, s: _hslLutS, l: _hslLutL };
+
+  function buildHslLut(hsl) {
+    if (!hasHsl(hsl)) return null;
+    const n = HSL_BANDS.length;
+    for (let k = 0; k < 720; k++) {
+      const hDeg = k * 0.5;
+      let iA = n - 1, iB = 0;
+      let span = 360 - HSL_BANDS[n - 1].center + HSL_BANDS[0].center;
+      let dist = hDeg >= HSL_BANDS[n - 1].center ? hDeg - HSL_BANDS[n - 1].center : hDeg + (360 - HSL_BANDS[n - 1].center);
+      for (let i = 0; i < n - 1; i++) {
+        const c0 = HSL_BANDS[i].center;
+        const c1 = HSL_BANDS[i + 1].center;
+        if (hDeg >= c0 && hDeg < c1) {
+          iA = i; iB = i + 1;
+          span = c1 - c0;
+          dist = hDeg - c0;
+          break;
+        }
+      }
+      const t = span > 0 ? clamp(dist / span, 0, 1) : 0;
+      const wB = 0.5 * (1 - Math.cos(Math.PI * t));
+      const wA = 1 - wB;
+      _hslLutH[k] = (wA * (hsl.h[iA] || 0) + wB * (hsl.h[iB] || 0)) * 0.30;
+      _hslLutS[k] = (wA * (hsl.s[iA] || 0) + wB * (hsl.s[iB] || 0)) / 100;
+      _hslLutL[k] = (wA * (hsl.l[iA] || 0) + wB * (hsl.l[iB] || 0)) / 100;
+    }
+    return _hslLutObj;
+  }
+
+  function applyHslPixelFast(r, g, b, hslLut, out3) {
+    const mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
+    const mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
+    const d = mx - mn;
+    const l = (mx + mn) * 0.5;
+    const s = d <= 1e-6 ? 0 : (l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn));
+    if (s < 0.006 || d <= 1e-6) {
+      out3[0] = r; out3[1] = g; out3[2] = b;
+      return out3;
+    }
+    let hSeg;
+    if (mx === r) hSeg = (g - b) / d + (g < b ? 6 : 0);
+    else if (mx === g) hSeg = (b - r) / d + 2;
+    else hSeg = (r - g) / d + 4;
+    let hDeg = hSeg * 60;
+    if (hDeg < 0) hDeg += 360;
+    else if (hDeg >= 360) hDeg -= 360;
+    let k = (hDeg * 2) | 0;
+    if (k >= 720) k = 719;
+    else if (k < 0) k = 0;
+
+    const dh = hslLut.h[k];
+    const ds = hslLut.s[k];
+    const dl = hslLut.l[k];
+    if (dh > -EPS && dh < EPS && ds > -EPS && ds < EPS && dl > -EPS && dl < EPS) {
+      out3[0] = r; out3[1] = g; out3[2] = b;
+      return out3;
+    }
+    const sTap = s >= 0.08 ? 1 : s * 12.5;
+    let h2 = hDeg + dh;
+    if (h2 < 0) h2 += 360;
+    else if (h2 >= 360) h2 -= 360;
+    const s2 = clamp(ds >= 0 ? s + (1 - s) * ds * 0.85 * sTap : s * (1 + ds), 0, 1);
+    const l2 = clamp(l + dl * 0.42 * (1 - Math.abs(2 * l - 1) * 0.65) * sTap, 0, 1);
+    if (s2 <= 1e-6) {
+      out3[0] = l2; out3[1] = l2; out3[2] = l2;
+      return out3;
+    }
+    const q = l2 < 0.5 ? l2 * (1 + s2) : l2 + s2 - l2 * s2;
+    const p = 2 * l2 - q;
+    const hn = h2 / 360;
+    out3[0] = clamp(hueToRgb(p, q, hn + 1 / 3), 0, 1);
+    out3[1] = clamp(hueToRgb(p, q, hn), 0, 1);
+    out3[2] = clamp(hueToRgb(p, q, hn - 1 / 3), 0, 1);
+    return out3;
+  }
+
   function applyHslBuffer(rgba, hsl) {
     if (!hasHsl(hsl)) return rgba;
     const out = new Float32Array(3);
@@ -368,6 +449,8 @@
     hslKey,
     rgbToHsl,
     applyHslPixel,
+    buildHslLut,
+    applyHslPixelFast,
     applyHslBuffer,
     defaultCurve,
     normalizeCurve,

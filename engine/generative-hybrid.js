@@ -330,7 +330,9 @@
       }
 
       const cvKey = usePreview ? 'previewCanvas' : 'patchCanvas';
-      const fCv = (f[cvKey] && f[cvKey].width === patchSz) ? f[cvKey] : document.createElement('canvas');
+      const fCv = (f[cvKey] && f[cvKey].width === patchSz)
+        ? f[cvKey]
+        : (AW.BufferPool?.acquireCanvas ? AW.BufferPool.acquireCanvas(patchSz, patchSz) : document.createElement('canvas'));
       if (fCv.width !== patchSz || fCv.height !== patchSz) { fCv.width = patchSz; fCv.height = patchSz; }
       fCv.getContext('2d').putImageData(new ImageData(fusedRGBA, patchSz, patchSz), 0, 0);
       f[cvKey] = fCv;
@@ -451,10 +453,21 @@
         }
       }
 
+      // Pre-prepare quantized fusion cache OFF the main thread via fusion-worker.js when available!
+      const PHF = AW.PortraitHdFusion;
+      let fusionCache = null;
+      if (PHF && typeof PHF.prepareFaceCacheAsync === 'function') {
+        const pvSz = o.previewSizeOverride || AW.AdaptivePerf?.getPolicy?.()?.genDragPreviewPx || 256;
+        try {
+          fusionCache = await PHF.prepareFaceCacheAsync(baseForFusion, genRes.rgba, outSz, kps, pvSz);
+        } catch {}
+      }
+
       rawFaces.push({
         kps5: kps,
         Minv,
         outSize: outSz,
+        fusionCache,
         baseRGBA: baseForFusion,
         genRGBA: genRes.rgba,
         baseRGBA512: base512RGBA,

@@ -44,7 +44,8 @@ class QuietHandler(http.server.SimpleHTTPRequestHandler):
 
 def start_server():
     handler = functools.partial(QuietHandler, directory=str(ROOT))
-    httpd = socketserver.TCPServer(("127.0.0.1", 0), handler)
+    httpd = socketserver.ThreadingTCPServer(("127.0.0.1", 0), handler)
+    httpd.daemon_threads = True
     port = httpd.server_address[1]
     t = threading.Thread(target=httpd.serve_forever, daemon=True)
     t.start()
@@ -202,7 +203,11 @@ def run():
             fold_ls = page.evaluate("() => localStorage.getItem('aw_hist_fold_v1')")
             page.reload(wait_until="domcontentloaded")
             page.wait_for_selector("#gHistBlock", timeout=15000)
-            page.wait_for_timeout(250)
+            page.wait_for_timeout(300)
+            # Dismiss 2-layer autosave restore dialog if present after reload
+            if page.locator("#sessRestoreDrop").is_visible():
+                page.locator("#sessRestoreDrop").click()
+                page.wait_for_timeout(150)
             reloaded_folded = page.evaluate("() => document.getElementById('gHistBlock')?.classList.contains('is-fold')")
             # Re-open histogram & verify jumpBar doesn't slide under #gHistBlock
             page.locator("#gHistFoldBtn").click()
