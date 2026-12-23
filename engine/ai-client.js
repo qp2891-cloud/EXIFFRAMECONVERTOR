@@ -12,7 +12,12 @@
   let _worker = null;
   let _workerFailed = false;
   let _seq = 0;
+  let _selfHealHandler = null;
   const _jobs = new Map();
+
+  function setSelfHealHandler(fn) {
+    _selfHealHandler = typeof fn === 'function' ? fn : null;
+  }
 
   function canUseWorker() {
     if (_workerFailed) return false;
@@ -36,6 +41,30 @@
         }
         if (msg.type === 'idleReleased') {
           AW.AdaptivePerf?.recordRuntimeEvent?.({ type: 'idle_release', detail: `Released ${msg.count || 0} idle session(s)` });
+          return;
+        }
+        if (msg.type === 'modelSelfHeal') {
+          try {
+            root.__AW_LAST_MODEL_SELF_HEAL__ = {
+              source: 'worker',
+              url: msg.url || '',
+              retryUrl: msg.retryUrl || '',
+              reason: msg.reason || '',
+              message: msg.message || '모델 캐시를 정리하고 다시 받는 중…',
+              at: Date.now()
+            };
+          } catch {}
+          try {
+            if (_selfHealHandler) {
+              _selfHealHandler(msg);
+            } else if (typeof root.say === 'function') {
+              root.say(msg.message || '모델 캐시를 정리하고 다시 받는 중…', 3200);
+            }
+          } catch {}
+          const healJob = _jobs.get(msg.jobId);
+          if (healJob?.onProgress) {
+            healJob.onProgress({ type: 'progress', jobId: msg.jobId, stage: 'self-heal', text: msg.message || '모델 캐시를 정리하고 다시 받는 중…', pct: 0 });
+          }
           return;
         }
         const job = _jobs.get(msg.jobId);
@@ -276,6 +305,7 @@
 
   AW.AiClient = {
     canUseWorker,
+    setSelfHealHandler,
     runTiled,
     runInpaint,
     runVector,

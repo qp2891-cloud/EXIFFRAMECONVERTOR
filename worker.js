@@ -44,6 +44,25 @@ function normalizeModelKey(rawPath) {
   return decoded;
 }
 
+const MODEL_IMMUTABLE_CACHE_CONTROL = 'public, max-age=31536000, immutable';
+const NO_STORE_CACHE_CONTROL = 'no-store, no-cache, max-age=0';
+const APP_SHELL_NO_STORE_CC = 'no-cache, no-store, must-revalidate';
+
+function applyNoStoreHeaders(headers, ccValue = NO_STORE_CACHE_CONTROL) {
+  headers.set('Cache-Control', ccValue);
+  headers.set('CDN-Cache-Control', 'no-store');
+  headers.set('Pragma', 'no-cache');
+  headers.set('Expires', '0');
+}
+
+function errorModelResponse(message, status, baseHeaders = null) {
+  const headers = baseHeaders ? new Headers(baseHeaders) : new Headers();
+  applyModelCorsHeaders(headers);
+  applyNoStoreHeaders(headers);
+  headers.set('Content-Type', 'text/plain; charset=utf-8');
+  return new Response(message, { status, headers });
+}
+
 function applyModelCorsHeaders(headers) {
   headers.set('Access-Control-Allow-Origin', '*');
   headers.set('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
@@ -96,10 +115,10 @@ async function serveR2Model(request, env, key) {
   }
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     headers.set('Allow', 'GET, HEAD, OPTIONS');
-    return new Response('Method Not Allowed', { status: 405, headers });
+    return errorModelResponse('Method Not Allowed', 405, headers);
   }
   if (!env.MODELS) {
-    return new Response('R2 binding MODELS not configured', { status: 503, headers });
+    return errorModelResponse('R2 binding MODELS not configured', 503, headers);
   }
 
   const rangeHeader = request.method === 'GET' ? request.headers.get('Range') : null;
@@ -109,33 +128,37 @@ async function serveR2Model(request, env, key) {
   let totalSize = null;
   let parsedRange = null;
 
-  if (rangeHeader) {
-    const headObj = await env.MODELS.head(key);
-    if (!headObj) {
-      return new Response('Model object not found in R2', { status: 404, headers });
+  try {
+    if (rangeHeader) {
+      const headObj = await env.MODELS.head(key);
+      if (!headObj) {
+        return errorModelResponse('Model object not found in R2', 404, headers);
+      }
+      totalSize = headObj.size;
+      parsedRange = parseSingleByteRange(rangeHeader, totalSize);
+      if (parsedRange?.invalid || parsedRange?.unsatisfiable) {
+        headers.set('Content-Range', `bytes */${totalSize}`);
+        headers.set('Accept-Ranges', 'bytes');
+        return errorModelResponse('Range Not Satisfiable', 416, headers);
+      }
+      obj = await env.MODELS.get(key, {
+        range: { offset: parsedRange.start, length: parsedRange.length }
+      });
+    } else {
+      obj = request.method === 'HEAD' ? await env.MODELS.head(key) : await env.MODELS.get(key);
+      if (obj) totalSize = obj.size;
     }
-    totalSize = headObj.size;
-    parsedRange = parseSingleByteRange(rangeHeader, totalSize);
-    if (parsedRange?.invalid || parsedRange?.unsatisfiable) {
-      headers.set('Content-Range', `bytes */${totalSize}`);
-      headers.set('Accept-Ranges', 'bytes');
-      return new Response('Range Not Satisfiable', { status: 416, headers });
-    }
-    obj = await env.MODELS.get(key, {
-      range: { offset: parsedRange.start, length: parsedRange.length }
-    });
-  } else {
-    obj = request.method === 'HEAD' ? await env.MODELS.head(key) : await env.MODELS.get(key);
-    if (obj) totalSize = obj.size;
+  } catch {
+    return errorModelResponse('R2 model storage error', 502, headers);
   }
 
   if (!obj) {
-    return new Response('Model object not found in R2', { status: 404, headers });
+    return errorModelResponse('Model object not found in R2', 404, headers);
   }
 
   const etag = obj.httpEtag || (obj.etag ? `"${obj.etag}"` : null);
   headers.set('Accept-Ranges', 'bytes');
-  headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+  headers.set('Cache-Control', MODEL_IMMUTABLE_CACHE_CONTROL);
   headers.set('X-Content-Type-Options', 'nosniff');
   if (etag) headers.set('ETag', etag);
 
@@ -168,9 +191,7 @@ export default {
     if (url.pathname.startsWith('/r2-models/')) {
       const name = normalizeModelKey(url.pathname.slice('/r2-models/'.length));
       if (!name || !ALLOWED_R2_MODELS.has(name)) {
-        const headers = new Headers();
-        applyModelCorsHeaders(headers);
-        return new Response('Model not found', { status: 404, headers });
+        return errorModelResponse('Model not found', 404);
       }
       return serveR2Model(request, env, name);
     }
@@ -178,7 +199,10 @@ export default {
     // 1b. R2 proxy for optional large ONNX models under /ai-models/ (e.g. optional/restoreformer_pp_int8w.onnx)
     if (url.pathname.startsWith('/ai-models/')) {
       const rel = normalizeModelKey(url.pathname.slice('/ai-models/'.length));
-      if (rel && ALLOWED_AI_R2_MODELS.has(rel)) {
+      if (!rel) {
+        return errorModelResponse('Forbidden model path', 403);
+      }
+      if (ALLOWED_AI_R2_MODELS.has(rel)) {
         return serveR2Model(request, env, rel);
       }
     }
@@ -304,22 +328,78 @@ export default {
       });
     }
 
+    // 3b. Version check endpoint (/api/version alias for /version.json, always no-store)
+    if (url.pathname === '/api/version' && (request.method === 'GET' || request.method === 'HEAD')) {
+      if (env.ASSETS) {
+        try {
+          const verUrl = new URL('/version.json', url.origin);
+          const vResp = await env.ASSETS.fetch(new Request(verUrl.href, { method: request.method }));
+          const vHeaders = new Headers(vResp.headers);
+          applyNoStoreHeaders(vHeaders, APP_SHELL_NO_STORE_CC);
+          if (!vHeaders.get('Content-Type')) vHeaders.set('Content-Type', 'application/json; charset=utf-8');
+          return new Response(request.method === 'HEAD' ? null : vResp.body, {
+            status: vResp.status,
+            statusText: vResp.statusText,
+            headers: vHeaders
+          });
+        } catch {
+          const errH = new Headers({ 'Content-Type': 'application/json; charset=utf-8' });
+          applyNoStoreHeaders(errH, APP_SHELL_NO_STORE_CC);
+          return new Response(JSON.stringify({ error: 'version_unavailable' }), { status: 502, headers: errH });
+        }
+      }
+      const nfH = new Headers({ 'Content-Type': 'application/json; charset=utf-8' });
+      applyNoStoreHeaders(nfH, APP_SHELL_NO_STORE_CC);
+      return new Response(JSON.stringify({ error: 'not_found' }), { status: 404, headers: nfH });
+    }
+
     // 4. Serve static HTML & built-in AI models from Workers Static Assets
     if (env.ASSETS) {
-      const resp = await env.ASSETS.fetch(request);
+      let resp;
+      try {
+        resp = await env.ASSETS.fetch(request);
+      } catch {
+        const errHeaders = new Headers();
+        if (url.pathname.startsWith('/ai-models/') || url.pathname.startsWith('/r2-models/')) {
+          applyModelCorsHeaders(errHeaders);
+        }
+        applyNoStoreHeaders(errHeaders);
+        return new Response('Asset fetch error', { status: 502, headers: errHeaders });
+      }
       const headers = new Headers(resp.headers);
       // Enable crossOriginIsolated (SharedArrayBuffer) for WASM SIMD multi-threading
       // 'credentialless' allows MediaPipe/CDN assets to load without CORP headers.
       headers.set('Cross-Origin-Opener-Policy', 'same-origin');
       headers.set('Cross-Origin-Embedder-Policy', 'credentialless');
       const ct = (resp.headers.get('Content-Type') || '').toLowerCase();
-      if (url.pathname === '/' || url.pathname.endsWith('.html') || ct.includes('text/html')) {
-        headers.set('Cache-Control', 'no-cache, no-store, must-revalidate');
-        headers.set('Pragma', 'no-cache');
-      }
-      if (url.pathname.startsWith('/ai-models/') || url.pathname.startsWith('/engine/')) {
+      const isModelPath = url.pathname.startsWith('/ai-models/') || url.pathname.startsWith('/r2-models/') || url.pathname.startsWith('/models/');
+      const isAppShellPath = (
+        url.pathname === '/' ||
+        url.pathname === '/index.html' ||
+        url.pathname.endsWith('.html') ||
+        url.pathname === '/sw.js' ||
+        url.pathname === '/version.json' ||
+        url.pathname === '/api/version'
+      );
+      if (resp.status >= 400) {
+        // Never allow browser or edge caches to cache 403/404/5xx error responses
+        if (isModelPath) applyModelCorsHeaders(headers);
+        applyNoStoreHeaders(headers);
+      } else if (isAppShellPath || ct.includes('text/html')) {
+        applyNoStoreHeaders(headers, APP_SHELL_NO_STORE_CC);
+        if (isModelPath) headers.set('Cross-Origin-Resource-Policy', 'same-origin');
+      } else if (url.pathname.startsWith('/ai-models/')) {
         headers.set('Cross-Origin-Resource-Policy', 'same-origin');
-        if (url.pathname.startsWith('/engine/')) {
+        if (resp.status === 200 || resp.status === 206) {
+          headers.set('Cache-Control', MODEL_IMMUTABLE_CACHE_CONTROL);
+        } else {
+          applyNoStoreHeaders(headers);
+        }
+      } else if (url.pathname.startsWith('/engine/')) {
+        headers.set('Cross-Origin-Resource-Policy', 'same-origin');
+        if ((url.searchParams.has('v') || url.searchParams.has('h')) && (resp.status === 200 || resp.status === 206)) {
+          headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+        } else {
           headers.set('Cache-Control', 'no-cache, must-revalidate');
         }
       }
@@ -329,6 +409,8 @@ export default {
         headers
       });
     }
-    return new Response('Not found', { status: 404 });
+    const notFoundHeaders = new Headers();
+    applyNoStoreHeaders(notFoundHeaders);
+    return new Response('Not found', { status: 404, headers: notFoundHeaders });
   }
 };

@@ -12,6 +12,8 @@
 
 const AW_CACHE_NAME = 'aw-onnx-models-v2';
 const AW_CACHE_NAMES = [AW_CACHE_NAME, 'aw-onnx-models-v1'];
+const AW_SELF_HEAL_TOAST = '모델 캐시를 정리하고 다시 받는 중…';
+const AW_MODEL_IDB_RE = /onnx|model[-_]?cache|ai[-_]?model/i;
 const WORKERS_LIMIT_BYTES = 25 * 1024 * 1024;
 const CDN_ORT_JS = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.21.0/dist/ort.webgpu.min.js';
 const CDN_ORT_WASM = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.21.0/dist/';
@@ -116,88 +118,301 @@ async function loadOrt(baseHref) {
   }
 }
 
-async function fetchCachedBytes(url, onProgress) {
+function stripRetryParam(rawUrl) {
+  try {
+    const u = new URL(rawUrl, self.location.href);
+    u.searchParams.delete('retry');
+    return u.href;
+  } catch {
+    return String(rawUrl || '');
+  }
+}
+
+function buildRetryUrl(rawUrl, ts = Date.now()) {
+  try {
+    const u = new URL(rawUrl, self.location.href);
+    u.searchParams.set('retry', String(ts));
+    return u.href;
+  } catch {
+    const s = String(rawUrl || '');
+    return s + (s.includes('?') ? '&' : '?') + 'retry=' + ts;
+  }
+}
+
+function looksLikeHtmlBytes(u8) {
+  if (!u8 || u8.byteLength < 5) return false;
+  let head = '';
+  const n = Math.min(32, u8.byteLength);
+  for (let i = 0; i < n; i++) head += String.fromCharCode(u8[i]);
+  return /^\s*(?:<!doctype\s+html|<html\b|<head\b|<body\b)/i.test(head);
+}
+
+async function evictModelFromIndexedDB(cleanUrl, rawUrl, targetPath) {
+  let deleted = 0;
+  if (typeof indexedDB === 'undefined') return deleted;
+  try {
+    const dbs = typeof indexedDB.databases === 'function' ? await indexedDB.databases() : [];
+    const targets = (dbs || []).filter(d => d && d.name && AW_MODEL_IDB_RE.test(d.name));
+    for (const info of targets) {
+      await new Promise(resolve => {
+        let settled = false;
+        const done = () => { if (!settled) { settled = true; resolve(); } };
+        const timer = setTimeout(done, 1200);
+        try {
+          const req = indexedDB.open(info.name);
+          req.onupgradeneeded = () => {
+            try { req.transaction?.abort(); } catch {}
+          };
+          req.onerror = () => { clearTimeout(timer); done(); };
+          req.onsuccess = () => {
+            const db = req.result;
+            try {
+              const storeNames = Array.from(db.objectStoreNames || []);
+              if (!storeNames.length) { db.close(); clearTimeout(timer); done(); return; }
+              const tx = db.transaction(storeNames, 'readwrite');
+              for (const sName of storeNames) {
+                const st = tx.objectStore(sName);
+                try { st.delete(cleanUrl); } catch {}
+                if (rawUrl && rawUrl !== cleanUrl) { try { st.delete(rawUrl); } catch {} }
+                try {
+                  const curReq = st.openCursor();
+                  curReq.onsuccess = () => {
+                    const cur = curReq.result;
+                    if (!cur) return;
+                    const k = typeof cur.key === 'string' ? cur.key : '';
+                    const vUrl = (cur.value && typeof cur.value === 'object' && typeof cur.value.url === 'string') ? cur.value.url : '';
+                    if ((k && (k === cleanUrl || k === rawUrl || (targetPath && k.includes(targetPath)))) ||
+                        (vUrl && (vUrl === cleanUrl || vUrl === rawUrl || (targetPath && vUrl.includes(targetPath))))) {
+                      try { cur.delete(); deleted++; } catch {}
+                    }
+                    cur.continue();
+                  };
+                } catch {}
+              }
+              tx.oncomplete = tx.onerror = tx.onabort = () => {
+                try { db.close(); } catch {}
+                clearTimeout(timer);
+                done();
+              };
+            } catch {
+              try { db.close(); } catch {}
+              clearTimeout(timer);
+              done();
+            }
+          };
+        } catch {
+          clearTimeout(timer);
+          done();
+        }
+      });
+    }
+  } catch {}
+  return deleted;
+}
+
+async function evictModelCache(rawUrl) {
+  const cleanUrl = stripRetryParam(rawUrl);
+  let targetPath = '';
+  try { targetPath = new URL(cleanUrl, self.location.href).pathname; } catch {}
+  let cacheDeleted = 0;
   try {
     if ('caches' in self) {
-      for (const cName of AW_CACHE_NAMES) {
-        const c = await caches.open(cName);
-        const hit = await c.match(url);
-        if (hit) {
-          const buf = new Uint8Array(await hit.arrayBuffer());
-          if (buf.byteLength > 50000) return buf;
-        }
+      const existing = await caches.keys().catch(() => []);
+      const names = new Set([...AW_CACHE_NAMES, ...existing.filter(n => /aw|onnx|r2|model|ai/i.test(n))]);
+      for (const cName of names) {
+        try {
+          const c = await caches.open(cName);
+          if (await c.delete(cleanUrl)) cacheDeleted++;
+          if (rawUrl && rawUrl !== cleanUrl && await c.delete(rawUrl)) cacheDeleted++;
+          if (targetPath) {
+            const ks = await c.keys();
+            for (const req of ks) {
+              try {
+                if (new URL(req.url).pathname === targetPath) {
+                  if (await c.delete(req)) cacheDeleted++;
+                }
+              } catch {}
+            }
+          }
+        } catch {}
       }
     }
   } catch {}
-
-  let res;
-  try {
-    res = await fetch(url, { cache: 'force-cache' });
-  } catch (netErr) {
-    throw new Error('[모델 다운로드] 네트워크 오류 (' + url + '): ' + (netErr?.message || String(netErr)));
-  }
-  if (!res.ok) throw new Error('[모델 다운로드] 실패 (HTTP ' + res.status + '): ' + url);
-  const ct = (res.headers.get('content-type') || '').toLowerCase();
-  if (ct.includes('text/html')) throw new Error('[모델 다운로드] 모델 파일 대신 HTML 응답: ' + url);
-
-  const total = parseInt(res.headers.get('content-length') || '0', 10) || 0;
-  let bytes;
-  if (res.body && typeof res.body.getReader === 'function' && total > 0) {
-    const reader = res.body.getReader();
-    const chunks = [];
-    let got = 0, lastPct = -1;
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      chunks.push(value);
-      got += value.byteLength;
-      const pct = Math.min(99, Math.round((got * 100) / total));
-      if (pct !== lastPct) { lastPct = pct; onProgress?.(pct); }
-    }
-    bytes = new Uint8Array(got);
-    let off = 0;
-    for (const ch of chunks) { bytes.set(ch, off); off += ch.byteLength; }
-  } else {
-    bytes = new Uint8Array(await res.arrayBuffer());
-  }
-
-  if (bytes.byteLength < 50000) throw new Error('손상되었거나 비어 있는 모델 파일');
-  try {
-    if ('caches' in self) {
-      const c = await caches.open(AW_CACHE_NAME);
-      await c.put(url, new Response(bytes, { headers: { 'Content-Type': 'application/octet-stream' } }));
-    }
-  } catch {}
-  return bytes;
+  const idbDeleted = await evictModelFromIndexedDB(cleanUrl, rawUrl, targetPath);
+  return { cleanUrl, cacheDeleted, idbDeleted };
 }
 
-async function fetchModelBytes(absUrl, jobId) {
-  if (/\.json(\?|$)/i.test(absUrl)) {
-    const res = await fetch(absUrl, { cache: 'force-cache' });
-    if (!res.ok) throw new Error('매니페스트 로드 실패 (HTTP ' + res.status + ')');
-    const mf = await res.json();
-    if (!mf || !Array.isArray(mf.parts) || !mf.parts.length) throw new Error('잘못된 매니페스트 형식');
-    const base = new URL(absUrl);
+function notifyWorkerSelfHeal(jobId, url, retryUrl, reason) {
+  try {
+    self.postMessage({
+      type: 'modelSelfHeal',
+      jobId: jobId || 0,
+      url,
+      retryUrl,
+      reason: String(reason || ''),
+      message: AW_SELF_HEAL_TOAST
+    });
+  } catch {}
+}
+
+async function fetchCachedBytes(url, onProgress, opts = {}) {
+  const minBytes = typeof opts.minBytes === 'number' ? opts.minBytes : 50000;
+  const bypassCache = !!opts.bypassCache;
+  const isRetry = !!opts.isRetry;
+  const allowRetry = opts.allowRetry !== false && !isRetry;
+  const jobId = opts.jobId || 0;
+  const cleanUrl = stripRetryParam(url);
+  let foundPoisonedCache = false;
+
+  if (!bypassCache && !isRetry) {
+    try {
+      if ('caches' in self) {
+        for (const cName of AW_CACHE_NAMES) {
+          const c = await caches.open(cName);
+          const hit = await c.match(cleanUrl);
+          if (hit) {
+            const buf = new Uint8Array(await hit.arrayBuffer());
+            if (buf.byteLength >= minBytes && !looksLikeHtmlBytes(buf)) {
+              return { bytes: buf, didRetry: false, fromCache: true, cleanUrl };
+            }
+            foundPoisonedCache = true;
+          }
+        }
+      }
+    } catch {
+      foundPoisonedCache = true;
+    }
+  }
+
+  if (foundPoisonedCache && allowRetry) {
+    await evictModelCache(cleanUrl);
+    const retryUrl = buildRetryUrl(cleanUrl);
+    notifyWorkerSelfHeal(jobId, cleanUrl, retryUrl, 'corrupt_cache');
+    return fetchCachedBytes(cleanUrl, onProgress, { ...opts, bypassCache: true, isRetry: true, allowRetry: false, _retryUrl: retryUrl });
+  }
+
+  const fetchUrl = isRetry ? (opts._retryUrl || buildRetryUrl(cleanUrl)) : cleanUrl;
+  const fetchCache = isRetry ? 'no-store' : 'default';
+
+  const attemptDownload = async () => {
+    let res;
+    try {
+      res = await fetch(fetchUrl, { cache: fetchCache });
+    } catch (netErr) {
+      throw new Error('[모델 다운로드] 네트워크 오류 (' + fetchUrl + '): ' + (netErr?.message || String(netErr)));
+    }
+    if (!res.ok) throw new Error('[모델 다운로드] 실패 (HTTP ' + res.status + '): ' + fetchUrl);
+    const ct = (res.headers.get('content-type') || '').toLowerCase();
+    if (ct.includes('text/html')) throw new Error('[모델 다운로드] 모델 파일 대신 HTML 응답: ' + fetchUrl);
+
+    const total = parseInt(res.headers.get('content-length') || '0', 10) || 0;
+    let bytes;
+    if (res.body && typeof res.body.getReader === 'function' && total > 0) {
+      const reader = res.body.getReader();
+      const chunks = [];
+      let got = 0, lastPct = -1;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+        got += value.byteLength;
+        const pct = Math.min(99, Math.round((got * 100) / total));
+        if (pct !== lastPct) { lastPct = pct; onProgress?.(pct); }
+      }
+      bytes = new Uint8Array(got);
+      let off = 0;
+      for (const ch of chunks) { bytes.set(ch, off); off += ch.byteLength; }
+    } else {
+      bytes = new Uint8Array(await res.arrayBuffer());
+    }
+
+    if (bytes.byteLength < minBytes || looksLikeHtmlBytes(bytes)) {
+      throw new Error('손상되었거나 비어 있는 모델 파일');
+    }
+    return bytes;
+  };
+
+  try {
+    const bytes = await attemptDownload();
+    try {
+      if ('caches' in self) {
+        const c = await caches.open(AW_CACHE_NAME);
+        await c.put(cleanUrl, new Response(bytes, { headers: { 'Content-Type': 'application/octet-stream' } }));
+      }
+    } catch {}
+    return { bytes, didRetry: isRetry, fromCache: false, cleanUrl };
+  } catch (err) {
+    if (allowRetry) {
+      await evictModelCache(cleanUrl);
+      const retryUrl = buildRetryUrl(cleanUrl);
+      notifyWorkerSelfHeal(jobId, cleanUrl, retryUrl, err?.message || 'fetch_failed');
+      return fetchCachedBytes(cleanUrl, onProgress, { ...opts, bypassCache: true, isRetry: true, allowRetry: false, _retryUrl: retryUrl });
+    }
+    await evictModelCache(cleanUrl);
+    throw err;
+  }
+}
+
+async function fetchModelBytes(absUrl, jobId, opts = {}) {
+  const cleanUrl = stripRetryParam(absUrl);
+  const forceRetry = !!opts.forceRetry;
+  if (/\.json(\?|$)/i.test(cleanUrl)) {
+    const loadManifestJson = async (isRetry, customRetryUrl) => {
+      const mfUrl = isRetry ? (customRetryUrl || buildRetryUrl(cleanUrl)) : cleanUrl;
+      const res = await fetch(mfUrl, { cache: isRetry ? 'no-store' : 'default' });
+      if (!res.ok) throw new Error('매니페스트 로드 실패 (HTTP ' + res.status + ')');
+      const ct = (res.headers.get('content-type') || '').toLowerCase();
+      if (ct.includes('text/html')) throw new Error('매니페스트 대신 HTML 응답');
+      const mf = await res.json();
+      if (!mf || !Array.isArray(mf.parts) || !mf.parts.length) throw new Error('잘못된 매니페스트 형식');
+      return mf;
+    };
+    let mf, anyRetry = forceRetry;
+    try {
+      mf = await loadManifestJson(forceRetry, null);
+    } catch (e) {
+      if (forceRetry) throw e;
+      await evictModelCache(cleanUrl);
+      const retryUrl = buildRetryUrl(cleanUrl);
+      notifyWorkerSelfHeal(jobId, cleanUrl, retryUrl, e?.message || 'manifest_failed');
+      mf = await loadManifestJson(true, retryUrl);
+      anyRetry = true;
+    }
+    const base = new URL(cleanUrl);
     const chunks = [];
+    const urls = [cleanUrl];
     let total = 0;
     for (let i = 0; i < mf.parts.length; i++) {
       self.postMessage({ type: 'progress', jobId, stage: 'download', text: '모델 수신 중 (' + (i + 1) + '/' + mf.parts.length + ')…', pct: Math.round((i / mf.parts.length) * 100) });
       const partUrl = new URL(mf.parts[i], base).href;
-      const b = await fetchCachedBytes(partUrl);
-      if (b.byteLength > WORKERS_LIMIT_BYTES) {
+      urls.push(partUrl);
+      const pr = await fetchCachedBytes(partUrl, null, {
+        jobId,
+        bypassCache: forceRetry,
+        isRetry: forceRetry,
+        allowRetry: !forceRetry
+      });
+      if (pr.didRetry) anyRetry = true;
+      if (pr.bytes.byteLength > WORKERS_LIMIT_BYTES) {
         self.postMessage({ type: 'log', level: 'warn', msg: 'Part > 25MiB limit: ' + mf.parts[i] });
       }
-      chunks.push(b);
-      total += b.byteLength;
+      chunks.push(pr.bytes);
+      total += pr.bytes.byteLength;
     }
     const merged = new Uint8Array(total);
     let off = 0;
     for (const ch of chunks) { merged.set(ch, off); off += ch.byteLength; }
-    return merged;
+    return { bytes: merged, didRetry: anyRetry, urls };
   }
-  return fetchCachedBytes(absUrl, pct => {
+  const r = await fetchCachedBytes(cleanUrl, pct => {
     self.postMessage({ type: 'progress', jobId, stage: 'download', text: '모델 다운로드 중… ' + pct + '%', pct });
+  }, {
+    jobId,
+    bypassCache: forceRetry,
+    isRetry: forceRetry,
+    allowRetry: !forceRetry
   });
+  return { bytes: r.bytes, didRetry: r.didRetry, urls: [r.cleanUrl] };
 }
 
 async function evictOldSessions(keepKey) {
@@ -225,48 +440,73 @@ async function ensureSession(modelKey, absUrl, baseHref, forceProvider, jobId, c
 
   await evictOldSessions(modelKey);
   const ort = await loadOrt(baseHref);
-  const bytes = customBytes ? new Uint8Array(customBytes) : await fetchModelBytes(absUrl, jobId);
-
   const providers = forceProvider ? [forceProvider] : (preferWasm ? ['wasm'] : (self.navigator?.gpu ? ['webgpu', 'wasm'] : ['wasm']));
-  let sess = null, usedProvider = '', lastErr = null;
-  for (const ep of providers) {
-    try {
-      self.postMessage({ type: 'progress', jobId, stage: 'init', text: ep.toUpperCase() + ' 세션 초기화 중…', pct: 0 });
-      sess = await ort.InferenceSession.create(bytes, {
-        executionProviders: [ep],
-        graphOptimizationLevel: 'all'
-      });
-      usedProvider = ep;
-      break;
-    } catch (e) {
-      lastErr = e;
-      if (ep === 'wasm' && (self.ort?.env?.wasm?.numThreads || 1) > 1) {
-        const prevThreads = self.ort.env.wasm.numThreads;
-        self.postMessage({
-          type: 'log',
-          level: 'warn',
-          msg: 'WASM 멀티스레드(' + prevThreads + ') 세션 실패 → 싱글스레드(1) 재시도: ' + (e?.message || String(e))
+
+  const tryCreateSession = async (buf) => {
+    let sess = null, usedProvider = '', lastErr = null;
+    for (const ep of providers) {
+      try {
+        self.postMessage({ type: 'progress', jobId, stage: 'init', text: ep.toUpperCase() + ' 세션 초기화 중…', pct: 0 });
+        sess = await ort.InferenceSession.create(buf, {
+          executionProviders: [ep],
+          graphOptimizationLevel: 'all'
         });
-        try {
-          _wasmThreads = 1;
-          self.ort.env.wasm.numThreads = 1;
-          sess = await ort.InferenceSession.create(bytes, {
-            executionProviders: ['wasm'],
-            graphOptimizationLevel: 'all'
+        usedProvider = ep;
+        break;
+      } catch (e) {
+        lastErr = e;
+        if (ep === 'wasm' && (self.ort?.env?.wasm?.numThreads || 1) > 1) {
+          const prevThreads = self.ort.env.wasm.numThreads;
+          self.postMessage({
+            type: 'log',
+            level: 'warn',
+            msg: 'WASM 멀티스레드(' + prevThreads + ') 세션 실패 → 싱글스레드(1) 재시도: ' + (e?.message || String(e))
           });
-          usedProvider = 'wasm';
-          break;
-        } catch (e1) {
-          lastErr = e1;
+          try {
+            _wasmThreads = 1;
+            self.ort.env.wasm.numThreads = 1;
+            sess = await ort.InferenceSession.create(buf, {
+              executionProviders: ['wasm'],
+              graphOptimizationLevel: 'all'
+            });
+            usedProvider = 'wasm';
+            break;
+          } catch (e1) {
+            lastErr = e1;
+          }
         }
       }
     }
-  }
-  if (!sess) {
-    throw new Error('[세션 초기화/' + modelKey + '] ' + (lastErr?.message || String(lastErr)));
+    return { sess, usedProvider, lastErr };
+  };
+
+  let fetched = customBytes
+    ? { bytes: new Uint8Array(customBytes), didRetry: true, urls: [] }
+    : await fetchModelBytes(absUrl, jobId, { forceRetry: false });
+  let created = await tryCreateSession(fetched.bytes);
+
+  // Self-heal once if session creation failed on potentially corrupted/stale cached model bytes
+  if (!created.sess && !customBytes && !fetched.didRetry) {
+    const urlsToEvict = fetched.urls?.length ? fetched.urls : [absUrl];
+    for (const u of urlsToEvict) await evictModelCache(u);
+    const retryUrl = buildRetryUrl(stripRetryParam(absUrl));
+    notifyWorkerSelfHeal(jobId, stripRetryParam(absUrl), retryUrl, created.lastErr?.message || 'session_create_failed');
+    try {
+      fetched = await fetchModelBytes(absUrl, jobId, { forceRetry: true });
+      created = await tryCreateSession(fetched.bytes);
+    } catch (healErr) {
+      created.lastErr = healErr;
+    }
+    if (!created.sess) {
+      for (const u of (fetched.urls?.length ? fetched.urls : [absUrl])) await evictModelCache(u);
+    }
   }
 
-  const rec = { session: sess, provider: usedProvider, lastUsed: Date.now(), url: absUrl };
+  if (!created.sess) {
+    throw new Error('[세션 초기화/' + modelKey + '] ' + (created.lastErr?.message || String(created.lastErr)));
+  }
+
+  const rec = { session: created.sess, provider: created.usedProvider, lastUsed: Date.now(), url: absUrl };
   _sessions.set(modelKey, rec);
   return rec;
 }
@@ -828,22 +1068,18 @@ async function runInpaintInference(msg) {
   }
 }
 
-async function fetchPolicyModelBytes(absUrl) {
-  let res;
-  try {
-    res = await fetch(absUrl, { cache: 'default' });
-  } catch (netErr) {
-    throw new Error('[정책 모델] 네트워크 오류 (' + absUrl + '): ' + (netErr?.message || String(netErr)));
-  }
-  if (!res.ok) throw new Error('[정책 모델] HTTP ' + res.status + ': ' + absUrl);
-  const ct = (res.headers.get('content-type') || '').toLowerCase();
-  if (ct.includes('text/html')) throw new Error('[정책 모델] HTML 응답: ' + absUrl);
-  const bytes = new Uint8Array(await res.arrayBuffer());
-  if (bytes.byteLength < 256) throw new Error('[정책 모델] 파일이 너무 작거나 손상되었습니다.');
-  return bytes;
+async function fetchPolicyModelBytes(absUrl, opts = {}) {
+  const r = await fetchCachedBytes(absUrl, null, {
+    minBytes: 256,
+    jobId: opts.jobId || 0,
+    bypassCache: !!opts.forceRetry,
+    isRetry: !!opts.forceRetry,
+    allowRetry: !opts.forceRetry
+  });
+  return r;
 }
 
-async function ensurePolicySession(modelKey, absUrl, baseHref) {
+async function ensurePolicySession(modelKey, absUrl, baseHref, jobId = 0) {
   const existing = _policySessions.get(modelKey);
   if (existing && existing.url === absUrl) {
     existing.lastUsed = Date.now();
@@ -855,33 +1091,54 @@ async function ensurePolicySession(modelKey, absUrl, baseHref) {
   }
 
   const ort = await loadOrt(baseHref);
-  const bytes = await fetchPolicyModelBytes(absUrl);
-  let sess = null;
-  let lastErr = null;
-  try {
-    sess = await ort.InferenceSession.create(bytes, {
-      executionProviders: ['wasm'],
-      graphOptimizationLevel: 'all'
-    });
-  } catch (e) {
-    lastErr = e;
-    if ((self.ort?.env?.wasm?.numThreads || 1) > 1) {
-      try {
-        _wasmThreads = 1;
-        self.ort.env.wasm.numThreads = 1;
-        sess = await ort.InferenceSession.create(bytes, {
-          executionProviders: ['wasm'],
-          graphOptimizationLevel: 'all'
-        });
-      } catch (e1) {
-        lastErr = e1;
+  const tryCreatePolicy = async (buf) => {
+    let sess = null;
+    let lastErr = null;
+    try {
+      sess = await ort.InferenceSession.create(buf, {
+        executionProviders: ['wasm'],
+        graphOptimizationLevel: 'all'
+      });
+    } catch (e) {
+      lastErr = e;
+      if ((self.ort?.env?.wasm?.numThreads || 1) > 1) {
+        try {
+          _wasmThreads = 1;
+          self.ort.env.wasm.numThreads = 1;
+          sess = await ort.InferenceSession.create(buf, {
+            executionProviders: ['wasm'],
+            graphOptimizationLevel: 'all'
+          });
+        } catch (e1) {
+          lastErr = e1;
+        }
       }
     }
+    return { sess, lastErr };
+  };
+
+  let fetched = await fetchPolicyModelBytes(absUrl, { jobId, forceRetry: false });
+  let created = await tryCreatePolicy(fetched.bytes);
+
+  if (!created.sess && !fetched.didRetry) {
+    await evictModelCache(absUrl);
+    const retryUrl = buildRetryUrl(stripRetryParam(absUrl));
+    notifyWorkerSelfHeal(jobId, stripRetryParam(absUrl), retryUrl, created.lastErr?.message || 'policy_session_failed');
+    try {
+      fetched = await fetchPolicyModelBytes(absUrl, { jobId, forceRetry: true });
+      created = await tryCreatePolicy(fetched.bytes);
+    } catch (healErr) {
+      created.lastErr = healErr;
+    }
+    if (!created.sess) {
+      await evictModelCache(absUrl);
+    }
   }
-  if (!sess) {
-    throw lastErr || new Error('[정책 모델] WASM 세션 초기화 실패');
+
+  if (!created.sess) {
+    throw created.lastErr || new Error('[정책 모델] WASM 세션 초기화 실패');
   }
-  const rec = { session: sess, url: absUrl, provider: 'wasm', lastUsed: Date.now() };
+  const rec = { session: created.sess, url: absUrl, provider: 'wasm', lastUsed: Date.now() };
   _policySessions.set(modelKey, rec);
   return rec;
 }
@@ -902,7 +1159,7 @@ async function runVectorInference(msg) {
       throw new Error('입력 벡터 길이 불일치: ' + f32.length + ' != ' + expectedLen);
     }
 
-    const rec = await ensurePolicySession(modelKey || 'policy-model', modelUrl, baseHref);
+    const rec = await ensurePolicySession(modelKey || 'policy-model', modelUrl, baseHref, jobId);
     const session = rec.session;
     const ort = _ort;
     const inNames = Array.isArray(session.inputNames) ? session.inputNames : [];

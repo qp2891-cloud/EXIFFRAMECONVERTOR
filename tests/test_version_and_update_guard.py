@@ -38,6 +38,8 @@ def check_static_sync():
         "/\n  Cache-Control: no-cache, no-store, must-revalidate" in headers
         and "/index.html\n  Cache-Control: no-cache, no-store, must-revalidate" in headers
         and "/version.json\n  Cache-Control: no-cache, no-store, must-revalidate" in headers
+        and "/api/version\n  Cache-Control: no-cache, no-store, must-revalidate" in headers
+        and "/sw.js\n  Cache-Control: no-cache, no-store, must-revalidate" in headers
         and "/engine/*\n  Cross-Origin-Resource-Policy: same-origin" in headers
     )
     ok = bool(build) and win_build == build and all_scripts_match and ver_tap_ok and hdr_ok
@@ -64,9 +66,9 @@ def main():
             failed += 1
             print(f"[FAIL] {name}" + (f" — {detail}" if detail else ""))
 
-    # [1] Static sync guard
+    # [1/8] Static sync guard
     st_ok, st_info = check_static_sync()
-    record("[1/5] Static build sync (version.json, index.html, 17 scripts, _headers)", st_ok, str(st_info))
+    record("[1/8] Static build sync (version.json, index.html, 17+ scripts, _headers incl. sw.js & /api/version)", st_ok, str(st_info))
 
     override_version = {"payload": None}
 
@@ -131,16 +133,17 @@ def main():
               return { res, hidden: el.hidden, hrefHasV: location.search.includes('_v='), mismatch: T._awHasScriptMismatch() };
             }""")
             ok2 = r2["res"]["status"] == "up-to-date" and r2["hidden"] is True and r2["hrefHasV"] is False and r2["mismatch"] is False
-            record("[2/5] Matching build stays up-to-date (banner hidden, ?_v cleaned)", ok2, str(r2))
+            record("[2/8] Matching build stays up-to-date (banner hidden, ?_v cleaned)", ok2, str(r2))
 
-            # [3] Newer remote build -> banner shows, dismiss works, applyAppUpdate dryRun appends ?_v=
+            # [3/8] Newer remote build (manual) -> banner shows, dismiss works, applyAppUpdate dryRun appends ?_v=
             override_version["payload"] = {
-                "version": "2.0.2",
+                "version": "2.0.9",
                 "build": "20261224z",
                 "note": "테스트용 최신 업데이트"
             }
             r3 = page.evaluate("""async () => {
               const T = window.__AW_TEST__;
+              sessionStorage.removeItem(T.AW_AUTO_REBOOT_KEY);
               const res = await T.checkAppUpdate(true);
               const el = document.getElementById('awUpdateBar');
               const vis = !el.hidden;
@@ -148,20 +151,106 @@ def main():
               const nextUrl = await T.applyAppUpdate('20261224z', true);
               el.querySelector('[data-up="later"]')?.click();
               const hiddenAfterLater = el.hidden;
-              return { res, vis, hasVer: txt.includes('2.0.2'), hasNote: txt.includes('테스트용 최신 업데이트'), nextUrl, hiddenAfterLater };
+              return { res, vis, hasVer: txt.includes('2.0.9'), hasNote: txt.includes('테스트용 최신 업데이트'), hasHeadline: txt.includes('새 버전이 배포되었습니다'), nextUrl, hiddenAfterLater };
             }""")
             ok3 = (
                 r3["res"]["status"] == "update-available"
                 and r3["vis"] is True
                 and r3["hasVer"] is True
                 and r3["hasNote"] is True
+                and r3["hasHeadline"] is True
                 and "_v=20261224z" in r3["nextUrl"]
                 and r3["hiddenAfterLater"] is True
             )
-            record("[3/5] Newer build shows update prompt, dismisses, and builds ?_v URL", ok3, str(r3))
+            record("[3/8] Newer build shows update prompt, dismisses, and builds ?_v URL", ok3, str(r3))
+
+            # [4/8] (A) No active user work + version mismatch -> automatic 1-time reboot + sessionStorage infinite-loop guard
+            r6 = page.evaluate("""async () => {
+              const T = window.__AW_TEST__;
+              sessionStorage.removeItem(T.AW_AUTO_REBOOT_KEY);
+              T.hideUpdateBanner();
+              // Ensure only untouched default samples (no active user work)
+              const hasWork = T._awHasActiveWork();
+              const first = await T.checkAppUpdate(false, { allowLocal: true, dryRun: true, forceCheck: true });
+              const storedBuild = sessionStorage.getItem(T.AW_AUTO_REBOOT_KEY);
+              // Second automatic check with SAME stale build MUST be guarded (zero infinite reload loop!)
+              const second = await T.checkAppUpdate(false, { allowLocal: true, dryRun: true, forceCheck: true });
+              sessionStorage.removeItem(T.AW_AUTO_REBOOT_KEY);
+              T.hideUpdateBanner();
+              return { hasWork, first, storedBuild, second };
+            }""")
+            ok6 = (
+                r6["hasWork"] is False
+                and r6["first"]["status"] == "auto-reboot"
+                and "_v=20261224z" in (r6["first"].get("nextUrl") or "")
+                and r6["storedBuild"] == "20261224z"
+                and r6["second"]["status"] == "reboot-guarded"
+            )
+            record("[4/8] (A) Idle version mismatch -> auto 1-time reboot + sessionStorage infinite-loop guard", ok6, str(r6))
+
+            # [5/8] (B) Editing photo present + version mismatch -> NO auto-reboot, pinned top banner shown
+            override_version["payload"] = {
+                "version": "2.0.10",
+                "build": "20261225a",
+                "note": "편집 중 배포 테스트"
+            }
+            r7 = page.evaluate("""async () => {
+              const T = window.__AW_TEST__;
+              sessionStorage.removeItem(T.AW_AUTO_REBOOT_KEY);
+              T.hideUpdateBanner();
+              const origPhotos = T.S.photos.slice();
+              const origI = T.S.i;
+              // Inject an active non-sample user photo
+              T.S.photos.push({ id: 'user-edit-1', name: 'my_portrait.jpg', sample: false, m: {}, crop: {} });
+              T.S.i = T.S.photos.length - 1;
+              const hasWork = T._awHasActiveWork();
+              const res = await T.checkAppUpdate(false, { allowLocal: true, dryRun: true, forceCheck: true });
+              const el = document.getElementById('awUpdateBar');
+              const vis = !el.hidden;
+              const txt = el.textContent || '';
+              // Restore
+              T.S.photos.length = 0; T.S.photos.push(...origPhotos); T.S.i = origI;
+              T.hideUpdateBanner();
+              return { hasWork, res, vis, hasBannerTitle: txt.includes('새 버전이 배포되었습니다 · 작업 유지하며 업데이트') };
+            }""")
+            ok7 = (
+                r7["hasWork"] is True
+                and r7["res"]["status"] == "update-available"
+                and r7["res"].get("hasWork") is True
+                and r7["vis"] is True
+                and r7["hasBannerTitle"] is True
+            )
+            record("[5/8] (B) Editing photo active -> skips auto-reboot & displays pinned top update banner", ok7, str(r7))
+
+            # [6/8] (C) App cache purge removes stale app-shell caches while STRICTLY preserving large R2 AI model caches
+            r8 = page.evaluate("""async () => {
+              const T = window.__AW_TEST__;
+              const r2Url = new URL('/r2-models/photo-x4.onnx', location.href).href;
+              const aiUrl = new URL('/ai-models/optional/restoreformer_pp_int8w.onnx', location.href).href;
+              const shellUrl = new URL('/index.html', location.href).href;
+              const c1 = await caches.open('aw-onnx-models-v1');
+              await c1.put(r2Url, new Response(new Uint8Array(64), { headers: { 'Content-Type': 'application/octet-stream' } }));
+              const c2 = await caches.open('aw-onnx-models-v2');
+              await c2.put(aiUrl, new Response(new Uint8Array(64), { headers: { 'Content-Type': 'application/octet-stream' } }));
+              const cOld = await caches.open('aw-app-shell-legacy');
+              await cOld.put(shellUrl, new Response('<html>stale</html>', { headers: { 'Content-Type': 'text/html' } }));
+
+              await T.applyAppUpdate('20261224z', true);
+              const namesAfter = await caches.keys();
+              const hasR2 = !!(await (await caches.open('aw-onnx-models-v1')).match(r2Url));
+              const hasAiV2 = !!(await (await caches.open('aw-onnx-models-v2')).match(aiUrl));
+              const hasLegacyShell = namesAfter.includes('aw-app-shell-legacy');
+              // Clean test entries
+              await (await caches.open('aw-onnx-models-v1')).delete(r2Url);
+              await (await caches.open('aw-onnx-models-v2')).delete(aiUrl);
+              sessionStorage.removeItem(T.AW_AUTO_REBOOT_KEY);
+              return { hasR2, hasAiV2, hasLegacyShell };
+            }""")
+            ok8 = r8["hasR2"] is True and r8["hasAiV2"] is True and r8["hasLegacyShell"] is False
+            record("[6/8] (C) Self-update purges stale app cache while preserving R2/ONNX AI model caches", ok8, str(r8))
             override_version["payload"] = None
 
-            # [4] Partial cache mismatch -> immediate mismatch prompt
+            # [7/8] Partial cache mismatch -> immediate mismatch prompt
             r4 = page.evaluate("""async () => {
               const T = window.__AW_TEST__;
               const origFn = window.AWEngine.PhotoAnalysisCache.normalizeFaceList;
@@ -175,10 +264,10 @@ def main():
               return { res, vis, hasMismatchTitle: txt.includes('캐시 업데이트가 필요합니다') };
             }""")
             ok4 = r4["res"]["status"] == "mismatch" and r4["vis"] is True and r4["hasMismatchTitle"] is True
-            record("[4/5] Partial script cache mismatch triggers cache-update prompt", ok4, str(r4))
+            record("[7/8] Partial script cache mismatch triggers cache-update prompt", ok4, str(r4))
             ctx.close()
 
-            # [5] Mobile 390x844 banner layout & Settings button + 0 errors
+            # [8/8] Mobile 390x844 banner layout & Settings button + 0 errors
             mctx = browser.new_context(viewport={"width": 390, "height": 844})
             mp = mctx.new_page()
             m_js, m_con = [], []
@@ -188,7 +277,7 @@ def main():
             mp.wait_for_function("() => !!window.__AW_TEST__?.showUpdateBanner", timeout=20000)
             r5 = mp.evaluate("""() => {
               const T = window.__AW_TEST__;
-              T.showUpdateBanner({ version: '2.0.2', build: '20261224z', note: '모바일 업데이트 안내 테스트', force: true });
+              T.showUpdateBanner({ version: '2.0.9', build: '20261224z', note: '모바일 업데이트 안내 테스트', force: true });
               const el = document.getElementById('awUpdateBar');
               const r = el.getBoundingClientRect();
               T.hideUpdateBanner();
@@ -203,7 +292,7 @@ def main():
                 and len(js_err) == 0 and len(con_err) == 0
                 and len(m_js) == 0 and len(m_con) == 0
             )
-            record("[5/5] Mobile 390x844 update banner fits + Settings checkUpdate + 0 errors", ok5, f"{r5} pcErr={len(js_err)}/{len(con_err)} mobErr={len(m_js)}/{len(m_con)}")
+            record("[8/8] Mobile 390x844 update banner fits + Settings checkUpdate + 0 errors", ok5, f"{r5} pcErr={len(js_err)}/{len(con_err)} mobErr={len(m_js)}/{len(m_con)}")
             mctx.close()
             browser.close()
     finally:

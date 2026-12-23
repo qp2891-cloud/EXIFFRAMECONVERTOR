@@ -51,7 +51,29 @@ const env = {{
   }},
   ASSETS: {{
     async fetch(req) {{
-      assetCalls.push(new URL(req.url).pathname);
+      const u = new URL(req.url);
+      assetCalls.push(u.pathname);
+      if (u.pathname === '/ai-models/missing_static.onnx') {{
+        return new Response('Not Found', {{ status: 404, headers: {{ 'Content-Type': 'text/plain', 'Cache-Control': 'public, max-age=86400' }} }});
+      }}
+      if (u.pathname === '/ai-models/forbidden_static.onnx') {{
+        return new Response('Forbidden', {{ status: 403, headers: {{ 'Content-Type': 'text/plain' }} }});
+      }}
+      if (u.pathname === '/ai-models/error_static.onnx') {{
+        return new Response('Internal Error', {{ status: 500, headers: {{ 'Content-Type': 'text/plain' }} }});
+      }}
+      if (u.pathname === '/version.json') {{
+        return new Response(JSON.stringify({{ version: '2.0.6', build: '20261223l' }}), {{ status: 200, headers: {{ 'Content-Type': 'application/json; charset=utf-8' }} }});
+      }}
+      if (u.pathname === '/' || u.pathname === '/index.html') {{
+        return new Response('<!doctype html><html></html>', {{ status: 200, headers: {{ 'Content-Type': 'text/html; charset=utf-8' }} }});
+      }}
+      if (u.pathname === '/sw.js') {{
+        return new Response('self.addEventListener("fetch",()=>{{}});', {{ status: 200, headers: {{ 'Content-Type': 'application/javascript' }} }});
+      }}
+      if (u.pathname.startsWith('/engine/')) {{
+        return new Response('console.log("ok");', {{ status: 200, headers: {{ 'Content-Type': 'application/javascript' }} }});
+      }}
       return new Response('static-asset-ok', {{ status: 200, headers: {{ 'Content-Type': 'application/octet-stream' }} }});
     }}
   }}
@@ -149,6 +171,76 @@ const check = (name, ok, detail) => results.push({{ name, ok: !!ok, detail }});
     rR2Alias.status === 200 &&
     rBlocked.status === 404,
     {{ assetCalls, r2AliasStatus: rR2Alias.status, blockedStatus: rBlocked.status }}
+  );
+}}
+
+// 7. Error responses (404, 403, 405, 416, 500, 502, 503) NEVER receive long cache & ALWAYS return Cache-Control: no-store, no-cache, max-age=0
+{{
+  const rR2Miss = await worker.fetch(new Request('https://example.com/ai-models/optional/fbcnn_color.onnx'), env);
+  const rTravAi = await worker.fetch(new Request('https://example.com/ai-models/..%2Fsecret.onnx'), env);
+  const rR2Deny = await worker.fetch(new Request('https://example.com/r2-models/unknown.onnx'), env);
+  const r405 = await worker.fetch(new Request('https://example.com/ai-models/optional/restoreformer_pp_int8w.onnx', {{ method: 'POST' }}), env);
+  const r416 = await worker.fetch(new Request('https://example.com/ai-models/optional/restoreformer_pp_int8w.onnx', {{ headers: {{ Range: 'bytes=999-' }} }}), env);
+  const r503 = await worker.fetch(new Request('https://example.com/ai-models/optional/restoreformer_pp_int8w.onnx'), {{ ...env, MODELS: null }});
+  const r502 = await worker.fetch(new Request('https://example.com/ai-models/optional/restoreformer_pp_int8w.onnx'), {{
+    ...env,
+    MODELS: {{ async get() {{ throw new Error('boom'); }}, async head() {{ throw new Error('boom'); }} }}
+  }});
+  const rAsset404 = await worker.fetch(new Request('https://example.com/ai-models/missing_static.onnx'), env);
+  const rAsset403 = await worker.fetch(new Request('https://example.com/ai-models/forbidden_static.onnx'), env);
+  const rAsset500 = await worker.fetch(new Request('https://example.com/ai-models/error_static.onnx'), env);
+
+  const errCases = [
+    ['r2Miss404', rR2Miss, 404],
+    ['travAi403', rTravAi, 403],
+    ['r2Deny404', rR2Deny, 404],
+    ['post405', r405, 405],
+    ['range416', r416, 416],
+    ['noBinding503', r503, 503],
+    ['r2Throw502', r502, 502],
+    ['asset404', rAsset404, 404],
+    ['asset403', rAsset403, 403],
+    ['asset500', rAsset500, 500]
+  ];
+  const summary = {{}};
+  let allOk = true;
+  for (const [k, resp, expStatus] of errCases) {{
+    const cc = resp.headers.get('Cache-Control') || '';
+    const cdnCc = resp.headers.get('CDN-Cache-Control') || '';
+    const ok = resp.status === expStatus && cc === 'no-store, no-cache, max-age=0' && cdnCc === 'no-store' && !cc.includes('immutable');
+    if (!ok) allOk = false;
+    summary[k] = {{ status: resp.status, cc, cdnCc }};
+  }}
+  check('All 404/403/405/416/5xx error responses return Cache-Control: no-store, no-cache, max-age=0', allOk, summary);
+}}
+
+// 8. App shell & version endpoints always no-cache/no-store; versioned engine assets & 200 /ai-models/ keep long cache
+{{
+  const rRoot = await worker.fetch(new Request('https://example.com/'), env);
+  const rHtml = await worker.fetch(new Request('https://example.com/index.html'), env);
+  const rSw = await worker.fetch(new Request('https://example.com/sw.js'), env);
+  const rVer = await worker.fetch(new Request('https://example.com/version.json?t=123'), env);
+  const rApiVer = await worker.fetch(new Request('https://example.com/api/version?t=123'), env);
+  const rEngVer = await worker.fetch(new Request('https://example.com/engine/ai-worker.js?v=20261223l'), env);
+  const rAiOk = await worker.fetch(new Request('https://example.com/ai-models/2x-nomosuni-span-multijpg-fp16.onnx'), env);
+
+  const noStoreUrls = [rRoot, rHtml, rSw, rVer, rApiVer];
+  const shellOk = noStoreUrls.every(r => r.status === 200 && (r.headers.get('Cache-Control') || '').includes('no-store') && (r.headers.get('Cache-Control') || '').includes('no-cache'));
+  const apiVerBody = await rApiVer.json();
+  const verOk = apiVerBody && apiVerBody.build === '20261223l';
+  const staticOk = (rEngVer.headers.get('Cache-Control') || '').includes('immutable') && (rAiOk.headers.get('Cache-Control') || '').includes('immutable');
+  check('index.html, sw.js, /version.json, /api/version -> no-store; versioned assets & 200 /ai-models/ -> long cache',
+    shellOk && verOk && staticOk,
+    {{
+      rootCc: rRoot.headers.get('Cache-Control'),
+      htmlCc: rHtml.headers.get('Cache-Control'),
+      swCc: rSw.headers.get('Cache-Control'),
+      verCc: rVer.headers.get('Cache-Control'),
+      apiVerCc: rApiVer.headers.get('Cache-Control'),
+      apiVerBuild: apiVerBody?.build,
+      engVerCc: rEngVer.headers.get('Cache-Control'),
+      aiOkCc: rAiOk.headers.get('Cache-Control')
+    }}
   );
 }}
 

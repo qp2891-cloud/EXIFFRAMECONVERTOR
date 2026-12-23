@@ -65,15 +65,15 @@ def main() -> int:
 
     print("=== Aperture World Tile Inverse Transform & Non-Human Face Guard Suite ===", flush=True)
 
-    # [1/5] Static guard: minFaceDetectionConfidence & minFacePresenceConfidence >= 0.40
+    # [1/6] Static guard: minFaceDetectionConfidence & minFacePresenceConfidence in [0.25..0.30] (preserves 3/4 profile recall)
     html = INDEX_HTML.read_text(encoding="utf-8")
     m_det = re.search(r"minFaceDetectionConfidence\s*:\s*([0-9.]+)", html)
     m_pres = re.search(r"minFacePresenceConfidence\s*:\s*([0-9.]+)", html)
     det_conf = float(m_det.group(1)) if m_det else 0.0
     pres_conf = float(m_pres.group(1)) if m_pres else 0.0
     rec(
-        "[1/5] Static FaceLandmarker Confidence Guard (>= 0.40)",
-        det_conf >= 0.40 and pres_conf >= 0.40,
+        "[1/6] Static FaceLandmarker Confidence Balanced (0.25..0.30 for 3/4 profile recall)",
+        0.25 <= det_conf <= 0.30 and 0.25 <= pres_conf <= 0.30,
         json.dumps({"minFaceDetectionConfidence": det_conf, "minFacePresenceConfidence": pres_conf}),
     )
 
@@ -145,7 +145,7 @@ def main() -> int:
               }
               return { pass: maxErr < 0.01 && tested === 75, maxErr: +maxErr.toFixed(6), tested };
             }""")
-            rec("[2/5] 2x2 Tile Inverse Transform Math (75 cases, error < 1%)", r2["pass"], json.dumps(r2))
+            rec("[2/6] 2x2 Tile Inverse Transform Math (75 cases, error < 1%)", r2["pass"], json.dumps(r2))
 
             # [3/5] End-to-End Car-Grille False-Positive Rejection + Real Centered Face Tile Detection (< 1% error)
             r3 = page.evaluate("""() => {
@@ -249,55 +249,152 @@ def main() -> int:
                 err: { cx: +errCx.toFixed(5), cy: +errCy.toFixed(5), w: +errW.toFixed(5), h: +errH.toFixed(5) }
               };
             }""")
-            rec("[3/5] Car-Grille False Positive Rejected & Real Centered Face Found via Tile (< 1% err)", r3["pass"], json.dumps(r3))
+            rec("[3/6] Car-Grille False Positive Rejected & Real Centered Face Found via Tile (< 1% err)", r3["pass"], json.dumps(r3))
 
-            # [4/5] Geometry Collapse Rejection + B&W Monochrome & Dark Stage-Light Portrait Acceptance
+            # [4/6] Geometry Collapse & Non-Human Rejected; 3/4 Profile + Hair/Hand Partial Occlusion + Real/Dark/B&W/Stage Accepted
             r4 = page.evaluate("""() => {
               const T = window.__AW_TEST__;
-              const mkAnat = (nx, ny, nw, nh, corrupt=false) => {
+              const mkAnat = (nx, ny, nw, nh, mode='normal') => {
                 const pts = Array.from({ length: 478 }, (_, k) => {
                   const a = (k / 478) * Math.PI * 2;
                   return { x: nx + nw*(0.5 + 0.5*Math.cos(a)), y: ny + nh*(0.5 + 0.5*Math.sin(a)), z: 0 };
                 });
                 pts[10] = { x: nx + nw*0.50, y: ny + nh*0.04, z: 0 };
                 pts[152] = { x: nx + nw*0.50, y: ny + nh*0.96, z: 0 };
-                pts[33] = { x: nx + nw*0.24, y: ny + nh*(corrupt ? 0.85 : 0.42), z: 0 };
-                pts[133] = { x: nx + nw*0.38, y: ny + nh*(corrupt ? 0.85 : 0.42), z: 0 };
-                pts[362] = { x: nx + nw*0.62, y: ny + nh*(corrupt ? 0.85 : 0.42), z: 0 };
-                pts[263] = { x: nx + nw*0.76, y: ny + nh*(corrupt ? 0.85 : 0.42), z: 0 };
-                pts[4] = { x: nx + nw*0.50, y: ny + nh*0.58, z: 0 };
-                pts[0] = { x: nx + nw*0.50, y: ny + nh*(corrupt ? 0.20 : 0.73), z: 0 };
-                pts[17] = { x: nx + nw*0.50, y: ny + nh*(corrupt ? 0.25 : 0.79), z: 0 };
-                pts[61] = { x: nx + nw*0.36, y: ny + nh*(corrupt ? 0.22 : 0.76), z: 0 };
-                pts[291] = { x: nx + nw*0.64, y: ny + nh*(corrupt ? 0.22 : 0.76), z: 0 };
+                if (mode === 'corrupt') {
+                  pts[33] = { x: nx + nw*0.24, y: ny + nh*0.85, z: 0 };
+                  pts[133] = { x: nx + nw*0.38, y: ny + nh*0.85, z: 0 };
+                  pts[362] = { x: nx + nw*0.62, y: ny + nh*0.85, z: 0 };
+                  pts[263] = { x: nx + nw*0.76, y: ny + nh*0.85, z: 0 };
+                  pts[4] = { x: nx + nw*0.50, y: ny + nh*0.58, z: 0 };
+                  pts[0] = { x: nx + nw*0.50, y: ny + nh*0.20, z: 0 };
+                  pts[17] = { x: nx + nw*0.50, y: ny + nh*0.25, z: 0 };
+                  pts[61] = { x: nx + nw*0.36, y: ny + nh*0.22, z: 0 };
+                  pts[291] = { x: nx + nw*0.64, y: ny + nh*0.22, z: 0 };
+                } else if (mode === 'profile34') {
+                  // Asymmetric 3/4 left-facing profile: foreshortened eyes & mouth + protruding nose
+                  pts[33] = { x: nx + nw*0.18, y: ny + nh*0.41, z: 0 };
+                  pts[133] = { x: nx + nw*0.26, y: ny + nh*0.41, z: 0 };
+                  pts[362] = { x: nx + nw*0.34, y: ny + nh*0.42, z: 0 };
+                  pts[263] = { x: nx + nw*0.44, y: ny + nh*0.42, z: 0 };
+                  pts[4] = { x: nx + nw*0.06, y: ny + nh*0.57, z: 0 }; // strong lateral nose protrusion
+                  pts[0] = { x: nx + nw*0.25, y: ny + nh*0.74, z: 0 };
+                  pts[17] = { x: nx + nw*0.25, y: ny + nh*0.80, z: 0 };
+                  pts[61] = { x: nx + nw*0.18, y: ny + nh*0.77, z: 0 };
+                  pts[291] = { x: nx + nw*0.32, y: ny + nh*0.77, z: 0 };
+                } else {
+                  pts[33] = { x: nx + nw*0.24, y: ny + nh*0.42, z: 0 };
+                  pts[133] = { x: nx + nw*0.38, y: ny + nh*0.42, z: 0 };
+                  pts[362] = { x: nx + nw*0.62, y: ny + nh*0.42, z: 0 };
+                  pts[263] = { x: nx + nw*0.76, y: ny + nh*0.42, z: 0 };
+                  pts[4] = { x: nx + nw*0.50, y: ny + nh*0.58, z: 0 };
+                  pts[0] = { x: nx + nw*0.50, y: ny + nh*0.73, z: 0 };
+                  pts[17] = { x: nx + nw*0.50, y: ny + nh*0.79, z: 0 };
+                  pts[61] = { x: nx + nw*0.36, y: ny + nh*0.76, z: 0 };
+                  pts[291] = { x: nx + nw*0.64, y: ny + nh*0.76, z: 0 };
+                }
                 return pts;
               };
-              const runVal = (bgCol, faceCol, corrupt=false) => {
+              const runVal = (bgCol, faceCol, mode='normal', occludeHairPct=0) => {
                 const c = document.createElement('canvas'); c.width = 200; c.height = 200;
                 const g = c.getContext('2d', { willReadFrequently: true });
                 g.fillStyle = bgCol; g.fillRect(0, 0, 200, 200);
                 g.fillStyle = faceCol; g.fillRect(60, 50, 80, 100);
-                const lm = mkAnat(0.30, 0.25, 0.40, 0.50, corrupt);
+                if (occludeHairPct > 0) {
+                  // Simulate jet-black hair covering right & top of face + hand near chin, leaving only ~7-9% visible skin
+                  g.fillStyle = '#151517';
+                  g.fillRect(60, 50, 80, 100);
+                  const skinW = Math.max(8, Math.round(80 * Math.sqrt(1 - occludeHairPct)));
+                  const skinH = Math.max(10, Math.round(100 * Math.sqrt(1 - occludeHairPct)));
+                  g.fillStyle = faceCol;
+                  g.fillRect(76, 76, skinW, skinH);
+                }
+                const lm = mkAnat(0.30, 0.25, 0.40, 0.50, mode);
                 const box = { x: 0.30, y: 0.25, w: 0.40, h: 0.50, area: 0.20 };
                 return T._validateDetectedFace(lm, box, g, 200, 200);
               };
-              const vCorruptGeom = runVal('#6080a0', '#d4a088', true);   // Inverted eyes/mouth -> REJECT
-              const vGrayCar = runVal('#4080c0', '#888888', false);      // Neutral gray car in color photo -> REJECT
-              const vGreenBush = runVal('#80a0c0', '#388e3c', false);    // Green foliage -> REJECT
-              const vRealSkin = runVal('#405060', '#c89278', false);     // Normal human skin -> ACCEPT
-              const vDarkSkin = runVal('#203040', '#54382c', false);     // Deep shadowed skin -> ACCEPT
-              const vBwMono = runVal('#303030', '#969696', false);       // True B&W monochrome portrait -> ACCEPT
-              const vStageLit = runVal('#0a0812', '#c838a8', false);     // Dark concert magenta stage-lit face -> ACCEPT
+              const vCorruptGeom = runVal('#6080a0', '#d4a088', 'corrupt');         // Inverted eyes/mouth -> REJECT
+              const vGrayCar = runVal('#4080c0', '#888888', 'normal');              // Neutral gray car -> REJECT
+              const vGreenBush = runVal('#80a0c0', '#388e3c', 'normal');            // Green foliage -> REJECT
+              const vRealSkin = runVal('#405060', '#c89278', 'normal');             // Normal human skin -> ACCEPT
+              const vDarkSkin = runVal('#203040', '#54382c', 'normal');             // Deep shadowed skin -> ACCEPT
+              const vBwMono = runVal('#303030', '#969696', 'normal');               // True B&W monochrome -> ACCEPT
+              const vStageLit = runVal('#0a0812', '#c838a8', 'normal');             // Dark concert stage-lit -> ACCEPT
+              const vProfile34Occl = runVal('#b8b8b6', '#d8b4a4', 'profile34', 0.90); // 3/4 profile + 90% hair/hand occlusion (~7-10% visible pale cool skin) -> ACCEPT!
 
               const ok = (
                 !vCorruptGeom.ok && vCorruptGeom.stage === 'geometry' &&
                 !vGrayCar.ok && vGrayCar.stage === 'skin' &&
                 !vGreenBush.ok && vGreenBush.stage === 'skin' &&
-                vRealSkin.ok && vDarkSkin.ok && vBwMono.ok && vStageLit.ok
+                vRealSkin.ok && vDarkSkin.ok && vBwMono.ok && vStageLit.ok &&
+                (vProfile34Occl.ok || vProfile34Occl.softOk) && vProfile34Occl.skin?.ok === true
               );
-              return { pass: ok, vCorruptGeom, vGrayCar, vGreenBush, vRealSkin, vDarkSkin, vBwMono, vStageLit };
+              return { pass: ok, vCorruptGeom, vGrayCar, vGreenBush, vRealSkin, vDarkSkin, vBwMono, vStageLit, vProfile34Occl };
             }""")
-            rec("[4/5] Geometry Collapse & Non-Human Rejected; Real/Dark/B&W/Stage Faces Accepted", r4["pass"], json.dumps(r4))
+            rec("[4/6] Inverted/Gray/Green Rejected; 3/4 Hair-Occluded Profile & Real/Dark/B&W/Stage Accepted", r4["pass"], json.dumps(r4))
+
+            # [5/6] End-to-End 3/4 Hair/Hand-Occluded Medium-Shot Face & Sole-Candidate Preservation (never drops valid skin candidate to empty)
+            r5 = page.evaluate("""() => {
+              const T = window.__AW_TEST__;
+              const W = 2400, H = 1600;
+              const c = document.createElement('canvas'); c.width = W; c.height = H;
+              const g = c.getContext('2d', { willReadFrequently: true });
+              g.fillStyle = '#c4c4c2'; g.fillRect(0, 0, W, H);
+              // Left car grille (achromatic)
+              g.fillStyle = '#eaeae8'; g.fillRect(40, 620, 880, 560);
+              g.fillStyle = '#252527'; g.fillRect(520, 680, 460, 440);
+              // Central 3/4 profile face mostly covered by long dark hair + finger near chin (~10% visible pale skin)
+              const gtCx = 0.52, gtCy = 0.50, gtW = 0.08, gtH = 0.16;
+              const fx = Math.round((gtCx - gtW/2)*W), fy = Math.round((gtCy - gtH/2)*H);
+              const fw = Math.round(gtW*W), fh = Math.round(gtH*H);
+              g.fillStyle = '#1e1614'; g.fillRect(fx, fy, fw, fh); // dark hair around face
+              g.fillStyle = '#ddb6a5'; g.fillRect(fx + Math.round(fw*0.20), fy + Math.round(fh*0.30), Math.round(fw*0.38), Math.round(fh*0.42)); // narrow exposed 3/4 cheek/eye/nose
+
+              const mkProfile34 = (nx, ny, nw, nh) => {
+                const pts = Array.from({ length: 478 }, (_, k) => {
+                  const a = (k / 478) * Math.PI * 2;
+                  return { x: nx + nw*(0.5 + 0.5*Math.cos(a)), y: ny + nh*(0.5 + 0.5*Math.sin(a)), z: 0 };
+                });
+                pts[10] = { x: nx + nw*0.48, y: ny + nh*0.04, z: 0 };
+                pts[152] = { x: nx + nw*0.46, y: ny + nh*0.96, z: 0 };
+                pts[33] = { x: nx + nw*0.18, y: ny + nh*0.42, z: 0 };
+                pts[133] = { x: nx + nw*0.25, y: ny + nh*0.42, z: 0 };
+                pts[362] = { x: nx + nw*0.34, y: ny + nh*0.43, z: 0 };
+                pts[263] = { x: nx + nw*0.43, y: ny + nh*0.43, z: 0 };
+                pts[4] = { x: nx + nw*0.06, y: ny + nh*0.58, z: 0 };
+                pts[0] = { x: nx + nw*0.24, y: ny + nh*0.75, z: 0 };
+                pts[17] = { x: nx + nw*0.24, y: ny + nh*0.80, z: 0 };
+                pts[61] = { x: nx + nw*0.17, y: ny + nh*0.77, z: 0 };
+                pts[291] = { x: nx + nw*0.30, y: ny + nh*0.77, z: 0 };
+                return pts;
+              };
+              const mockFl = {
+                detect(cvEl) {
+                  if (cvEl.width === 768) {
+                    // Return BOTH the car grille and the 3/4 hair-occluded face
+                    return {
+                      faceLandmarks: [
+                        mkProfile34(0.24, 0.42, 0.20, 0.30), // car grille -> must be rejected
+                        mkProfile34(gtCx - gtW/2, gtCy - gtH/2, gtW, gtH) // real 3/4 face -> must survive!
+                      ]
+                    };
+                  }
+                  return { faceLandmarks: [] };
+                }
+              };
+              const res = T._detectFacesMultiScale(mockFl, c, { allFaces: true });
+              const b0 = res.boxes[0] || null;
+              const errCx = b0 ? Math.abs((b0.x + b0.w*0.5) - gtCx) : 999;
+              const errCy = b0 ? Math.abs((b0.y + b0.h*0.5) - gtCy) : 999;
+              return {
+                pass: res.boxes.length === 1 && res.diag.rejected >= 1 && errCx < 0.01 && errCy < 0.01,
+                count: res.boxes.length,
+                rejected: res.diag.rejected,
+                errCx: +errCx.toFixed(5),
+                errCy: +errCy.toFixed(5)
+              };
+            }""")
+            rec("[5/6] 3/4 Profile + Hair/Hand Partial Occlusion Detected & Car Grille Rejected (< 1% err)", r5["pass"], json.dumps(r5))
             ctx.close()
 
             # [5/5] Mobile 390x844 boot + build sync + 0 JS/console errors
@@ -319,7 +416,7 @@ def main() -> int:
             exp_build = json.loads((APP_DIR / "version.json").read_text(encoding="utf-8")).get("build")
             real_con = [e for e in con_err if "favicon" not in e.lower()]
             rec(
-                f"[5/5] Mobile 390x844 Build Sync ({exp_build}) & 0 JS/Console Errors",
+                f"[6/6] Mobile 390x844 Build Sync ({exp_build}) & 0 JS/Console Errors",
                 bool(mob["build"] == exp_build and not mob["mismatch"] and mob["hasMap"] and not js_err and not real_con),
                 json.dumps({"mob": mob, "expected": exp_build, "jsErr": js_err, "conErr": real_con}),
             )

@@ -944,22 +944,39 @@
       try {
         const base = typeof location !== 'undefined' ? location.href : '';
         const absManifestUrl = base ? new URL(url, base).href : url;
-        const res = await fetch(absManifestUrl, { cache: 'no-cache' });
-        if (!res.ok) {
-          _manifests.set(kind, { available: false, reason: 'HTTP_' + res.status });
+        const fetchManifestOnce = async (targetUrl, cacheMode) => {
+          const res = await fetch(targetUrl, { cache: cacheMode });
+          if (!res.ok) return { ok: false, reason: 'HTTP_' + res.status };
+          const ct = (res.headers.get('content-type') || '').toLowerCase();
+          if (ct.includes('text/html')) return { ok: false, reason: 'HTML_RESPONSE' };
+          const mf = await res.json();
+          const err = _validateManifest(mf);
+          if (err) return { ok: false, reason: err };
+          return { ok: true, mf };
+        };
+        let loaded = await fetchManifestOnce(absManifestUrl, 'no-cache');
+        if (!loaded.ok) {
+          // One-shot cache-busting retry for transient/stale 404 or corrupt manifest cache
+          try {
+            if (typeof caches !== 'undefined') {
+              const names = await caches.keys().catch(() => []);
+              for (const n of names) {
+                if (/aw|onnx|r2|model|ai/i.test(n)) {
+                  const c = await caches.open(n);
+                  await c.delete(absManifestUrl).catch(() => {});
+                }
+              }
+            }
+          } catch {}
+          const retryU = new URL(absManifestUrl);
+          retryU.searchParams.set('retry', String(Date.now()));
+          loaded = await fetchManifestOnce(retryU.href, 'no-store');
+        }
+        if (!loaded.ok) {
+          _manifests.set(kind, { available: false, reason: loaded.reason });
           return null;
         }
-        const ct = (res.headers.get('content-type') || '').toLowerCase();
-        if (ct.includes('text/html')) {
-          _manifests.set(kind, { available: false, reason: 'HTML_RESPONSE' });
-          return null;
-        }
-        const mf = await res.json();
-        const err = _validateManifest(mf);
-        if (err) {
-          _manifests.set(kind, { available: false, reason: err });
-          return null;
-        }
+        const mf = loaded.mf;
         let modelUrl = new URL(mf.model.file, absManifestUrl).href;
         const hashTag = typeof mf.model.sha256 === 'string' && mf.model.sha256.length >= 8
           ? 'h=' + encodeURIComponent(mf.model.sha256.slice(0, 12))
