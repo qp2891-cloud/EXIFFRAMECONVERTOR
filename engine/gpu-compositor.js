@@ -383,6 +383,9 @@
       return false;
     } finally {
       for (const t of textures) try { gl.deleteTexture(t); } catch {}
+      if (w * h > 4000000) {
+        try { canvas.width = 1; canvas.height = 1; } catch {}
+      }
     }
   }
 
@@ -433,6 +436,9 @@
       return false;
     } finally {
       for (const t of textures) try { gl.deleteTexture(t); } catch {}
+      if (w * h > 4000000) {
+        try { canvas.width = 1; canvas.height = 1; } catch {}
+      }
     }
   }
 
@@ -456,10 +462,17 @@
     return false;
   }
 
+  function releaseScratch() {
+    if (_inst && _inst.canvas) {
+      try { _inst.canvas.width = 1; _inst.canvas.height = 1; } catch {}
+    }
+  }
+
   AW.GpuCompositor = {
     isAvailable,
     isContextLost,
     simulateContextLoss,
+    releaseScratch,
     runFuse,
     runDetail
   };

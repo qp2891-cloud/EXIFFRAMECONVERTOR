@@ -28,6 +28,38 @@ let _idleReleaseMs = 45000;
 let _idleTimer = null;
 let _activeJobs = 0;
 let _cancelledTokens = new Set();
+const _jobAbortControllers = new Map();
+
+function createCancelledError() {
+  const e = new Error('CANCELLED');
+  e.name = 'AbortError';
+  return e;
+}
+
+function isJobCancelled(jobId) {
+  return !!(jobId && _cancelledTokens.has(jobId));
+}
+
+function isCancelError(err, jobId) {
+  return err?.name === 'AbortError' || err?.message === 'CANCELLED' || isJobCancelled(jobId);
+}
+
+function getJobSignal(jobId) {
+  if (!jobId) return undefined;
+  if (_cancelledTokens.has(jobId)) throw createCancelledError();
+  let ac = _jobAbortControllers.get(jobId);
+  if (!ac) {
+    ac = new AbortController();
+    _jobAbortControllers.set(jobId, ac);
+  }
+  return ac.signal;
+}
+
+function cleanupJobAbort(jobId) {
+  if (!jobId) return;
+  _jobAbortControllers.delete(jobId);
+  _cancelledTokens.delete(jobId);
+}
 
 function clearIdleTimer() {
   if (_idleTimer) { clearTimeout(_idleTimer); _idleTimer = null; }
@@ -261,8 +293,11 @@ async function fetchCachedBytes(url, onProgress, opts = {}) {
   const isRetry = !!opts.isRetry;
   const allowRetry = opts.allowRetry !== false && !isRetry;
   const jobId = opts.jobId || 0;
+  const signal = opts.signal || (jobId ? getJobSignal(jobId) : undefined);
   const cleanUrl = stripRetryParam(url);
   let foundPoisonedCache = false;
+
+  if (signal?.aborted || isJobCancelled(jobId)) throw createCancelledError();
 
   if (!bypassCache && !isRetry) {
     try {
@@ -284,11 +319,13 @@ async function fetchCachedBytes(url, onProgress, opts = {}) {
     }
   }
 
+  if (signal?.aborted || isJobCancelled(jobId)) throw createCancelledError();
+
   if (foundPoisonedCache && allowRetry) {
     await evictModelCache(cleanUrl);
     const retryUrl = buildRetryUrl(cleanUrl);
     notifyWorkerSelfHeal(jobId, cleanUrl, retryUrl, 'corrupt_cache');
-    return fetchCachedBytes(cleanUrl, onProgress, { ...opts, bypassCache: true, isRetry: true, allowRetry: false, _retryUrl: retryUrl });
+    return fetchCachedBytes(cleanUrl, onProgress, { ...opts, signal, bypassCache: true, isRetry: true, allowRetry: false, _retryUrl: retryUrl });
   }
 
   const fetchUrl = isRetry ? (opts._retryUrl || buildRetryUrl(cleanUrl)) : cleanUrl;
@@ -297,8 +334,9 @@ async function fetchCachedBytes(url, onProgress, opts = {}) {
   const attemptDownload = async () => {
     let res;
     try {
-      res = await fetch(fetchUrl, { cache: fetchCache });
+      res = await fetch(fetchUrl, { cache: fetchCache, signal });
     } catch (netErr) {
+      if (isCancelError(netErr, jobId) || signal?.aborted) throw createCancelledError();
       throw new Error('[모델 다운로드] 네트워크 오류 (' + fetchUrl + '): ' + (netErr?.message || String(netErr)));
     }
     if (!res.ok) throw new Error('[모델 다운로드] 실패 (HTTP ' + res.status + '): ' + fetchUrl);
@@ -312,8 +350,16 @@ async function fetchCachedBytes(url, onProgress, opts = {}) {
       const chunks = [];
       let got = 0, lastPct = -1;
       while (true) {
+        if (signal?.aborted || isJobCancelled(jobId)) {
+          try { await reader.cancel(); } catch {}
+          throw createCancelledError();
+        }
         const { done, value } = await reader.read();
         if (done) break;
+        if (signal?.aborted || isJobCancelled(jobId)) {
+          try { await reader.cancel(); } catch {}
+          throw createCancelledError();
+        }
         chunks.push(value);
         got += value.byteLength;
         const pct = Math.min(99, Math.round((got * 100) / total));
@@ -324,6 +370,7 @@ async function fetchCachedBytes(url, onProgress, opts = {}) {
       for (const ch of chunks) { bytes.set(ch, off); off += ch.byteLength; }
     } else {
       bytes = new Uint8Array(await res.arrayBuffer());
+      if (signal?.aborted || isJobCancelled(jobId)) throw createCancelledError();
     }
 
     if (bytes.byteLength < minBytes || looksLikeHtmlBytes(bytes)) {
@@ -334,6 +381,7 @@ async function fetchCachedBytes(url, onProgress, opts = {}) {
 
   try {
     const bytes = await attemptDownload();
+    if (signal?.aborted || isJobCancelled(jobId)) throw createCancelledError();
     try {
       if ('caches' in self) {
         const c = await caches.open(AW_CACHE_NAME);
@@ -342,11 +390,14 @@ async function fetchCachedBytes(url, onProgress, opts = {}) {
     } catch {}
     return { bytes, didRetry: isRetry, fromCache: false, cleanUrl };
   } catch (err) {
+    if (isCancelError(err, jobId) || signal?.aborted) {
+      throw createCancelledError();
+    }
     if (allowRetry) {
       await evictModelCache(cleanUrl);
       const retryUrl = buildRetryUrl(cleanUrl);
       notifyWorkerSelfHeal(jobId, cleanUrl, retryUrl, err?.message || 'fetch_failed');
-      return fetchCachedBytes(cleanUrl, onProgress, { ...opts, bypassCache: true, isRetry: true, allowRetry: false, _retryUrl: retryUrl });
+      return fetchCachedBytes(cleanUrl, onProgress, { ...opts, signal, bypassCache: true, isRetry: true, allowRetry: false, _retryUrl: retryUrl });
     }
     await evictModelCache(cleanUrl);
     throw err;
@@ -356,10 +407,12 @@ async function fetchCachedBytes(url, onProgress, opts = {}) {
 async function fetchModelBytes(absUrl, jobId, opts = {}) {
   const cleanUrl = stripRetryParam(absUrl);
   const forceRetry = !!opts.forceRetry;
+  const signal = jobId ? getJobSignal(jobId) : undefined;
+  if (signal?.aborted || isJobCancelled(jobId)) throw createCancelledError();
   if (/\.json(\?|$)/i.test(cleanUrl)) {
     const loadManifestJson = async (isRetry, customRetryUrl) => {
       const mfUrl = isRetry ? (customRetryUrl || buildRetryUrl(cleanUrl)) : cleanUrl;
-      const res = await fetch(mfUrl, { cache: isRetry ? 'no-store' : 'default' });
+      const res = await fetch(mfUrl, { cache: isRetry ? 'no-store' : 'default', signal });
       if (!res.ok) throw new Error('매니페스트 로드 실패 (HTTP ' + res.status + ')');
       const ct = (res.headers.get('content-type') || '').toLowerCase();
       if (ct.includes('text/html')) throw new Error('매니페스트 대신 HTML 응답');
@@ -371,6 +424,7 @@ async function fetchModelBytes(absUrl, jobId, opts = {}) {
     try {
       mf = await loadManifestJson(forceRetry, null);
     } catch (e) {
+      if (isCancelError(e, jobId) || signal?.aborted) throw createCancelledError();
       if (forceRetry) throw e;
       await evictModelCache(cleanUrl);
       const retryUrl = buildRetryUrl(cleanUrl);
@@ -383,11 +437,13 @@ async function fetchModelBytes(absUrl, jobId, opts = {}) {
     const urls = [cleanUrl];
     let total = 0;
     for (let i = 0; i < mf.parts.length; i++) {
+      if (signal?.aborted || isJobCancelled(jobId)) throw createCancelledError();
       self.postMessage({ type: 'progress', jobId, stage: 'download', text: '모델 수신 중 (' + (i + 1) + '/' + mf.parts.length + ')…', pct: Math.round((i / mf.parts.length) * 100) });
       const partUrl = new URL(mf.parts[i], base).href;
       urls.push(partUrl);
       const pr = await fetchCachedBytes(partUrl, null, {
         jobId,
+        signal,
         bypassCache: forceRetry,
         isRetry: forceRetry,
         allowRetry: !forceRetry
@@ -408,6 +464,7 @@ async function fetchModelBytes(absUrl, jobId, opts = {}) {
     self.postMessage({ type: 'progress', jobId, stage: 'download', text: '모델 다운로드 중… ' + pct + '%', pct });
   }, {
     jobId,
+    signal,
     bypassCache: forceRetry,
     isRetry: forceRetry,
     allowRetry: !forceRetry
@@ -483,10 +540,11 @@ async function ensureSession(modelKey, absUrl, baseHref, forceProvider, jobId, c
   let fetched = customBytes
     ? { bytes: new Uint8Array(customBytes), didRetry: true, urls: [] }
     : await fetchModelBytes(absUrl, jobId, { forceRetry: false });
+  if (isJobCancelled(jobId)) throw createCancelledError();
   let created = await tryCreateSession(fetched.bytes);
 
   // Self-heal once if session creation failed on potentially corrupted/stale cached model bytes
-  if (!created.sess && !customBytes && !fetched.didRetry) {
+  if (!created.sess && !customBytes && !fetched.didRetry && !isJobCancelled(jobId)) {
     const urlsToEvict = fetched.urls?.length ? fetched.urls : [absUrl];
     for (const u of urlsToEvict) await evictModelCache(u);
     const retryUrl = buildRetryUrl(stripRetryParam(absUrl));
@@ -495,9 +553,10 @@ async function ensureSession(modelKey, absUrl, baseHref, forceProvider, jobId, c
       fetched = await fetchModelBytes(absUrl, jobId, { forceRetry: true });
       created = await tryCreateSession(fetched.bytes);
     } catch (healErr) {
+      if (isCancelError(healErr, jobId)) throw createCancelledError();
       created.lastErr = healErr;
     }
-    if (!created.sess) {
+    if (!created.sess && !isJobCancelled(jobId)) {
       for (const u of (fetched.urls?.length ? fetched.urls : [absUrl])) await evictModelCache(u);
     }
   }
@@ -837,12 +896,16 @@ async function runTiledInference(msg) {
       [outRGBA.buffer]
     );
   } catch (err) {
+    if (isCancelError(err, jobId)) {
+      self.postMessage({ type: 'cancelled', jobId });
+      return;
+    }
     err.awStage = currentStage;
     err.awModelKey = modelKey;
     err.awProvider = currentProvider;
     throw err;
   } finally {
-    _cancelledTokens.delete(jobId);
+    cleanupJobAbort(jobId);
     if (acc) { try { acc.release(); } catch {} }
     _activeJobs = Math.max(0, _activeJobs - 1);
     scheduleIdleRelease();
@@ -1052,6 +1115,10 @@ async function runInpaintInference(msg) {
       [outRGBA.buffer]
     );
   } catch (err) {
+    if (isCancelError(err, jobId)) {
+      self.postMessage({ type: 'cancelled', jobId });
+      return;
+    }
     err.awStage = currentStage;
     err.awModelKey = modelKey || 'lama-inpaint';
     err.awProvider = currentProvider;
@@ -1062,7 +1129,7 @@ async function runInpaintInference(msg) {
     if (outMap) {
       try { for (const k of Object.keys(outMap)) outMap[k]?.dispose?.(); } catch {}
     }
-    _cancelledTokens.delete(jobId);
+    cleanupJobAbort(jobId);
     _activeJobs = Math.max(0, _activeJobs - 1);
     scheduleIdleRelease();
   }
@@ -1182,6 +1249,10 @@ async function runVectorInference(msg) {
       [outF32.buffer]
     );
   } catch (err) {
+    if (isCancelError(err, jobId)) {
+      self.postMessage({ type: 'cancelled', jobId });
+      return;
+    }
     err.awStage = 'vector';
     err.awModelKey = modelKey || 'policy-model';
     err.awProvider = 'wasm';
@@ -1191,6 +1262,222 @@ async function runVectorInference(msg) {
     if (outMap) {
       try { for (const k of Object.keys(outMap)) outMap[k]?.dispose?.(); } catch {}
     }
+    cleanupJobAbort(jobId);
+  }
+}
+
+async function runSegFormerInference(msg) {
+  const {
+    jobId, modelUrl, baseHref, size, rgba,
+    forceProvider, preferWasm, wasmThreads, idleReleaseMs, maxSessions
+  } = msg;
+  const sz = size || 512;
+  const plane = sz * sz;
+  if (maxSessions) _maxSessions = Math.max(1, maxSessions);
+  if (wasmThreads) { _wasmThreads = Math.max(1, Math.min(4, wasmThreads)); applyWasmThreadLimit(); }
+  if (typeof idleReleaseMs === 'number' && idleReleaseMs > 0) _idleReleaseMs = idleReleaseMs;
+
+  clearIdleTimer();
+  _activeJobs++;
+  const t0 = performance.now();
+  let currentStage = 'session_init';
+  let currentProvider = '';
+  let tIn = null, outMap = null;
+  try {
+    let rec = await ensureSession('segformer-19', modelUrl, baseHref, forceProvider || null, jobId, null, !!preferWasm);
+    if (isJobCancelled(jobId)) {
+      self.postMessage({ type: 'cancelled', jobId });
+      return;
+    }
+    let { session, provider } = rec;
+    currentProvider = provider;
+    currentStage = 'segformer_infer';
+    const ort = _ort;
+
+    const d = new Uint8ClampedArray(rgba);
+    const inp = new Float32Array(3 * plane);
+    const m0 = 0.485, m1 = 0.456, m2 = 0.406, s0 = 0.229, s1 = 0.224, s2 = 0.225;
+    for (let i = 0, z = 0; i < plane; i++, z += 4) {
+      inp[i] = (d[z] / 255 - m0) / s0;
+      inp[plane + i] = (d[z + 1] / 255 - m1) / s1;
+      inp[2 * plane + i] = (d[z + 2] / 255 - m2) / s2;
+    }
+    const runOnce = async (sess) => {
+      const inName = sess.inputNames?.[0] || 'pixel_values';
+      const outName = sess.outputNames?.[0] || 'logits';
+      tIn = new ort.Tensor('float32', inp, [1, 3, sz, sz]);
+      const om = await sess.run({ [inName]: tIn });
+      const outT = om[outName] || Object.values(om)[0];
+      const data = typeof outT?.getData === 'function' ? await outT.getData() : outT?.data;
+      return { om, outT, data };
+    };
+
+    let outT = null, data = null;
+    try {
+      const r1 = await runOnce(session);
+      outMap = r1.om; outT = r1.outT; data = r1.data;
+    } catch (runErr) {
+      if (isCancelError(runErr, jobId)) throw createCancelledError();
+      if (provider === 'webgpu' && !forceProvider) {
+        self.postMessage({ type: 'log', level: 'warn', msg: 'SegFormer WebGPU 오류 → WASM 폴백: ' + (runErr?.message || String(runErr)) });
+        try { tIn?.dispose?.(); } catch {}
+        tIn = null;
+        if (outMap) { try { for (const t of Object.values(outMap)) t?.dispose?.(); } catch {} outMap = null; }
+        rec = await ensureSession('segformer-19', modelUrl, baseHref, 'wasm', jobId, null, true);
+        session = rec.session; provider = rec.provider; currentProvider = provider;
+        const r2 = await runOnce(session);
+        outMap = r2.om; outT = r2.outT; data = r2.data;
+      } else {
+        throw runErr;
+      }
+    }
+
+    const C = 19;
+    const dims = outT?.dims;
+    if (dims?.length !== 4 || dims[0] !== 1 || dims[1] !== C || !(dims[2] > 0 && dims[3] > 0)) {
+      throw new Error('마스크 출력은 [1,19,H,W]가 필요합니다.');
+    }
+    const oh = dims[2], ow = dims[3], olen = ow * oh;
+    if (!data || data.length !== C * olen) throw new Error('마스크 출력 길이 오류');
+    const bg = new Float32Array(olen), hair = new Float32Array(olen), skin = new Float32Array(olen), clothes = new Float32Array(olen);
+    const glasses = new Float32Array(olen), eyes = new Float32Array(olen), eyebrows = new Float32Array(olen), lips = new Float32Array(olen);
+    let skinHits = 0;
+    for (let i = 0; i < olen; i++) {
+      let bestC = 0, bestV = -1e9;
+      for (let k = 0; k < C; k++) {
+        const v = Number(data[k * olen + i]);
+        if (!Number.isFinite(v)) throw new Error('마스크 값 오류(NaN/Inf)');
+        if (v > bestV) { bestV = v; bestC = k; }
+      }
+      if (bestC === 0) bg[i] = 1;
+      else if (bestC === 13) hair[i] = 1;
+      else if (bestC === 1 || bestC === 2 || bestC === 8 || bestC === 9 || bestC === 17) { skin[i] = 1; skinHits++; }
+      else if (bestC === 14 || bestC === 18) clothes[i] = 1;
+      else if (bestC === 3) glasses[i] = 1;
+      else if (bestC === 4 || bestC === 5) eyes[i] = 1;
+      else if (bestC === 6 || bestC === 7) eyebrows[i] = 1;
+      else if (bestC === 10 || bestC === 11 || bestC === 12) lips[i] = 1;
+    }
+    const ms = +(performance.now() - t0).toFixed(1);
+    self.postMessage(
+      {
+        type: 'done', jobId, w: ow, h: oh,
+        bg: bg.buffer, hair: hair.buffer, skin: skin.buffer, clothes: clothes.buffer,
+        glasses: glasses.buffer, eyes: eyes.buffer, eyebrows: eyebrows.buffer, lips: lips.buffer,
+        skinHits, provider, ms
+      },
+      [bg.buffer, hair.buffer, skin.buffer, clothes.buffer, glasses.buffer, eyes.buffer, eyebrows.buffer, lips.buffer]
+    );
+  } catch (err) {
+    if (isCancelError(err, jobId)) {
+      self.postMessage({ type: 'cancelled', jobId });
+      return;
+    }
+    err.awStage = currentStage;
+    err.awModelKey = 'segformer-19';
+    err.awProvider = currentProvider;
+    throw err;
+  } finally {
+    try { tIn?.dispose?.(); } catch {}
+    if (outMap) { try { for (const t of Object.values(outMap)) t?.dispose?.(); } catch {} }
+    cleanupJobAbort(jobId);
+    _activeJobs = Math.max(0, _activeJobs - 1);
+    scheduleIdleRelease();
+  }
+}
+
+async function runMattingInference(msg) {
+  const {
+    jobId, modelUrl, baseHref, size, rgba,
+    forceProvider, preferWasm, wasmThreads, idleReleaseMs, maxSessions
+  } = msg;
+  const sz = size || 512;
+  const plane = sz * sz;
+  if (maxSessions) _maxSessions = Math.max(1, maxSessions);
+  if (wasmThreads) { _wasmThreads = Math.max(1, Math.min(4, wasmThreads)); applyWasmThreadLimit(); }
+  if (typeof idleReleaseMs === 'number' && idleReleaseMs > 0) _idleReleaseMs = idleReleaseMs;
+
+  clearIdleTimer();
+  _activeJobs++;
+  const t0 = performance.now();
+  let currentStage = 'session_init';
+  let currentProvider = '';
+  let tIn = null, outMap = null;
+  try {
+    let rec = await ensureSession('modnet-fp16', modelUrl, baseHref, forceProvider || null, jobId, null, !!preferWasm);
+    if (isJobCancelled(jobId)) {
+      self.postMessage({ type: 'cancelled', jobId });
+      return;
+    }
+    let { session, provider } = rec;
+    currentProvider = provider;
+    currentStage = 'matting_infer';
+    const ort = _ort;
+
+    const id = new Uint8ClampedArray(rgba);
+    const inp = new Float32Array(3 * plane);
+    for (let i = 0; i < plane; i++) {
+      const k = i * 4;
+      inp[i] = (id[k] / 255 - 0.5) / 0.5;
+      inp[plane + i] = (id[k + 1] / 255 - 0.5) / 0.5;
+      inp[2 * plane + i] = (id[k + 2] / 255 - 0.5) / 0.5;
+    }
+    const runOnce = async (sess) => {
+      const inName = sess.inputNames?.[0] || 'input';
+      const outName = sess.outputNames?.[0] || 'output';
+      tIn = new ort.Tensor('float32', inp, [1, 3, sz, sz]);
+      const om = await sess.run({ [inName]: tIn });
+      const outT = om[outName] || Object.values(om)[0];
+      const data = typeof outT?.getData === 'function' ? await outT.getData() : outT?.data;
+      return { om, data };
+    };
+
+    let data = null;
+    try {
+      const r1 = await runOnce(session);
+      outMap = r1.om; data = r1.data;
+    } catch (runErr) {
+      if (isCancelError(runErr, jobId)) throw createCancelledError();
+      if (provider === 'webgpu' && !forceProvider) {
+        self.postMessage({ type: 'log', level: 'warn', msg: 'MODNet WebGPU 오류 → WASM 폴백: ' + (runErr?.message || String(runErr)) });
+        try { tIn?.dispose?.(); } catch {}
+        tIn = null;
+        if (outMap) { try { for (const t of Object.values(outMap)) t?.dispose?.(); } catch {} outMap = null; }
+        rec = await ensureSession('modnet-fp16', modelUrl, baseHref, 'wasm', jobId, null, true);
+        session = rec.session; provider = rec.provider; currentProvider = provider;
+        const r2 = await runOnce(session);
+        outMap = r2.om; data = r2.data;
+      } else {
+        throw runErr;
+      }
+    }
+
+    if (!data || data.length < plane) throw new Error('MODNet 출력 텐서 오류');
+    const alpha = new Float32Array(plane);
+    for (let i = 0; i < plane; i++) {
+      const v = Number(data[i]);
+      alpha[i] = Number.isFinite(v) ? clamp(v, 0, 1) : 0;
+    }
+    const ms = +(performance.now() - t0).toFixed(1);
+    self.postMessage(
+      { type: 'done', jobId, size: sz, alpha: alpha.buffer, provider, ms },
+      [alpha.buffer]
+    );
+  } catch (err) {
+    if (isCancelError(err, jobId)) {
+      self.postMessage({ type: 'cancelled', jobId });
+      return;
+    }
+    err.awStage = currentStage;
+    err.awModelKey = 'modnet-fp16';
+    err.awProvider = currentProvider;
+    throw err;
+  } finally {
+    try { tIn?.dispose?.(); } catch {}
+    if (outMap) { try { for (const t of Object.values(outMap)) t?.dispose?.(); } catch {} }
+    cleanupJobAbort(jobId);
+    _activeJobs = Math.max(0, _activeJobs - 1);
+    scheduleIdleRelease();
   }
 }
 
@@ -1198,6 +1485,11 @@ self.onmessage = async function (ev) {
   const msg = ev.data || {};
   if (msg.type === 'cancel') {
     _cancelledTokens.add(msg.jobId);
+    const ac = _jobAbortControllers.get(msg.jobId);
+    if (ac) {
+      try { ac.abort(); } catch {}
+      _jobAbortControllers.delete(msg.jobId);
+    }
     return;
   }
   if (msg.type === 'configure') {
@@ -1242,6 +1534,10 @@ self.onmessage = async function (ev) {
     try {
       await runVectorInference(msg);
     } catch (err) {
+      if (isCancelError(err, msg.jobId)) {
+        self.postMessage({ type: 'cancelled', jobId: msg.jobId });
+        return;
+      }
       self.postMessage({
         type: 'error',
         jobId: msg.jobId,
@@ -1257,6 +1553,10 @@ self.onmessage = async function (ev) {
     try {
       await runInpaintInference(msg);
     } catch (err) {
+      if (isCancelError(err, msg.jobId)) {
+        self.postMessage({ type: 'cancelled', jobId: msg.jobId });
+        return;
+      }
       self.postMessage({
         type: 'error',
         jobId: msg.jobId,
@@ -1268,10 +1568,52 @@ self.onmessage = async function (ev) {
     }
     return;
   }
+  if (msg.type === 'segformer') {
+    try {
+      await runSegFormerInference(msg);
+    } catch (err) {
+      if (isCancelError(err, msg.jobId)) {
+        self.postMessage({ type: 'cancelled', jobId: msg.jobId });
+        return;
+      }
+      self.postMessage({
+        type: 'error',
+        jobId: msg.jobId,
+        error: err?.message || String(err),
+        stage: err?.awStage || 'segformer',
+        modelKey: 'segformer-19',
+        provider: err?.awProvider || ''
+      });
+    }
+    return;
+  }
+  if (msg.type === 'matting') {
+    try {
+      await runMattingInference(msg);
+    } catch (err) {
+      if (isCancelError(err, msg.jobId)) {
+        self.postMessage({ type: 'cancelled', jobId: msg.jobId });
+        return;
+      }
+      self.postMessage({
+        type: 'error',
+        jobId: msg.jobId,
+        error: err?.message || String(err),
+        stage: err?.awStage || 'matting',
+        modelKey: 'modnet-fp16',
+        provider: err?.awProvider || ''
+      });
+    }
+    return;
+  }
   if (msg.type === 'run') {
     try {
       await runTiledInference(msg);
     } catch (err) {
+      if (isCancelError(err, msg.jobId)) {
+        self.postMessage({ type: 'cancelled', jobId: msg.jobId });
+        return;
+      }
       self.postMessage({
         type: 'error',
         jobId: msg.jobId,

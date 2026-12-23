@@ -108,10 +108,25 @@
       maxIn = (pol?.workCaps?.['4x']) || (isMob ? 768 : 1280);
     }
 
-    const sc = Math.min(1, maxIn / longSide);
-    const w = Math.max(16, Math.round(rw * sc));
-    const h = Math.max(16, Math.round(rh * sc));
-    return { w, h, scaleFromOrig: sc, wasDownscaled: sc < 0.999 };
+    const sc0 = Math.min(1, maxIn / longSide);
+    let w = Math.max(16, Math.round(rw * sc0));
+    let h = Math.max(16, Math.round(rh * sc0));
+
+    // Hard output-pixel ceiling prevents 24-33MP photos from OOMing WeightedTileAccumulator
+    const outScale = (mode === '4x' || mode === 'sr4x') ? 4 : ((mode === '2x' || mode === 'sr2x') ? 2 : 1);
+    const defaultMaxOutPx = outScale >= 2 ? (isMob ? 10000000 : 18000000) : (isMob ? 6500000 : 16777216);
+    const maxOutPx = (pol?.maxOutPixels && pol.maxOutPixels > 0) ? Math.min(defaultMaxOutPx, pol.maxOutPixels) : defaultMaxOutPx;
+    const outPx = (w * outScale) * (h * outScale);
+    let outCapped = false;
+    if (outPx > maxOutPx) {
+      const capFactor = Math.sqrt(maxOutPx / outPx);
+      w = Math.max(16, Math.floor(w * capFactor));
+      h = Math.max(16, Math.floor(h * capFactor));
+      outCapped = true;
+    }
+
+    const sc = Math.min(w / rw, h / rh);
+    return { w, h, scaleFromOrig: sc, wasDownscaled: sc < 0.999, outCapped };
   }
 
   /**

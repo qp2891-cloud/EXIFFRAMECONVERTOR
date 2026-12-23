@@ -239,11 +239,22 @@
     }
   }
 
+  function _releaseWorkspaces() {
+    _faceWS.cap = 0;
+    _faceWS.pL = _faceWS.pA = _faceWS.pB = null;
+    _faceWS.baseL = _faceWS.baseA = _faceWS.baseB = null;
+    _faceWS.lfL = _faceWS.irisLocalL = null;
+    _faceWS.num = _faceWS.den = _faceWS.tmp = _faceWS.alt = _faceWS.denOut = null;
+    _popWS.cap = 0;
+    _popWS.lum = _popWS.lfY = _popWS.tmp = null;
+  }
+
   function clearCache() {
     _maskCache.proxy.length = 0;
     _maskCache.full.length = 0;
     _segCache.proxy.key = ''; _segCache.proxy.fg = null;
     _segCache.full.key = ''; _segCache.full.fg = null;
+    _releaseWorkspaces();
   }
 
   // --- Geometry helpers (pure CPU, zero canvas allocations) ---
@@ -944,6 +955,13 @@
     }
 
     ctx.putImageData(imgData, rx, ry);
+    if (rw * rh > 2500000) {
+      _faceWS.cap = 0;
+      _faceWS.pL = _faceWS.pA = _faceWS.pB = null;
+      _faceWS.baseL = _faceWS.baseA = _faceWS.baseB = null;
+      _faceWS.lfL = _faceWS.irisLocalL = null;
+      _faceWS.num = _faceWS.den = _faceWS.tmp = _faceWS.alt = _faceWS.denOut = null;
+    }
   }
 
   // F6: One-Click Subject Pop using cached feathered MODNet person alpha (zero alloc on steady drags!)
@@ -1016,6 +1034,13 @@
       d[k + 2] = nb <= 0 ? 0 : nb >= 1 ? 255 : Math.round(nb * 255);
     }
     ctx.putImageData(imgData, 0, 0);
+    if (n > 4000000) {
+      _popWS.cap = 0;
+      _popWS.lum = _popWS.lfY = _popWS.tmp = null;
+      if (_segCache.full.w * _segCache.full.h > 4000000) {
+        _segCache.full.key = ''; _segCache.full.w = 0; _segCache.full.h = 0; _segCache.full.fg = null;
+      }
+    }
   }
 
   function applyPortraitRetouch(ctx, iw, ih, pr, photo, opts) {
@@ -1074,6 +1099,7 @@
     retouchKey,
     invalidateCache,
     clearCache,
+    releaseWorkspaces: _releaseWorkspaces,
     applyPortraitRetouch,
     _stats: () => ({
       proxyEntries: _maskCache.proxy.length,

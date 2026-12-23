@@ -10,6 +10,9 @@
 
   const AW = (root.AWEngine = root.AWEngine || {});
 
+  const CACHE_NAME = 'aw-onnx-models-v2';
+  const LEGACY_CACHE_NAMES = ['aw-onnx-models-v1'];
+
   const REGISTRY = {
     'span2x-nomos': {
       id: 'span2x-nomos',
@@ -236,6 +239,8 @@
   }
 
   AW.Models = {
+    CACHE_NAME,
+    LEGACY_CACHE_NAMES,
     REGISTRY,
     getModel,
     listCommercialSafe,

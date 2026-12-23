@@ -275,10 +275,13 @@ export default {
 
     // 3. Password-protected admin stats endpoint
     if (url.pathname === '/api/stats' && request.method === 'GET') {
-      const expected = env.ADMIN_PASS || '24326';
+      const expected = typeof env?.ADMIN_PASS === 'string' ? env.ADMIN_PASS.trim() : '';
+      if (!expected) {
+        return Response.json({ error: 'Admin auth not configured' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+      }
       const provided = request.headers.get('X-Admin-Pass') || '';
       if (!provided || provided !== expected) {
-        return Response.json({ error: 'Unauthorized' }, { status: 401 });
+        return Response.json({ error: 'Unauthorized' }, { status: 401, headers: { 'Cache-Control': 'no-store' } });
       }
       if (!env.DB) {
         return Response.json({ error: 'D1 binding DB not configured' }, { status: 500 });

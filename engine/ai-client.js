@@ -11,9 +11,18 @@
 
   let _worker = null;
   let _workerFailed = false;
+  let _workerCrashCount = 0;
+  let _lastCrashAt = 0;
+  const MAX_WORKER_CRASHES = 3;
   let _seq = 0;
   let _selfHealHandler = null;
   const _jobs = new Map();
+
+  function resetWorkerState() {
+    _workerFailed = false;
+    _workerCrashCount = 0;
+    _lastCrashAt = 0;
+  }
 
   function setSelfHealHandler(fn) {
     _selfHealHandler = typeof fn === 'function' ? fn : null;
@@ -90,8 +99,11 @@
         }
       };
       _worker.onerror = function (err) {
-        console.warn('[AW-Worker] Error, disabling worker:', err?.message || err);
-        _workerFailed = true;
+        const now = Date.now();
+        _workerCrashCount = (now - _lastCrashAt > 60000) ? 1 : (_workerCrashCount + 1);
+        _lastCrashAt = now;
+        _workerFailed = _workerCrashCount >= MAX_WORKER_CRASHES;
+        console.warn('[AW-Worker] Error (' + _workerCrashCount + '/' + MAX_WORKER_CRASHES + '):', err?.message || err);
         try { _worker?.terminate?.(); } catch {}
         _worker = null;
         for (const [, job] of _jobs.entries()) {
@@ -303,11 +315,88 @@
     });
   }
 
+  function runSegFormer(params, onProgress) {
+    const w = ensureWorker();
+    if (!w) return Promise.reject(new Error('WORKER_UNAVAILABLE'));
+    const jobId = ++_seq;
+    const rawRgba = params.rgba;
+    const rgbaCopy = rawRgba instanceof Uint8ClampedArray
+      ? rawRgba.buffer.slice(rawRgba.byteOffset, rawRgba.byteOffset + rawRgba.byteLength)
+      : rawRgba;
+    const absModelUrl = /^https?:\/\//i.test(params.modelUrl)
+      ? params.modelUrl
+      : new URL(params.modelUrl, location.href).href;
+
+    const payload = {
+      type: 'segformer',
+      jobId,
+      modelUrl: absModelUrl,
+      baseHref: new URL('./engine/ai-worker.js', location.href).href,
+      size: params.size || 512,
+      rgba: rgbaCopy,
+      forceProvider: params.forceProvider || null,
+      preferWasm: !!params.preferWasm,
+      wasmThreads: params.wasmThreads || 0,
+      idleReleaseMs: params.idleReleaseMs || 0,
+      maxSessions: params.maxSessions || 2
+    };
+    return new Promise((resolve, reject) => {
+      _jobs.set(jobId, { resolve, reject, onProgress });
+      if (params.onJobId) params.onJobId(jobId);
+      try {
+        w.postMessage(payload, [rgbaCopy]);
+      } catch (e) {
+        _jobs.delete(jobId);
+        reject(e);
+      }
+    });
+  }
+
+  function runMatting(params, onProgress) {
+    const w = ensureWorker();
+    if (!w) return Promise.reject(new Error('WORKER_UNAVAILABLE'));
+    const jobId = ++_seq;
+    const rawRgba = params.rgba;
+    const rgbaCopy = rawRgba instanceof Uint8ClampedArray
+      ? rawRgba.buffer.slice(rawRgba.byteOffset, rawRgba.byteOffset + rawRgba.byteLength)
+      : rawRgba;
+    const absModelUrl = /^https?:\/\//i.test(params.modelUrl)
+      ? params.modelUrl
+      : new URL(params.modelUrl, location.href).href;
+
+    const payload = {
+      type: 'matting',
+      jobId,
+      modelUrl: absModelUrl,
+      baseHref: new URL('./engine/ai-worker.js', location.href).href,
+      size: params.size || 512,
+      rgba: rgbaCopy,
+      forceProvider: params.forceProvider || null,
+      preferWasm: !!params.preferWasm,
+      wasmThreads: params.wasmThreads || 0,
+      idleReleaseMs: params.idleReleaseMs || 0,
+      maxSessions: params.maxSessions || 2
+    };
+    return new Promise((resolve, reject) => {
+      _jobs.set(jobId, { resolve, reject, onProgress });
+      if (params.onJobId) params.onJobId(jobId);
+      try {
+        w.postMessage(payload, [rgbaCopy]);
+      } catch (e) {
+        _jobs.delete(jobId);
+        reject(e);
+      }
+    });
+  }
+
   AW.AiClient = {
     canUseWorker,
+    resetWorkerState,
     setSelfHealHandler,
     runTiled,
     runInpaint,
+    runSegFormer,
+    runMatting,
     runVector,
     cancel,
     release,
