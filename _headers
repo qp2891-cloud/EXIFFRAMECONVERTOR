@@ -2,8 +2,21 @@
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Embedder-Policy: credentialless
 
+/
+  Cache-Control: no-cache, no-store, must-revalidate
+  Pragma: no-cache
+
+/index.html
+  Cache-Control: no-cache, no-store, must-revalidate
+  Pragma: no-cache
+
+/version.json
+  Cache-Control: no-cache, no-store, must-revalidate
+  Pragma: no-cache
+
 /ai-models/*
   Cross-Origin-Resource-Policy: same-origin
 
 /engine/*
   Cross-Origin-Resource-Policy: same-origin
+  Cache-Control: no-cache, must-revalidate

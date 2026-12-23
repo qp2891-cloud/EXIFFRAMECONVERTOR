@@ -4,7 +4,11 @@
  */
 'use strict';
 
-importScripts('./tiling.js');
+(function(){
+  let q = '';
+  try { const v = new URL(self.location.href).searchParams.get('v'); if (v) q = '?v=' + encodeURIComponent(v); } catch {}
+  importScripts('./tiling.js' + q);
+})();
 
 const AW_CACHE_NAME = 'aw-onnx-models-v2';
 const AW_CACHE_NAMES = [AW_CACHE_NAME, 'aw-onnx-models-v1'];

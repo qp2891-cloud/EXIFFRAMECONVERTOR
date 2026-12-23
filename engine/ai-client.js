@@ -25,7 +25,8 @@
     if (_worker) return _worker;
     if (!canUseWorker()) return null;
     try {
-      const workerUrl = new URL('./engine/ai-worker.js', location.href).href;
+      const bv = root.__AW_BUILD__ ? ('?v=' + encodeURIComponent(root.__AW_BUILD__)) : '';
+      const workerUrl = new URL('./engine/ai-worker.js' + bv, location.href).href;
       _worker = new Worker(workerUrl);
       _worker.onmessage = function (ev) {
         const msg = ev.data || {};

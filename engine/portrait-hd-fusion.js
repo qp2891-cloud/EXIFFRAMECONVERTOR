@@ -723,7 +723,8 @@
     if (typeof location !== 'undefined' && location.protocol === 'file:') return null;
     if (_fusionWorker) return _fusionWorker;
     try {
-      const w = new Worker('./engine/fusion-worker.js');
+      const bv = root.__AW_BUILD__ ? ('?v=' + encodeURIComponent(root.__AW_BUILD__)) : '';
+      const w = new Worker('./engine/fusion-worker.js' + bv);
       w.onmessage = ev => {
         const msg = ev.data || {};
         const p = _fusionPending.get(msg.id);
