@@ -47,6 +47,7 @@ from PIL import Image, ImageDraw
 from playwright.sync_api import sync_playwright
 
 REPO = Path(__file__).resolve().parent.parent
+GOLDEN_FIXTURE = REPO / "tests" / "fixtures" / "ai_policy_golden_vectors.json"
 LAB_CONTRACTS = REPO.parent / "aperture-style-lab" / "contracts"
 HD_DIR = REPO / "models" / "ai-engines" / "hd_policy"
 STYLE_DIR = REPO / "models" / "ai-engines" / "style_portrait"
@@ -145,8 +146,75 @@ def sha256_file(path: Path) -> str:
 
 
 def run_contract_and_model_checks():
-    # Feature extractor parity via Node
-    node_script = """
+    # Manifest SHA-256 + Python ORT sanity check
+    hd_mf = json.loads((HD_DIR / "hd_policy_manifest.json").read_text(encoding="utf-8"))
+    st_mf = json.loads((STYLE_DIR / "style_manifest.json").read_text(encoding="utf-8"))
+    hd_onnx = HD_DIR / hd_mf["model"]["file"]
+    st_onnx = STYLE_DIR / st_mf["model"]["file"]
+    hd_sha = sha256_file(hd_onnx)
+    st_sha = sha256_file(st_onnx)
+    hd_sess = ort.InferenceSession(str(hd_onnx), providers=["CPUExecutionProvider"])
+    st_sess = ort.InferenceSession(str(st_onnx), providers=["CPUExecutionProvider"])
+    hd_out = hd_sess.run([hd_mf["output"]["name"]], {hd_mf["input"]["name"]: np.full((1, 36), 0.3, np.float32)})[0]
+    st_out = st_sess.run([st_mf["output"]["name"]], {st_mf["input"]["name"]: np.full((1, 68), 0.3, np.float32)})[0]
+
+    sha_ok = (
+        hd_sha == hd_mf["model"]["sha256"]
+        and st_sha == st_mf["model"]["sha256"]
+        and hd_out.shape == (1, 15)
+        and st_out.shape == (1, 40)
+        and bool(np.all(np.isfinite(hd_out)))
+        and bool(np.all(np.isfinite(st_out)))
+    )
+
+    # Feature extractor parity via Node against bundled golden vectors (+ optional external lab contracts)
+    golden_node_script = """
+const fs = require('fs');
+const eng = require(process.argv[1]);
+const fixture = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+
+function makeRgba(w, h, seed) {
+  let s = seed;
+  const rnd = () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+  const buf = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      buf[i] = Math.min(255, Math.max(0, Math.round(135 + 65 * Math.sin(x * 0.08) + (rnd() - 0.5) * 48)));
+      buf[i+1] = Math.min(255, Math.max(0, Math.round(115 + 55 * Math.cos(y * 0.06) + (rnd() - 0.5) * 40)));
+      buf[i+2] = Math.min(255, Math.max(0, Math.round(100 + 45 * Math.sin((x+y) * 0.05) + (rnd() - 0.5) * 35)));
+      buf[i+3] = 255;
+    }
+  }
+  return buf;
+}
+
+let maxStyleErr = 0;
+let styleFeatures = [];
+for (const c of fixture.style_contract.cases) {
+  const fEng = eng.extractFeaturesFromRGBA(makeRgba(c.w, c.h, c.seed), c.w, c.h);
+  if (fEng.length !== 68) throw new Error('style feature dim mismatch: ' + fEng.length);
+  for (let i = 0; i < 68; i++) {
+    if (!Number.isFinite(fEng[i])) throw new Error('non-finite style feature ' + i);
+    maxStyleErr = Math.max(maxStyleErr, Math.abs(c.features68[i] - fEng[i]));
+  }
+  styleFeatures.push({ id: c.id, feat: Array.from(fEng) });
+}
+
+let maxHdErr = 0;
+let hdFeatures = [];
+for (const c of fixture.hd_contract.cases) {
+  const hdEng = eng.extractHdFeaturesFromRGBA(makeRgba(c.w, c.h, c.seed), c.w, c.h, { iso: c.iso, faceBox: c.faceBox });
+  if (hdEng.length !== 36) throw new Error('hd feature dim mismatch: ' + hdEng.length);
+  for (let i = 0; i < 36; i++) {
+    if (!Number.isFinite(hdEng[i])) throw new Error('non-finite hd feature ' + i);
+    maxHdErr = Math.max(maxHdErr, Math.abs(c.features36[i] - hdEng[i]));
+  }
+  hdFeatures.push({ id: c.id, feat: Array.from(hdEng) });
+}
+console.log(JSON.stringify({ maxStyleErr, maxHdErr, styleCases: styleFeatures.length, hdCases: hdFeatures.length, styleFeatures, hdFeatures }));
+"""
+    lab_node_script = """
 const refStyle = require(process.argv[1]);
 const refHd = require(process.argv[2]);
 const eng = require(process.argv[3]);
@@ -184,44 +252,68 @@ for (const [w, h, fb, iso] of [
   const hdEng = eng.extractHdFeaturesFromRGBA(hBuf, w, h, { iso, faceBox: fb });
   for (let i = 0; i < 36; i++) maxHdErr = Math.max(maxHdErr, Math.abs(hdRef[i] - hdEng[i]));
 }
-console.log(JSON.stringify({ maxStyleErr, maxHdErr }));
+console.log(JSON.stringify({ labStyleErr: maxStyleErr, labHdErr: maxHdErr }));
 """
     parity_ok = False
     parity_detail = ""
-    ref_style = LAB_CONTRACTS / "reference_feature_extractor.js"
-    ref_hd = LAB_CONTRACTS / "reference_hd_feature_extractor.js"
     eng_js = REPO / "engine" / "ai-policy-engine.js"
-    if ref_style.is_file() and ref_hd.is_file():
+    if GOLDEN_FIXTURE.is_file():
+        fixture = json.loads(GOLDEN_FIXTURE.read_text(encoding="utf-8"))
         out = subprocess.check_output(
-            ["node", "-e", node_script, str(ref_style), str(ref_hd), str(eng_js)],
+            ["node", "-e", golden_node_script, str(eng_js), str(GOLDEN_FIXTURE)],
             text=True,
         ).strip()
         data = json.loads(out)
-        parity_ok = data["maxStyleErr"] < 1e-6 and data["maxHdErr"] < 1e-6
-        parity_detail = out
+        max_ort_style_err = 0.0
+        for case, got in zip(fixture["style_contract"]["cases"], data["styleFeatures"]):
+            py_o = st_sess.run(
+                [st_mf["output"]["name"]],
+                {st_mf["input"]["name"]: np.array([got["feat"]], dtype=np.float32)},
+            )[0][0]
+            max_ort_style_err = max(max_ort_style_err, float(np.max(np.abs(py_o - np.array(case["ortOutput40"], dtype=np.float32)))))
+        max_ort_hd_err = 0.0
+        for case, got in zip(fixture["hd_contract"]["cases"], data["hdFeatures"]):
+            py_o = hd_sess.run(
+                [hd_mf["output"]["name"]],
+                {hd_mf["input"]["name"]: np.array([got["feat"]], dtype=np.float32)},
+            )[0][0]
+            max_ort_hd_err = max(max_ort_hd_err, float(np.max(np.abs(py_o - np.array(case["ortOutput15"], dtype=np.float32)))))
+
+        summary = {
+            "source": "golden_fixture",
+            "styleCases": data["styleCases"],
+            "hdCases": data["hdCases"],
+            "maxStyleErr": data["maxStyleErr"],
+            "maxHdErr": data["maxHdErr"],
+            "maxOrtStyleErr": round(max_ort_style_err, 8),
+            "maxOrtHdErr": round(max_ort_hd_err, 8),
+        }
+        parity_ok = (
+            fixture["style_contract"]["feature_spec"] == st_mf["input"]["feature_spec"]
+            and fixture["hd_contract"]["feature_spec"] == hd_mf["input"]["feature_spec"]
+            and fixture["style_contract"]["model_sha256"] == st_sha
+            and fixture["hd_contract"]["model_sha256"] == hd_sha
+            and data["maxStyleErr"] < 1e-6
+            and data["maxHdErr"] < 1e-6
+            and max_ort_style_err < 1e-5
+            and max_ort_hd_err < 1e-5
+        )
+        # Optional live cross-check if sibling aperture-style-lab is also present
+        ref_style = LAB_CONTRACTS / "reference_feature_extractor.js"
+        ref_hd = LAB_CONTRACTS / "reference_hd_feature_extractor.js"
+        if ref_style.is_file() and ref_hd.is_file():
+            lab_out = json.loads(
+                subprocess.check_output(
+                    ["node", "-e", lab_node_script, str(ref_style), str(ref_hd), str(eng_js)],
+                    text=True,
+                ).strip()
+            )
+            summary.update(lab_out)
+            parity_ok = parity_ok and lab_out["labStyleErr"] < 1e-6 and lab_out["labHdErr"] < 1e-6
+        parity_detail = json.dumps(summary)
     else:
-        parity_detail = f"reference contracts not found at {LAB_CONTRACTS}"
+        parity_detail = f"golden fixture not found at {GOLDEN_FIXTURE}"
 
-    # Manifest SHA-256 + Python ORT sanity check
-    hd_mf = json.loads((HD_DIR / "hd_policy_manifest.json").read_text(encoding="utf-8"))
-    st_mf = json.loads((STYLE_DIR / "style_manifest.json").read_text(encoding="utf-8"))
-    hd_onnx = HD_DIR / hd_mf["model"]["file"]
-    st_onnx = STYLE_DIR / st_mf["model"]["file"]
-    hd_sha = sha256_file(hd_onnx)
-    st_sha = sha256_file(st_onnx)
-    hd_sess = ort.InferenceSession(str(hd_onnx), providers=["CPUExecutionProvider"])
-    st_sess = ort.InferenceSession(str(st_onnx), providers=["CPUExecutionProvider"])
-    hd_out = hd_sess.run([hd_mf["output"]["name"]], {hd_mf["input"]["name"]: np.full((1, 36), 0.3, np.float32)})[0]
-    st_out = st_sess.run([st_mf["output"]["name"]], {st_mf["input"]["name"]: np.full((1, 68), 0.3, np.float32)})[0]
-
-    sha_ok = (
-        hd_sha == hd_mf["model"]["sha256"]
-        and st_sha == st_mf["model"]["sha256"]
-        and hd_out.shape == (1, 15)
-        and st_out.shape == (1, 40)
-        and bool(np.all(np.isfinite(hd_out)))
-        and bool(np.all(np.isfinite(st_out)))
-    )
     return parity_ok, parity_detail, sha_ok, f"hdSha={hd_sha[:12]} stSha={st_sha[:12]} hdShape={list(hd_out.shape)} stShape={list(st_out.shape)}", hd_sess, st_sess, hd_mf, st_mf
 
 
@@ -240,7 +332,7 @@ def main() -> int:
 
     # [1] Contract parity & SHA-256 + Python ORT
     p_ok, p_det, s_ok, s_det, hd_sess, st_sess, hd_mf, st_mf = run_contract_and_model_checks()
-    record("[1a] JS vs aperture-style-lab 68D & 36D feature parity (<1e-6)", p_ok, p_det)
+    record("[1a] JS vs bundled golden 68D & 36D feature & ORT parity (<1e-6)", p_ok, p_det)
     record("[1b] Bundled ONNX SHA-256 matches manifests & Python ORT finite", s_ok, s_det)
 
     chrome = find_chrome()
@@ -510,9 +602,10 @@ def main() -> int:
                     }
                     const tEnd = performance.now();
                     const bp = window.AWEngine.BufferPool.endDragTracking();
-                    window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true }));
                     await new Promise(r => setTimeout(r, 40));
                     const longTasks = longTasksRaw.filter(x => x.s >= tStart - 2 && x.s <= tEnd + 2);
+                    window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true }));
+                    await new Promise(r => requestAnimationFrame(r));
                     if (po) po.disconnect();
                     const afterInfer = window.AWEngine.AiPolicyEngine.getStatus().stats.styleInferCount;
                     const avgInput = inputTimes.reduce((a, b) => a + b, 0) / inputTimes.length;

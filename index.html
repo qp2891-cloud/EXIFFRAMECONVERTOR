@@ -6045,7 +6045,7 @@ function snapshot(){
  return {photos:S.photos.map(p=>({...p,m:{...p.m},origins:{...p.origins},crop:{...p.crop},masks:clone(p.masks||[]),adjMasks:clone(p.adjMasks||[]),redEyes:p.redEyes?clone(p.redEyes):null,stageLight:p.stageLight?clone(p.stageLight):null,skinRetouch:p.skinRetouch?clone(p.skinRetouch):null,portraitRetouch:p.portraitRetouch?clone(p.portraitRetouch):null,eraserPatches:p.eraserPatches?p.eraserPatches.map(ep=>({...ep})):[],eraserSeq:p.eraserSeq||0})),g:clone(S.g),lut:S.lut,matchState:{...CM,srcStats:CM.srcStats?clone(CM.srcStats):null},aiStyleState:typeof AI_STYLE!=='undefined'?{active:AI_STYLE.active||'',cat:AI_STYLE.cat||'all',strength:AI_STYLE.strength??80,targetG:AI_STYLE.targetG?clone(AI_STYLE.targetG):null,targetHsl:AI_STYLE.targetHsl?clone(AI_STYLE.targetHsl):null,targetCurve:AI_STYLE.targetCurve?clone(AI_STYLE.targetCurve):null,targetLut:AI_STYLE.targetLut||'none',targetLutAmt:AI_STYLE.targetLutAmt??0,photoId:AI_STYLE.photoId||'',engineSource:AI_STYLE.engineSource||'heuristic',styleName:AI_STYLE.styleName||''}:null,i:S.i,f:clone(S.f),c:clone(S.c),w:clone(S.w),logo:S.logo,logoName:S.logoName,co:S.co,tab:S.tab}
 }
 const AW_SESSION_DB='aw-session-autosave-v2',AW_SESSION_STORE='sessions',AW_BLOB_STORE='blobs',AW_SESSION_KEY='latest',AW_META_KEY='aw_session_meta_v2';
-let _autoSaveTimer=0,_autoSaving=false,_autoSavePending=false,_autoSavePendingManual=false,_sessionBlobCache=new Map();
+let _autoSaveTimer=0,_autoSaving=false,_autoSavePending=false,_autoSavePendingManual=false,_autoSaveDeferredDuringDrag=false,_sessionBlobCache=new Map();
 function _openSessionDb(){
  return new Promise((res,rej)=>{
   if(!('indexedDB' in window))return rej(new Error('no idb'));
@@ -6171,6 +6171,7 @@ function saveSessionMetaSync(){
  }catch{return null}
 }
 async function saveSessionSnapshot(manual=false){
+ if(!manual&&typeof _fastDrag!=='undefined'&&_fastDrag){_autoSaveDeferredDuringDrag=true;return false;}
  const syncMeta=saveSessionMetaSync();
  if(_autoSaving){_autoSavePending=true;_autoSavePendingManual=_autoSavePendingManual||manual;return false;}
  if(!syncMeta||!syncMeta.items.length){
@@ -6261,7 +6262,8 @@ async function saveSessionSnapshot(manual=false){
   if(_autoSavePending){
    const pm=_autoSavePendingManual;
    _autoSavePending=false;_autoSavePendingManual=false;
-   setTimeout(()=>saveSessionSnapshot(pm),0);
+   if(!pm&&typeof _fastDrag!=='undefined'&&_fastDrag){_autoSaveDeferredDuringDrag=true;}
+   else setTimeout(()=>saveSessionSnapshot(pm),0);
   }
  }
 }
@@ -6326,10 +6328,18 @@ async function clearSessionSnapshot(){
  }catch{}
 }
 function scheduleAutoSave(immediate=false){
+ clearTimeout(_autoSaveTimer);_autoSaveTimer=0;
+ if(!immediate&&typeof _fastDrag!=='undefined'&&_fastDrag){
+  _autoSaveDeferredDuringDrag=true;
+  return;
+ }
  saveSessionMetaSync();
- clearTimeout(_autoSaveTimer);
  if(immediate){saveSessionSnapshot(false);return;}
- _autoSaveTimer=setTimeout(()=>{saveSessionSnapshot(false)},450);
+ _autoSaveTimer=setTimeout(()=>{
+  _autoSaveTimer=0;
+  if(typeof _fastDrag!=='undefined'&&_fastDrag){_autoSaveDeferredDuringDrag=true;return;}
+  saveSessionSnapshot(false);
+ },450);
 }
 async function restoreSessionSnapshot(snap){
  if(!snap?.items?.length)return;
@@ -17334,7 +17344,7 @@ function isSlowCommitLikely(sliderId){
 }
 function commitPaintWithBusy(sliderId,txt='고화질 반영 중…'){
  cancelPendingCommitBusy();
- if(!isSlowCommitLikely(sliderId)){_measureCommitPaint=true;paint(true);scheduleGradeHist();return false;}
+ if(!isSlowCommitLikely(sliderId)){_measureCommitPaint=true;paint(true);return false;}
  if(queued){cancelAnimationFrame(queued);queued=0;}
  showRenderBusy(txt);
  _commitRaf=requestAnimationFrame(()=>{
@@ -17364,6 +17374,7 @@ if(window.AWEngine?.LiveSlider){
  LS.configure({
   enterDrag:(id)=>{
    cancelPendingCommitBusy();
+   if(_autoSaveTimer){clearTimeout(_autoSaveTimer);_autoSaveTimer=0;_autoSaveDeferredDuringDrag=true;}
    _fastDrag=true;_fastDragId=id||'';
    const p=photo();const srcImg=p&&!S.co?previewFor(p,true):null;
    if(srcImg)getDragProxy(srcImg);
@@ -17376,6 +17387,7 @@ if(window.AWEngine?.LiveSlider){
    window.AWEngine?.RenderPipeline?.clearBlendSnapshot?.();
    window.AWEngine?.BufferPool?.endDragTracking?.();
    if(wasGenPart&&AI_GEN_HYBRID.enabled&&AI_GEN_HYBRID.cache?.rawFaces){_aiGenNeedsFinalCommit=false;refuseAiGenHybrid(false);}
+   if(_autoSaveDeferredDuringDrag){_autoSaveDeferredDuringDrag=false;scheduleAutoSave();}
   },
   onDirtyStage:(stage,key,isDrag)=>{
    if(!isDrag)window.AWEngine?.RenderPipeline?.markDirty?.(stage,{keepBlendSnap:false});
@@ -18745,9 +18757,10 @@ function applyTonePassToCtx(ctx,iw,ih,layer,lut=null,preset='none',lutAmt=0){
  }
  const _hslOut=hasHsl?_hslOutBuf:null;
  const _hslLut=(hasHsl&&CT.buildHslLut)?CT.buildHslLut(layer.hsl):null;
- const _cLuts=hasCurve?CT.buildAllCurveLuts(layer.curve):null;
- for(let i=0;i<d.length;i+=4){
-  let r=d[i]/255,gr=d[i+1]/255,b=d[i+2]/255;
+ const _hslFast=!!(_hslLut&&CT.applyHslPixelFast);
+ const _cLutsF=(hasCurve&&CT.buildCurveLutsFloat)?CT.buildCurveLutsFloat(layer.curve):null;
+ const _cLuts=(hasCurve&&!_cLutsF)?CT.buildAllCurveLuts(layer.curve):null;
+ const evalTonePixel=(r,gr,b,out)=>{
   if(hasTone){
    r*=expMul;gr*=expMul;b*=expMul;
    if(wh!==0||bl!==0){r=(r-bPt)/wbSpan;gr=(gr-bPt)/wbSpan;b=(b-bPt)/wbSpan}
@@ -18760,10 +18773,10 @@ function applyTonePassToCtx(ctx,iw,ih,layer,lut=null,preset='none',lutAmt=0){
    r=(r-.5)*conMul+.5;gr=(gr-.5)*conMul+.5;b=(b-.5)*conMul+.5;
    r+=tmp*.11+tnt*.06;gr-=tnt*.07;b-=tmp*.11-tnt*.06;
    if(vib!==0){
-    const mx=Math.max(r,gr,b),mn=Math.min(r,gr,b);
+    const mx=r>gr?(r>b?r:b):(gr>b?gr:b),mn=r<gr?(r<b?r:b):(gr<b?gr:b);
     const cSat=mx-mn,l0=r*.299+gr*.587+b*.114;
     const isSkin=(r>gr&&gr>b&&r-b>0.06&&r-b<0.45)?0.55:1;
-    const vMul=1+vib*(1-Math.min(1,cSat))*isSkin*0.78;
+    const vMul=1+vib*(1-(cSat>1?1:cSat))*isSkin*0.78;
     r=l0+(r-l0)*vMul;gr=l0+(gr-l0)*vMul;b=l0+(b-l0)*vMul;
    }
    if((layer.sat||0)!==0){const l=r*.299+gr*.587+b*.114;r=l+(r-l)*satMul;gr=l+(gr-l)*satMul;b=l+(b-l)*satMul}
@@ -18771,17 +18784,16 @@ function applyTonePassToCtx(ctx,iw,ih,layer,lut=null,preset='none',lutAmt=0){
   }
   r=r<0?0:r>1?1:r;gr=gr<0?0:gr>1?1:gr;b=b<0?0:b>1?1:b;
   if(hasHsl){
-   if(_hslLut&&CT.applyHslPixelFast)CT.applyHslPixelFast(r,gr,b,_hslLut,_hslOut);
+   if(_hslFast)CT.applyHslPixelFast(r,gr,b,_hslLut,_hslOut);
    else CT.applyHslPixel(r,gr,b,layer.hsl,_hslOut);
    r=_hslOut[0];gr=_hslOut[1];b=_hslOut[2];
   }
   if(hasCurve){
-   const ri=clamp(Math.round(r*255),0,255);
-   const gi=clamp(Math.round(gr*255),0,255);
-   const bi=clamp(Math.round(b*255),0,255);
-   r=_cLuts.rgb[_cLuts.r[ri]]/255;
-   gr=_cLuts.rgb[_cLuts.g[gi]]/255;
-   b=_cLuts.rgb[_cLuts.b[bi]]/255;
+   const ri=r<=0?0:r>=1?255:(r*255+0.5)|0;
+   const gi=gr<=0?0:gr>=1?255:(gr*255+0.5)|0;
+   const bi=b<=0?0:b>=1?255:(b*255+0.5)|0;
+   if(_cLutsF){r=_cLutsF.r[ri];gr=_cLutsF.g[gi];b=_cLutsF.b[bi];}
+   else{r=_cLuts.rgb[_cLuts.r[ri]]/255;gr=_cLuts.rgb[_cLuts.g[gi]]/255;b=_cLuts.rgb[_cLuts.b[bi]]/255;}
   }
   if(lut&&lutAmt>0){
    const lo=sampleCubeLut(lut,r,gr,b);
@@ -18795,7 +18807,64 @@ function applyTonePassToCtx(ctx,iw,ih,layer,lut=null,preset='none',lutAmt=0){
    r=r+(pr-r)*lutAmt;gr=gr+(pg-gr)*lutAmt;b=b+(pb-b)*lutAmt;
   }
   if((hasTone||hasLut)&&(r>0.86||gr>0.86||b>0.86)){const hp=softProtectHighlights(r,gr,b);r=hp[0];gr=hp[1];b=hp[2];}
-  d[i]=clamp(Math.round(r*255),0,255);d[i+1]=clamp(Math.round(gr*255),0,255);d[i+2]=clamp(Math.round(b*255),0,255);
+  out[0]=r;out[1]=gr;out[2]=b;
+ };
+ if(_fastDrag&&iw*ih>16384&&CT?.bakeLut17&&CT?.applyLut17Tetra){
+  const lut17=CT.bakeLut17(evalTonePixel);
+  CT.applyLut17Tetra(d,lut17);
+  ctx.putImageData(id,0,0);
+  return;
+ }
+ const inv255=1/255;
+ for(let i=0;i<d.length;i+=4){
+  let r=d[i]*inv255,gr=d[i+1]*inv255,b=d[i+2]*inv255;
+  if(hasTone){
+   r*=expMul;gr*=expMul;b*=expMul;
+   if(wh!==0||bl!==0){r=(r-bPt)/wbSpan;gr=(gr-bPt)/wbSpan;b=(b-bPt)/wbSpan}
+   if(hi!==0||sh!==0){
+    const lum=r*.299+gr*.587+b*.114;
+    const li=lum<=0?0:lum>=1?255:(lum*255)|0;
+    const dL=_toneDL[li];
+    r+=dL;gr+=dL;b+=dL;
+   }
+   r=(r-.5)*conMul+.5;gr=(gr-.5)*conMul+.5;b=(b-.5)*conMul+.5;
+   r+=tmp*.11+tnt*.06;gr-=tnt*.07;b-=tmp*.11-tnt*.06;
+   if(vib!==0){
+    const mx=r>gr?(r>b?r:b):(gr>b?gr:b),mn=r<gr?(r<b?r:b):(gr<b?gr:b);
+    const cSat=mx-mn,l0=r*.299+gr*.587+b*.114;
+    const isSkin=(r>gr&&gr>b&&r-b>0.06&&r-b<0.45)?0.55:1;
+    const vMul=1+vib*(1-(cSat>1?1:cSat))*isSkin*0.78;
+    r=l0+(r-l0)*vMul;gr=l0+(gr-l0)*vMul;b=l0+(b-l0)*vMul;
+   }
+   if((layer.sat||0)!==0){const l=r*.299+gr*.587+b*.114;r=l+(r-l)*satMul;gr=l+(gr-l)*satMul;b=l+(b-l)*satMul}
+   if(r>0.80||gr>0.80||b>0.80){const hp=softProtectHighlights(r,gr,b);r=hp[0];gr=hp[1];b=hp[2];}
+  }
+  r=r<0?0:r>1?1:r;gr=gr<0?0:gr>1?1:gr;b=b<0?0:b>1?1:b;
+  if(hasHsl){
+   if(_hslFast)CT.applyHslPixelFast(r,gr,b,_hslLut,_hslOut);
+   else CT.applyHslPixel(r,gr,b,layer.hsl,_hslOut);
+   r=_hslOut[0];gr=_hslOut[1];b=_hslOut[2];
+  }
+  if(hasCurve){
+   const ri=r<=0?0:r>=1?255:(r*255+0.5)|0;
+   const gi=gr<=0?0:gr>=1?255:(gr*255+0.5)|0;
+   const bi=b<=0?0:b>=1?255:(b*255+0.5)|0;
+   if(_cLutsF){r=_cLutsF.r[ri];gr=_cLutsF.g[gi];b=_cLutsF.b[bi];}
+   else{r=_cLuts.rgb[_cLuts.r[ri]]*inv255;gr=_cLuts.rgb[_cLuts.g[gi]]*inv255;b=_cLuts.rgb[_cLuts.b[bi]]*inv255;}
+  }
+  if(lut&&lutAmt>0){
+   const lo=sampleCubeLut(lut,r,gr,b);
+   r=r+(lo[0]-r)*lutAmt;gr=gr+(lo[1]-gr)*lutAmt;b=b+(lo[2]-b)*lutAmt;
+  }else if(preset!=='none'&&lutAmt>0){
+   let pr=r,pg=gr,pb=b;
+   if(preset==='teal'){pr=Math.min(1,r*1.08+.02);pg=gr*1.01;pb=b*.92+.06*(1-r)}
+   else if(preset==='warm'){pr=Math.min(1,r*1.09+.03);pg=Math.min(1,gr*1.03+.01);pb=b*.88+.02}
+   else if(preset==='cool'){pr=r*.92+.03;pg=gr*.98+.02;pb=Math.min(1,b*1.08+.05)}
+   else if(preset==='bw'){const lum=clamp((r*.299+gr*.587+b*.114-.5)*1.28+.5,0,1);pr=pg=pb=lum}
+   r=r+(pr-r)*lutAmt;gr=gr+(pg-gr)*lutAmt;b=b+(pb-b)*lutAmt;
+  }
+  if((hasTone||hasLut)&&(r>0.86||gr>0.86||b>0.86)){const hp=softProtectHighlights(r,gr,b);r=hp[0];gr=hp[1];b=hp[2];}
+  d[i]=r<=0?0:r>=1?255:(r*255+0.5)|0;d[i+1]=gr<=0?0:gr>=1?255:(gr*255+0.5)|0;d[i+2]=b<=0?0:b>=1?255:(b*255+0.5)|0;
  }
  ctx.putImageData(id,0,0);
 }
