@@ -19,6 +19,7 @@ const CDN_ORT_WASM = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.21.0/dist/'
 let _ort = null;
 let _ortInitPromise = null;
 let _sessions = new Map(); // modelKey -> { session, provider, lastUsed, url }
+let _policySessions = new Map(); // modelKey -> { session, provider, lastUsed, url }
 let _maxSessions = 2;
 let _wasmThreads = 0;
 let _idleReleaseMs = 45000;
@@ -827,6 +828,115 @@ async function runInpaintInference(msg) {
   }
 }
 
+async function fetchPolicyModelBytes(absUrl) {
+  let res;
+  try {
+    res = await fetch(absUrl, { cache: 'default' });
+  } catch (netErr) {
+    throw new Error('[정책 모델] 네트워크 오류 (' + absUrl + '): ' + (netErr?.message || String(netErr)));
+  }
+  if (!res.ok) throw new Error('[정책 모델] HTTP ' + res.status + ': ' + absUrl);
+  const ct = (res.headers.get('content-type') || '').toLowerCase();
+  if (ct.includes('text/html')) throw new Error('[정책 모델] HTML 응답: ' + absUrl);
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  if (bytes.byteLength < 256) throw new Error('[정책 모델] 파일이 너무 작거나 손상되었습니다.');
+  return bytes;
+}
+
+async function ensurePolicySession(modelKey, absUrl, baseHref) {
+  const existing = _policySessions.get(modelKey);
+  if (existing && existing.url === absUrl) {
+    existing.lastUsed = Date.now();
+    return existing;
+  }
+  if (existing) {
+    _policySessions.delete(modelKey);
+    try { await existing.session?.release?.(); } catch {}
+  }
+
+  const ort = await loadOrt(baseHref);
+  const bytes = await fetchPolicyModelBytes(absUrl);
+  let sess = null;
+  let lastErr = null;
+  try {
+    sess = await ort.InferenceSession.create(bytes, {
+      executionProviders: ['wasm'],
+      graphOptimizationLevel: 'all'
+    });
+  } catch (e) {
+    lastErr = e;
+    if ((self.ort?.env?.wasm?.numThreads || 1) > 1) {
+      try {
+        _wasmThreads = 1;
+        self.ort.env.wasm.numThreads = 1;
+        sess = await ort.InferenceSession.create(bytes, {
+          executionProviders: ['wasm'],
+          graphOptimizationLevel: 'all'
+        });
+      } catch (e1) {
+        lastErr = e1;
+      }
+    }
+  }
+  if (!sess) {
+    throw lastErr || new Error('[정책 모델] WASM 세션 초기화 실패');
+  }
+  const rec = { session: sess, url: absUrl, provider: 'wasm', lastUsed: Date.now() };
+  _policySessions.set(modelKey, rec);
+  return rec;
+}
+
+async function runVectorInference(msg) {
+  const { jobId, modelKey, modelUrl, baseHref, inputName, inputShape, inputData, outputName } = msg;
+  const t0 = performance.now();
+  let inTensor = null;
+  let outMap = null;
+  try {
+    if (!inputData || !Array.isArray(inputShape) || !inputShape.length) {
+      throw new Error('잘못된 벡터 입력 형식');
+    }
+    const f32 = inputData instanceof Float32Array ? inputData : new Float32Array(inputData);
+    let expectedLen = 1;
+    for (let i = 0; i < inputShape.length; i++) expectedLen *= inputShape[i];
+    if (f32.length !== expectedLen) {
+      throw new Error('입력 벡터 길이 불일치: ' + f32.length + ' != ' + expectedLen);
+    }
+
+    const rec = await ensurePolicySession(modelKey || 'policy-model', modelUrl, baseHref);
+    const session = rec.session;
+    const ort = _ort;
+    const inNames = Array.isArray(session.inputNames) ? session.inputNames : [];
+    const outNames = Array.isArray(session.outputNames) ? session.outputNames : [];
+    const resolvedIn = (inputName && inNames.includes(inputName)) ? inputName : (inNames[0] || inputName || 'input');
+    const resolvedOut = (outputName && outNames.includes(outputName)) ? outputName : (outNames[0] || outputName);
+
+    inTensor = new ort.Tensor('float32', f32, inputShape);
+    outMap = await session.run({ [resolvedIn]: inTensor });
+    const outTensor = (resolvedOut && outMap[resolvedOut]) || outMap[Object.keys(outMap)[0]];
+    const rawOut = (typeof outTensor?.getData === 'function') ? await outTensor.getData() : outTensor?.data;
+    if (!rawOut || !rawOut.length) {
+      throw new Error('정책 모델 출력 텐서가 비어 있습니다.');
+    }
+    const outF32 = new Float32Array(rawOut.length);
+    for (let i = 0; i < rawOut.length; i++) outF32[i] = Number(rawOut[i]);
+    const ms = +(performance.now() - t0).toFixed(2);
+    self.postMessage(
+      { type: 'done', jobId, output: outF32.buffer, outputName: resolvedOut || '', provider: 'wasm', ms },
+      [outF32.buffer]
+    );
+  } catch (err) {
+    err.awStage = 'vector';
+    err.awModelKey = modelKey || 'policy-model';
+    err.awProvider = 'wasm';
+    throw err;
+  } finally {
+    try { inTensor?.dispose?.(); } catch {}
+    if (outMap) {
+      try { for (const k of Object.keys(outMap)) outMap[k]?.dispose?.(); } catch {}
+    }
+  }
+}
+
 self.onmessage = async function (ev) {
   const msg = ev.data || {};
   if (msg.type === 'cancel') {
@@ -849,7 +959,8 @@ self.onmessage = async function (ev) {
       maxSessions: _maxSessions,
       wasmThreads: _wasmThreads,
       idleReleaseMs: _idleReleaseMs,
-      sessions: Array.from(_sessions.keys())
+      sessions: Array.from(_sessions.keys()),
+      policySessions: Array.from(_policySessions.keys())
     });
     return;
   }
@@ -861,7 +972,28 @@ self.onmessage = async function (ev) {
         try { await rec.session?.release?.(); } catch {}
       }
     }
+    for (const [k, rec] of _policySessions.entries()) {
+      if (!msg.modelKey || k === msg.modelKey) {
+        _policySessions.delete(k);
+        try { await rec.session?.release?.(); } catch {}
+      }
+    }
     self.postMessage({ type: 'released', jobId: msg.jobId });
+    return;
+  }
+  if (msg.type === 'runVector') {
+    try {
+      await runVectorInference(msg);
+    } catch (err) {
+      self.postMessage({
+        type: 'error',
+        jobId: msg.jobId,
+        error: err?.message || String(err),
+        stage: err?.awStage || 'vector',
+        modelKey: err?.awModelKey || msg.modelKey || 'policy-model',
+        provider: err?.awProvider || 'wasm'
+      });
+    }
     return;
   }
   if (msg.type === 'inpaint') {

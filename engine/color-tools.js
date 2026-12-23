@@ -159,7 +159,11 @@
   const _hslLutH = new Float32Array(720);
   const _hslLutS = new Float32Array(720);
   const _hslLutL = new Float32Array(720);
-  const _hslLutObj = { h: _hslLutH, s: _hslLutS, l: _hslLutL };
+  const _hslLutPacked = new Float32Array(720 * 3); // interleaved [dh/360, ds, dl*0.42]
+  const _hslLutObj = { h: _hslLutH, s: _hslLutS, l: _hslLutL, p: _hslLutPacked };
+  const INV_360 = 1 / 360;
+  const EPS_H_TURN = EPS * INV_360;
+  const EPS_L_SCALED = EPS * 0.42;
 
   function buildHslLut(hsl) {
     if (!hasHsl(hsl)) return null;
@@ -182,9 +186,16 @@
       const t = span > 0 ? clamp(dist / span, 0, 1) : 0;
       const wB = 0.5 * (1 - Math.cos(Math.PI * t));
       const wA = 1 - wB;
-      _hslLutH[k] = (wA * (hsl.h[iA] || 0) + wB * (hsl.h[iB] || 0)) * 0.30;
-      _hslLutS[k] = (wA * (hsl.s[iA] || 0) + wB * (hsl.s[iB] || 0)) / 100;
-      _hslLutL[k] = (wA * (hsl.l[iA] || 0) + wB * (hsl.l[iB] || 0)) / 100;
+      const dh = (wA * (hsl.h[iA] || 0) + wB * (hsl.h[iB] || 0)) * 0.30;
+      const ds = (wA * (hsl.s[iA] || 0) + wB * (hsl.s[iB] || 0)) / 100;
+      const dl = (wA * (hsl.l[iA] || 0) + wB * (hsl.l[iB] || 0)) / 100;
+      _hslLutH[k] = dh;
+      _hslLutS[k] = ds;
+      _hslLutL[k] = dl;
+      const k3 = k * 3;
+      _hslLutPacked[k3] = dh * INV_360;
+      _hslLutPacked[k3 + 1] = ds;
+      _hslLutPacked[k3 + 2] = dl * 0.42;
     }
     return _hslLutObj;
   }
@@ -193,9 +204,13 @@
     const mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
     const mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
     const d = mx - mn;
+    if (d <= 1e-6) {
+      out3[0] = r; out3[1] = g; out3[2] = b;
+      return out3;
+    }
     const l = (mx + mn) * 0.5;
-    const s = d <= 1e-6 ? 0 : (l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn));
-    if (s < 0.006 || d <= 1e-6) {
+    const s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+    if (s < 0.006) {
       out3[0] = r; out3[1] = g; out3[2] = b;
       return out3;
     }
@@ -203,36 +218,69 @@
     if (mx === r) hSeg = (g - b) / d + (g < b ? 6 : 0);
     else if (mx === g) hSeg = (b - r) / d + 2;
     else hSeg = (r - g) / d + 4;
-    let hDeg = hSeg * 60;
-    if (hDeg < 0) hDeg += 360;
-    else if (hDeg >= 360) hDeg -= 360;
-    let k = (hDeg * 2) | 0;
+    let k = (hSeg * 120) | 0;
     if (k >= 720) k = 719;
     else if (k < 0) k = 0;
 
-    const dh = hslLut.h[k];
-    const ds = hslLut.s[k];
-    const dl = hslLut.l[k];
-    if (dh > -EPS && dh < EPS && ds > -EPS && ds < EPS && dl > -EPS && dl < EPS) {
+    let dhTurn, ds, dlScaled;
+    const pArr = hslLut.p;
+    if (pArr) {
+      const k3 = k * 3;
+      dhTurn = pArr[k3];
+      ds = pArr[k3 + 1];
+      dlScaled = pArr[k3 + 2];
+    } else {
+      dhTurn = hslLut.h[k] * INV_360;
+      ds = hslLut.s[k];
+      dlScaled = hslLut.l[k] * 0.42;
+    }
+    if (
+      dhTurn > -EPS_H_TURN && dhTurn < EPS_H_TURN &&
+      ds > -EPS && ds < EPS &&
+      dlScaled > -EPS_L_SCALED && dlScaled < EPS_L_SCALED
+    ) {
       out3[0] = r; out3[1] = g; out3[2] = b;
       return out3;
     }
     const sTap = s >= 0.08 ? 1 : s * 12.5;
-    let h2 = hDeg + dh;
-    if (h2 < 0) h2 += 360;
-    else if (h2 >= 360) h2 -= 360;
-    const s2 = clamp(ds >= 0 ? s + (1 - s) * ds * 0.85 * sTap : s * (1 + ds), 0, 1);
-    const l2 = clamp(l + dl * 0.42 * (1 - Math.abs(2 * l - 1) * 0.65) * sTap, 0, 1);
+    let hn = hSeg * 0.16666666666666666 + dhTurn;
+    if (hn < 0) hn += 1;
+    else if (hn >= 1) hn -= 1;
+    let s2 = ds >= 0 ? s + (1 - s) * ds * 0.85 * sTap : s * (1 + ds);
+    if (s2 < 0) s2 = 0;
+    else if (s2 > 1) s2 = 1;
+    const lDist = l >= 0.5 ? (2 * l - 1) : (1 - 2 * l);
+    let l2 = l + dlScaled * (1 - lDist * 0.65) * sTap;
+    if (l2 < 0) l2 = 0;
+    else if (l2 > 1) l2 = 1;
     if (s2 <= 1e-6) {
       out3[0] = l2; out3[1] = l2; out3[2] = l2;
       return out3;
     }
     const q = l2 < 0.5 ? l2 * (1 + s2) : l2 + s2 - l2 * s2;
     const p = 2 * l2 - q;
-    const hn = h2 / 360;
-    out3[0] = clamp(hueToRgb(p, q, hn + 1 / 3), 0, 1);
-    out3[1] = clamp(hueToRgb(p, q, hn), 0, 1);
-    out3[2] = clamp(hueToRgb(p, q, hn - 1 / 3), 0, 1);
+    const qp6 = (q - p) * 6;
+
+    let tr = hn + 0.3333333333333333;
+    if (tr > 1) tr -= 1;
+    let rr = tr < 0.16666666666666666 ? p + qp6 * tr
+      : tr < 0.5 ? q
+      : tr < 0.6666666666666666 ? p + qp6 * (0.6666666666666666 - tr)
+      : p;
+    let gg = hn < 0.16666666666666666 ? p + qp6 * hn
+      : hn < 0.5 ? q
+      : hn < 0.6666666666666666 ? p + qp6 * (0.6666666666666666 - hn)
+      : p;
+    let tb = hn - 0.3333333333333333;
+    if (tb < 0) tb += 1;
+    let bb = tb < 0.16666666666666666 ? p + qp6 * tb
+      : tb < 0.5 ? q
+      : tb < 0.6666666666666666 ? p + qp6 * (0.6666666666666666 - tb)
+      : p;
+
+    out3[0] = rr < 0 ? 0 : rr > 1 ? 1 : rr;
+    out3[1] = gg < 0 ? 0 : gg > 1 ? 1 : gg;
+    out3[2] = bb < 0 ? 0 : bb > 1 ? 1 : bb;
     return out3;
   }
 
@@ -394,8 +442,7 @@
     return clamp(h00 * pts[i][1] + h10 * h * m[i] + h01 * pts[i + 1][1] + h11 * h * m[i + 1], 0, 1);
   }
 
-  function buildChannelLut(ptsRaw, param) {
-    const lut = new Uint8Array(256);
+  function buildChannelLutInto(lut, ptsRaw, param) {
     const pts = sanitizePts(ptsRaw);
     const idPts = isIdentityPts(pts);
     const hl = param ? (param.hl || 0) : 0;
@@ -420,6 +467,10 @@
     return lut;
   }
 
+  function buildChannelLut(ptsRaw, param) {
+    return buildChannelLutInto(new Uint8Array(256), ptsRaw, param);
+  }
+
   function buildAllCurveLuts(curve) {
     const c = normalizeCurve(curve);
     return {
@@ -428,6 +479,116 @@
       g: buildChannelLut(c.g, null),
       b: buildChannelLut(c.b, null)
     };
+  }
+
+  // Zero-alloc fused float32 [0..1] curve LUTs (combines rgb[ch[i]] / 255 into single lookup)
+  const _cRgbU8 = new Uint8Array(256);
+  const _cChU8 = new Uint8Array(256);
+  const _cLutRF = new Float32Array(256);
+  const _cLutGF = new Float32Array(256);
+  const _cLutBF = new Float32Array(256);
+  const _cLutFloatObj = { r: _cLutRF, g: _cLutGF, b: _cLutBF };
+
+  function buildCurveLutsFloat(curve) {
+    const c = normalizeCurve(curve);
+    buildChannelLutInto(_cRgbU8, c.rgb, { hl: c.hl, lt: c.lt, dk: c.dk });
+    const inv255 = 1 / 255;
+    buildChannelLutInto(_cChU8, c.r, null);
+    for (let i = 0; i < 256; i++) _cLutRF[i] = _cRgbU8[_cChU8[i]] * inv255;
+    buildChannelLutInto(_cChU8, c.g, null);
+    for (let i = 0; i < 256; i++) _cLutGF[i] = _cRgbU8[_cChU8[i]] * inv255;
+    buildChannelLutInto(_cChU8, c.b, null);
+    for (let i = 0; i < 256; i++) _cLutBF[i] = _cRgbU8[_cChU8[i]] * inv255;
+    return _cLutFloatObj;
+  }
+
+  // Zero-alloc 17^3 Tetrahedral 3D LUT baker & applicator for 60fps interactive drag
+  const _L17_SG = 17 * 3;
+  const _L17_SR = 17 * 17 * 3;
+  const _L17_DATA = new Float32Array(17 * 17 * 17 * 3);
+  const _L17_TMP = new Float32Array(3);
+  const _L17_R_OFF = new Int32Array(256);
+  const _L17_G_OFF = new Int32Array(256);
+  const _L17_B_OFF = new Int32Array(256);
+  const _L17_FRAC = new Float32Array(256);
+  for (let v = 0; v < 256; v++) {
+    const pos = (v * 16) / 255;
+    const idx = pos >= 16 ? 15 : (pos | 0);
+    _L17_R_OFF[v] = idx * _L17_SR;
+    _L17_G_OFF[v] = idx * _L17_SG;
+    _L17_B_OFF[v] = idx * 3;
+    _L17_FRAC[v] = pos - idx;
+  }
+
+  function bakeLut17(evalFn) {
+    let off = 0;
+    const inv16 = 1 / 16;
+    const tmp = _L17_TMP;
+    const data = _L17_DATA;
+    for (let ri = 0; ri < 17; ri++) {
+      const r = ri * inv16;
+      for (let gi = 0; gi < 17; gi++) {
+        const g = gi * inv16;
+        for (let bi = 0; bi < 17; bi++) {
+          evalFn(r, g, bi * inv16, tmp);
+          const or = tmp[0] * 255;
+          const og = tmp[1] * 255;
+          const ob = tmp[2] * 255;
+          data[off] = or < 0 ? 0 : or > 255 ? 255 : or;
+          data[off + 1] = og < 0 ? 0 : og > 255 ? 255 : og;
+          data[off + 2] = ob < 0 ? 0 : ob > 255 ? 255 : ob;
+          off += 3;
+        }
+      }
+    }
+    return data;
+  }
+
+  function applyLut17Tetra(rgba, lut) {
+    const d = rgba;
+    const L = lut || _L17_DATA;
+    const rOff = _L17_R_OFF;
+    const gOff = _L17_G_OFF;
+    const bOff = _L17_B_OFF;
+    const frac = _L17_FRAC;
+    const SR = _L17_SR;
+    const SG = _L17_SG;
+    const S7 = SR + SG + 3;
+    for (let i = 0, len = d.length; i < len; i += 4) {
+      const rv = d[i];
+      const gv = d[i + 1];
+      const bv = d[i + 2];
+      const o0 = rOff[rv] + gOff[gv] + bOff[bv];
+      const o7 = o0 + S7;
+      const fr = frac[rv];
+      const fg = frac[gv];
+      const fb = frac[bv];
+      let oA, oB, w1, w2, w3;
+      if (fr >= fg) {
+        if (fg >= fb) {
+          oA = o0 + SR; oB = oA + SG; w1 = fr; w2 = fg; w3 = fb;
+        } else if (fr >= fb) {
+          oA = o0 + SR; oB = oA + 3; w1 = fr; w2 = fb; w3 = fg;
+        } else {
+          oA = o0 + 3; oB = oA + SR; w1 = fb; w2 = fr; w3 = fg;
+        }
+      } else {
+        if (fb >= fg) {
+          oA = o0 + 3; oB = oA + SG; w1 = fb; w2 = fg; w3 = fr;
+        } else if (fb >= fr) {
+          oA = o0 + SG; oB = oA + 3; w1 = fg; w2 = fb; w3 = fr;
+        } else {
+          oA = o0 + SG; oB = oA + SR; w1 = fg; w2 = fr; w3 = fb;
+        }
+      }
+      const c0r = L[o0], cAr = L[oA], cBr = L[oB];
+      const c0g = L[o0 + 1], cAg = L[oA + 1], cBg = L[oB + 1];
+      const c0b = L[o0 + 2], cAb = L[oA + 2], cBb = L[oB + 2];
+      d[i]     = (c0r + (cAr - c0r) * w1 + (cBr - cAr) * w2 + (L[o7]     - cBr) * w3 + 0.5) | 0;
+      d[i + 1] = (c0g + (cAg - c0g) * w1 + (cBg - cAg) * w2 + (L[o7 + 1] - cBg) * w3 + 0.5) | 0;
+      d[i + 2] = (c0b + (cAb - c0b) * w1 + (cBb - cAb) * w2 + (L[o7 + 2] - cBb) * w3 + 0.5) | 0;
+    }
+    return d;
   }
 
   function applyCurveLutsToBuffer(rgba, luts) {
@@ -461,7 +622,10 @@
     evalMonotonicSpline,
     buildChannelLut,
     buildAllCurveLuts,
-    applyCurveLutsToBuffer
+    buildCurveLutsFloat,
+    applyCurveLutsToBuffer,
+    bakeLut17,
+    applyLut17Tetra
   };
 
   root.AWEngine = root.AWEngine || {};
