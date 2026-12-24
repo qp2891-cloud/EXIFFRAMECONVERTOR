@@ -1,5 +1,5 @@
-// Cloudflare Worker for Aperture World v2.0.3
-// Static Assets + Free D1 Anonymous Analytics (+ Retouch Param Averages) + Fast R2 ONNX Model Delivery
+// Cloudflare Worker for Aperture World v2.0.12
+// Static Assets + Free D1 Anonymous Analytics + Feedback Channel (D1 + Admin Auth + Async Webhook) + Fast R2 ONNX Model Delivery
 
 const ALLOWED_R2_MODELS = new Set([
   'model_quantized.onnx',
@@ -19,6 +19,17 @@ const ALLOWED_AI_R2_MODELS = new Set([
   'optional/scunet_c25_fp16.onnx'
 ]);
 
+const ALLOWED_FEEDBACK_CATEGORIES = new Set(['bug', 'mobile', 'ai', 'feature', 'other']);
+const FEEDBACK_CATEGORY_LABELS = {
+  bug: '버그 제보',
+  mobile: '모바일 불편',
+  ai: 'AI · 화질',
+  feature: '기능 제안',
+  other: '기타'
+};
+const ALLOWED_FEEDBACK_STATUSES = new Set(['new', 'checked', 'resolved']);
+const FEEDBACK_RATE_LIMIT_PER_HOUR = 5;
+
 const TRACK_BOT_UA_RE = /(HeadlessChrome|Playwright|Puppeteer|Selenium|PhantomJS|WebDriver|\bbot\b|bot\/|crawler|spider|slurp|curl|wget|python|aiohttp|httpx|axios|node-fetch|undici|postman|insomnia|lighthouse|pagespeed|gtmetrix|pingdom|uptimerobot)/i;
 
 function isFilteredTrackRequest(request) {
@@ -29,6 +40,104 @@ function isFilteredTrackRequest(request) {
 
 function getKstDay() {
   return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+function checkAdminAuth(request, env) {
+  const expected = typeof env?.ADMIN_PASS === 'string' ? env.ADMIN_PASS.trim() : '';
+  if (!expected) {
+    return Response.json(
+      { error: 'Admin auth not configured' },
+      { status: 503, headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
+  const provided = request.headers.get('X-Admin-Pass') || '';
+  if (!provided || provided !== expected) {
+    return Response.json(
+      { error: 'Unauthorized' },
+      { status: 401, headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
+  return null;
+}
+
+async function sha256Hex(str) {
+  const data = new TextEncoder().encode(String(str));
+  const buf = await crypto.subtle.digest('SHA-256', data);
+  const bytes = new Uint8Array(buf);
+  let out = '';
+  for (let i = 0; i < bytes.length; i++) {
+    out += bytes[i].toString(16).padStart(2, '0');
+  }
+  return out;
+}
+
+async function getClientIpHash(request) {
+  const rawIp =
+    (request.headers.get('CF-Connecting-IP') || '').trim() ||
+    ((request.headers.get('X-Forwarded-For') || '').split(',')[0] || '').trim() ||
+    'unknown';
+  return sha256Hex('aw-fb-v1:' + rawIp);
+}
+
+async function ensureFeedbackTable(db) {
+  await db.prepare(
+    `CREATE TABLE IF NOT EXISTS feedback_reports (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      created_at TEXT NOT NULL,
+      category TEXT NOT NULL,
+      message TEXT NOT NULL,
+      contact TEXT NOT NULL DEFAULT '',
+      app_version TEXT NOT NULL DEFAULT '',
+      build_tag TEXT NOT NULL DEFAULT '',
+      device_type TEXT NOT NULL DEFAULT '',
+      viewport TEXT NOT NULL DEFAULT '',
+      pro_ai INTEGER NOT NULL DEFAULT 0,
+      diag_json TEXT NOT NULL DEFAULT '{}',
+      ip_hash TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'new'
+    )`
+  ).run();
+}
+
+async function sendAdminFeedbackWebhook(webhookUrl, report) {
+  try {
+    const catLabel = FEEDBACK_CATEGORY_LABELS[report.category] || report.category;
+    const excerpt = String(report.message || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+    const lines = [
+      `[Aperture World] 새 제보 #${report.id ?? '?'} (${catLabel})`,
+      `버전: v${report.app_version || '?'} (${report.build_tag || '?'}) · ${report.device_type || '?'} ${report.viewport || ''} · 고급AI ${report.pro_ai ? 'ON' : 'OFF'}`,
+      `내용: ${excerpt}`
+    ];
+    if (report.contact) {
+      lines.push('연락처: 기재됨 (관리자 화면에서 확인)');
+    }
+    const summaryText = lines.join('\n');
+
+    if (/discord(?:app)?\.com\/api\/webhooks\//i.test(webhookUrl)) {
+      await fetch(webhookUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content: summaryText })
+      });
+    } else if (/hooks\.slack\.com\//i.test(webhookUrl)) {
+      await fetch(webhookUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: summaryText })
+      });
+    } else {
+      await fetch(webhookUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'text/plain; charset=utf-8',
+          Title: 'Aperture World Feedback'
+        },
+        body: summaryText
+      });
+    }
+  } catch {
+    // Strictly isolated: notification failure never blocks user feedback submission.
+  }
 }
 
 function normalizeModelKey(rawPath) {
@@ -184,7 +293,7 @@ async function serveR2Model(request, env, key) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
 
     // 1. Fast zero-egress R2 ONNX model delivery (/r2-models/*)
@@ -273,16 +382,195 @@ export default {
       }
     }
 
+    // 2b. User feedback channel (/api/feedback: POST submit, GET/PATCH admin-only)
+    if (url.pathname === '/api/feedback') {
+      const noStore = { 'Cache-Control': 'no-store' };
+      if (request.method === 'POST') {
+        if (!env?.DB) {
+          return Response.json({ error: 'D1 binding DB not configured' }, { status: 503, headers: noStore });
+        }
+        let body;
+        try {
+          body = await request.json();
+        } catch {
+          return Response.json({ error: 'Invalid JSON body' }, { status: 400, headers: noStore });
+        }
+        if (!body || typeof body !== 'object') {
+          return Response.json({ error: 'Invalid request payload' }, { status: 400, headers: noStore });
+        }
+
+        const category = String(body.category || '').trim().toLowerCase();
+        if (!ALLOWED_FEEDBACK_CATEGORIES.has(category)) {
+          return Response.json({ error: 'Invalid category' }, { status: 400, headers: noStore });
+        }
+        const message = String(body.message ?? '').trim();
+        if (message.length < 5 || message.length > 1000) {
+          return Response.json({ error: 'Message must be between 5 and 1000 characters' }, { status: 400, headers: noStore });
+        }
+        const contact = String(body.contact ?? '').trim();
+        if (contact.length > 120) {
+          return Response.json({ error: 'Contact must be 120 characters or fewer' }, { status: 400, headers: noStore });
+        }
+
+        let diagJson = '{}';
+        if (body.diag !== undefined && body.diag !== null) {
+          try {
+            diagJson = typeof body.diag === 'string' ? body.diag : JSON.stringify(body.diag);
+          } catch {
+            return Response.json({ error: 'Invalid diagnostics payload' }, { status: 400, headers: noStore });
+          }
+          if (new TextEncoder().encode(diagJson).byteLength > 2048) {
+            return Response.json({ error: 'Diagnostics payload exceeds 2KB limit' }, { status: 400, headers: noStore });
+          }
+        }
+
+        const app_version = String(body.appVersion ?? '').trim().slice(0, 32);
+        const build_tag = String(body.buildTag ?? '').trim().slice(0, 32);
+        const device_type = String(body.deviceType ?? '').trim().slice(0, 16);
+        const viewport = String(body.viewport ?? '').trim().slice(0, 24);
+        const pro_ai = body.proAi ? 1 : 0;
+
+        try {
+          await ensureFeedbackTable(env.DB);
+          const ipHash = await getClientIpHash(request);
+          const nowIso = new Date().toISOString();
+          const sinceIso = new Date(Date.now() - 3600 * 1000).toISOString();
+
+          const rlRow = await env.DB.prepare(
+            `SELECT COUNT(*) AS cnt FROM feedback_reports WHERE ip_hash = ? AND created_at >= ?`
+          ).bind(ipHash, sinceIso).first();
+
+          if (Number(rlRow?.cnt || 0) >= FEEDBACK_RATE_LIMIT_PER_HOUR) {
+            return Response.json(
+              { error: 'Rate limit exceeded (max 5 per hour)' },
+              { status: 429, headers: noStore }
+            );
+          }
+
+          const ins = await env.DB.prepare(
+            `INSERT INTO feedback_reports (created_at, category, message, contact, app_version, build_tag, device_type, viewport, pro_ai, diag_json, ip_hash, status)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new')`
+          ).bind(
+            nowIso,
+            category,
+            message,
+            contact,
+            app_version,
+            build_tag,
+            device_type,
+            viewport,
+            pro_ai,
+            diagJson,
+            ipHash
+          ).run();
+
+          const id = ins?.meta?.last_row_id ?? null;
+
+          const webhookUrl = typeof env?.ADMIN_WEBHOOK_URL === 'string' ? env.ADMIN_WEBHOOK_URL.trim() : '';
+          if (webhookUrl && /^https?:\/\//i.test(webhookUrl)) {
+            const p = sendAdminFeedbackWebhook(webhookUrl, {
+              id,
+              created_at: nowIso,
+              category,
+              message,
+              contact,
+              app_version,
+              build_tag,
+              device_type,
+              viewport,
+              pro_ai
+            });
+            if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(p);
+            else p.catch(() => {});
+          }
+
+          return Response.json({ ok: true, id }, { status: 201, headers: noStore });
+        } catch {
+          return Response.json({ error: 'Database error' }, { status: 500, headers: noStore });
+        }
+      }
+
+      if (request.method === 'GET') {
+        const authErr = checkAdminAuth(request, env);
+        if (authErr) return authErr;
+        if (!env?.DB) {
+          return Response.json({ error: 'D1 binding DB not configured' }, { status: 503, headers: noStore });
+        }
+        const limit = Math.min(200, Math.max(1, parseInt(url.searchParams.get('limit') || '50', 10) || 50));
+        const status = (url.searchParams.get('status') || 'all').trim().toLowerCase();
+        if (status !== 'all' && !ALLOWED_FEEDBACK_STATUSES.has(status)) {
+          return Response.json({ error: 'Invalid status filter' }, { status: 400, headers: noStore });
+        }
+        try {
+          await ensureFeedbackTable(env.DB);
+          const listStmt = status === 'all'
+            ? env.DB.prepare(
+              `SELECT id, created_at, category, message, contact, app_version, build_tag, device_type, viewport, pro_ai, diag_json, status
+               FROM feedback_reports ORDER BY id DESC LIMIT ?`
+            ).bind(limit)
+            : env.DB.prepare(
+              `SELECT id, created_at, category, message, contact, app_version, build_tag, device_type, viewport, pro_ai, diag_json, status
+               FROM feedback_reports WHERE status = ? ORDER BY id DESC LIMIT ?`
+            ).bind(status, limit);
+          const [listRes, newRow] = await Promise.all([
+            listStmt.all(),
+            env.DB.prepare(`SELECT COUNT(*) AS cnt FROM feedback_reports WHERE status = 'new'`).first()
+          ]);
+          return Response.json(
+            {
+              items: listRes?.results || [],
+              newCount: Number(newRow?.cnt || 0),
+              status,
+              limit
+            },
+            { status: 200, headers: noStore }
+          );
+        } catch {
+          return Response.json({ error: 'Database error' }, { status: 500, headers: noStore });
+        }
+      }
+
+      if (request.method === 'PATCH') {
+        const authErr = checkAdminAuth(request, env);
+        if (authErr) return authErr;
+        if (!env?.DB) {
+          return Response.json({ error: 'D1 binding DB not configured' }, { status: 503, headers: noStore });
+        }
+        let body;
+        try {
+          body = await request.json();
+        } catch {
+          return Response.json({ error: 'Invalid JSON body' }, { status: 400, headers: noStore });
+        }
+        const id = Number(body?.id);
+        const status = String(body?.status || '').trim().toLowerCase();
+        if (!Number.isInteger(id) || id <= 0 || !ALLOWED_FEEDBACK_STATUSES.has(status)) {
+          return Response.json({ error: 'Invalid id or status' }, { status: 400, headers: noStore });
+        }
+        try {
+          await ensureFeedbackTable(env.DB);
+          const upd = await env.DB.prepare(
+            `UPDATE feedback_reports SET status = ? WHERE id = ?`
+          ).bind(status, id).run();
+          if (Number(upd?.meta?.changes ?? 0) === 0) {
+            return Response.json({ error: 'Feedback not found' }, { status: 404, headers: noStore });
+          }
+          return Response.json({ ok: true, id, status }, { status: 200, headers: noStore });
+        } catch {
+          return Response.json({ error: 'Database error' }, { status: 500, headers: noStore });
+        }
+      }
+
+      return Response.json(
+        { error: 'Method Not Allowed' },
+        { status: 405, headers: { ...noStore, Allow: 'GET, POST, PATCH' } }
+      );
+    }
+
     // 3. Password-protected admin stats endpoint
     if (url.pathname === '/api/stats' && request.method === 'GET') {
-      const expected = typeof env?.ADMIN_PASS === 'string' ? env.ADMIN_PASS.trim() : '';
-      if (!expected) {
-        return Response.json({ error: 'Admin auth not configured' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
-      }
-      const provided = request.headers.get('X-Admin-Pass') || '';
-      if (!provided || provided !== expected) {
-        return Response.json({ error: 'Unauthorized' }, { status: 401, headers: { 'Cache-Control': 'no-store' } });
-      }
+      const authErr = checkAdminAuth(request, env);
+      if (authErr) return authErr;
       if (!env.DB) {
         return Response.json({ error: 'D1 binding DB not configured' }, { status: 500 });
       }
@@ -358,6 +646,26 @@ export default {
 
     // 4. Serve static HTML & built-in AI models from Workers Static Assets
     if (env.ASSETS) {
+      if ((url.pathname === '/admin' || url.pathname === '/admin/') && (request.method === 'GET' || request.method === 'HEAD')) {
+        try {
+          const idxUrl = new URL('/index.html', url.origin);
+          const aResp = await env.ASSETS.fetch(new Request(idxUrl.href, { method: request.method }));
+          const aHeaders = new Headers(aResp.headers);
+          aHeaders.set('Cross-Origin-Opener-Policy', 'same-origin');
+          aHeaders.set('Cross-Origin-Embedder-Policy', 'credentialless');
+          applyNoStoreHeaders(aHeaders, APP_SHELL_NO_STORE_CC);
+          if (!aHeaders.get('Content-Type')) aHeaders.set('Content-Type', 'text/html; charset=utf-8');
+          return new Response(request.method === 'HEAD' ? null : aResp.body, {
+            status: aResp.status,
+            statusText: aResp.statusText,
+            headers: aHeaders
+          });
+        } catch {
+          const errHeaders = new Headers();
+          applyNoStoreHeaders(errHeaders);
+          return new Response('Admin shell unavailable', { status: 502, headers: errHeaders });
+        }
+      }
       let resp;
       try {
         resp = await env.ASSETS.fetch(request);
