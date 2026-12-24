@@ -201,6 +201,39 @@ check('Async webhooks: Discord JSON, ntfy text/plain, failure isolated -> 201',
   rFailHook.status === 201,
   {{ disc: rDisc.status, hasDiscContent: !!discBody?.content, ntfy: rNtfy.status, ntfyCt: webhookCalls[1]?.headers?.['Content-Type'], failHook: rFailHook.status }});
 
+// 4b. Async Telegram Bot API webhook (query stripped, chat_id extracted, missing chat_id skipped, failure isolated -> 201)
+webhookCalls.length = 0;
+const tgDb = makeMockDb();
+const envTg = {{ DB: tgDb, ASSETS: assets, ADMIN_PASS: {json.dumps(TEST_ADMIN_PASS)}, ADMIN_WEBHOOK_URL: 'https://api.telegram.org/botMOCK_TOKEN_123/sendMessage?chat_id=999000111' }};
+const rTg = await worker.fetch(basePost({{ category: 'bug', message: '텔레그램 봇 웹훅 알림 테스트입니다.', appVersion: '2.0.12', buildTag: '20261224f', deviceType: 'Mobile', viewport: '390x844', proAi: true }}, '203.0.113.40'), envTg, ctx);
+await Promise.all(pending.splice(0));
+const tgCall = webhookCalls[0] || null;
+const tgBody = tgCall ? JSON.parse(tgCall.body) : null;
+
+webhookCalls.length = 0;
+const envTgNoChat = {{ DB: tgDb, ASSETS: assets, ADMIN_PASS: {json.dumps(TEST_ADMIN_PASS)}, ADMIN_WEBHOOK_URL: 'https://api.telegram.org/botMOCK_TOKEN_123/sendMessage' }};
+const rTgNoChat = await worker.fetch(basePost({{ category: 'bug', message: 'chat_id 없는 텔레그램 URL 스킵 테스트.' }}, '203.0.113.41'), envTgNoChat, ctx);
+await Promise.all(pending.splice(0));
+const tgNoChatCalls = webhookCalls.length;
+
+forceWebhookFail = true;
+const rTgFail = await worker.fetch(basePost({{ category: 'bug', message: '텔레그램 웹훅 실패 격리 테스트.' }}, '203.0.113.42'), envTg, ctx);
+await Promise.all(pending.splice(0));
+forceWebhookFail = false;
+
+check('Async webhook: Telegram Bot API strips query, sends JSON chat_id/text, skips missing chat_id, isolates errors -> 201',
+  rTg.status === 201 &&
+  tgCall?.url === 'https://api.telegram.org/botMOCK_TOKEN_123/sendMessage' &&
+  tgCall?.method === 'POST' &&
+  tgCall?.headers?.['Content-Type'] === 'application/json' &&
+  tgBody?.chat_id === '999000111' &&
+  tgBody?.text?.includes('버그 제보') &&
+  tgBody?.text?.includes('v2.0.12') &&
+  !tgBody.text.includes('203.0.113.40') &&
+  rTgNoChat.status === 201 && tgNoChatCalls === 0 &&
+  rTgFail.status === 201,
+  {{ tgStatus: rTg.status, tgUrl: tgCall?.url, tgChatId: tgBody?.chat_id, noChatStatus: rTgNoChat.status, noChatCalls: tgNoChatCalls, failStatus: rTgFail.status }});
+
 // 5. GET & PATCH /api/feedback auth (503 unset, 401 wrong, 200 ok, status filter, 404 missing)
 const rGet503 = await worker.fetch(new Request('https://example.com/api/feedback'), {{ DB: db }}, ctx);
 const rGet401 = await worker.fetch(new Request('https://example.com/api/feedback', {{ headers: {{ 'X-Admin-Pass': 'wrong' }} }}), envNoHook, ctx);

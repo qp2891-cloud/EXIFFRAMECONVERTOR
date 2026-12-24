@@ -113,6 +113,19 @@ async function sendAdminFeedbackWebhook(webhookUrl, report) {
     }
     const summaryText = lines.join('\n');
 
+    const parsed = new URL(webhookUrl);
+    if (parsed.hostname.toLowerCase() === 'api.telegram.org' && parsed.pathname.endsWith('/sendMessage')) {
+      const chatId = (parsed.searchParams.get('chat_id') || '').trim();
+      if (!chatId) return;
+      const endpoint = parsed.origin + parsed.pathname;
+      await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chat_id: chatId, text: summaryText })
+      });
+      return;
+    }
+
     if (/discord(?:app)?\.com\/api\/webhooks\//i.test(webhookUrl)) {
       await fetch(webhookUrl, {
         method: 'POST',
